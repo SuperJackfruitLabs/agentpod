@@ -114,10 +114,13 @@ func runCmd() {
 	instances, forgeAPI, forgeAPIOK := forgeAPIForNode(cfg, os.Getenv, detectedKey(reg))
 	// A station's terminal commits as the same author its harness does, and reaches its forge
 	// through the station's own stk when it holds a grant.
-	h := gateway.NewTerminalHandlerWithEnv(descriptor.NewHandler(reg), resolver, mgr, func(key string) []string {
+	// The terminal and file writes are the node owner's to allow (config `terminal`,
+	// `fileWrites`): off by default on a root node. What is off is refused here and not advertised.
+	access := hostAccessFor(cfg, os.Geteuid() == 0, reg)
+	h := gateway.NewHostTerminalHandler(descriptor.NewHandler(reg), resolver, mgr, func(key string) []string {
 		add, hosts := instances.EnvForKey(key)
 		return forgeapi.WithBrokerEnv(gitidentity.Env(gitIdentityRoot, key), add, hosts...)
-	}, lifecycleFn)
+	}, access, lifecycleFn)
 	if fetch, err := gateway.NewHTTPArtifactFetcher(cfg.Hub, cfg.NodeID, cfg.NodeSecret); err == nil {
 		h = gateway.NewSkillManagementHandler(h, gateway.SkillManagementDeps{
 			NodeID: cfg.NodeID, Resolve: reg.ManagedSkillWorkspace, Fetch: fetch,

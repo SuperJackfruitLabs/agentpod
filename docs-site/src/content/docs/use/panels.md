@@ -25,6 +25,27 @@ contacting the node**. Other reads are not gated this way: files, logs, config a
 available wherever the station supports them. Two reads are: the changeset and the skill
 inventory.
 
+### The node's owner decides the terminal and file writes
+
+Two of these are also settings in the node's own config file
+(`~/.config/agentpod-node/config.json`, or `/root/.config/agentpod-node/config.json` for a
+system-wide install), which only someone on that machine can change:
+
+| Setting | Allows | Capability |
+|---|---|---|
+| `"terminal"` | Opening a shell on the host | `terminal` |
+| `"fileWrites"` | Writing, creating, moving and deleting files in a station's workspace | `fs.write` |
+
+Left unset, both are **on for a node that runs as an ordinary user and off for a node that runs
+as root** (a system-wide Linux install), because there a shell or a file write from the hub is
+root on the machine. An explicit `true` or `false` always wins. To allow both on a root node, add
+`"terminal": true, "fileWrites": true` to the config and run `apn restart`.
+
+While a setting is off the node does not declare the capability, so the console does not offer
+the terminal or file editing and the hub refuses the request. A request that reaches the node
+anyway is refused there with `terminal_disabled` or `file_writes_disabled`. Reading files, logs,
+health, lifecycle and chat are not affected.
+
 ## Files
 
 Browse the tree, preview a file, jump straight to a path with quick-open, and edit where

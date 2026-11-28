@@ -93,6 +93,14 @@ type Config struct {
 	// descriptor's own harness configuration (config.manage). It is off by
 	// default.
 	ConfigManagement bool `json:"configManagement,omitempty"`
+	// Terminal lets the hub open a shell on this host for a station (term.open).
+	// FileWrites lets the hub write, create, move and delete files in a station's
+	// workspace (fs.write, fs.mkdir, fs.move, fs.delete). Both are the node
+	// owner's to set: nothing the hub sends changes them. Unset means the
+	// default for how the node runs: off when it runs as root, on otherwise.
+	// An explicit true or false always wins.
+	Terminal   *bool `json:"terminal,omitempty"`
+	FileWrites *bool `json:"fileWrites,omitempty"`
 	// StationTokens names the stations whose hub token this node keeps fresh on disk, so an
 	// agent can reach a work plane as ITSELF without ever holding the node's credential.
 	// Empty by default: a token that reaches another plane is not something every station
@@ -110,6 +118,22 @@ type Config struct {
 	// environment variables AGENTPOD_STK_SHARED_POLICY, AGENTPOD_STK_PORTS ("8900-8999") and
 	// AGENTPOD_STK_REGISTRY override these.
 	ForgeAPI *ForgeAPI `json:"forgeApi,omitempty"`
+}
+
+// TerminalAllowed reports whether the hub may open a shell on this host. asRoot is whether
+// the node process runs as root.
+func (c Config) TerminalAllowed(asRoot bool) bool { return hostAccess(c.Terminal, asRoot) }
+
+// FileWritesAllowed reports whether the hub may change files in a station's workspace.
+func (c Config) FileWritesAllowed(asRoot bool) bool { return hostAccess(c.FileWrites, asRoot) }
+
+// hostAccess is the explicit setting when there is one, else off for a root node and on for
+// any other: a shell or a file write from the hub on a root node is root on the host.
+func hostAccess(setting *bool, asRoot bool) bool {
+	if setting != nil {
+		return *setting
+	}
+	return !asRoot
 }
 
 // ForgeAPI configures the per-station stk instances. Zero values mean the defaults.

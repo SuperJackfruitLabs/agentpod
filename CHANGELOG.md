@@ -10,6 +10,28 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Upgrade notes
+
+- **A node that runs as root (a system-wide Linux install) stops offering the terminal and file
+  editing when it updates to this release.** They are now settings in the node's own config, off
+  by default for a root node. To keep them, add this line's two keys to
+  `/root/.config/agentpod-node/config.json` on the node and run `apn restart`:
+  `"terminal": true, "fileWrites": true`. Nodes that run as an ordinary user, and macOS nodes, are
+  unchanged. Reads, logs, health, lifecycle and chat are unchanged everywhere.
+
+### Changed
+
+- The node's owner decides whether the hub may open a shell on the host (`terminal`) and change
+  files in a station's workspace (`fileWrites`): two keys in the node config that nothing the hub
+  sends can change. Unset, they are off for a node running as root and on for any other. While
+  one is off the node does not advertise the `terminal` or `fs.write` capability, and a request
+  that reaches it is refused with `terminal_disabled` or `file_writes_disabled`.
+
+### Fixed
+
+- File writes, new folders, moves and deletes in a station's workspace stay inside it even when a
+  folder is swapped for a link while the request is being handled.
+
 ## v0.1.135 — 2026-11-27
 
 ### Upgrade notes

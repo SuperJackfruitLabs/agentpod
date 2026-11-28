@@ -14,6 +14,8 @@ type Registry struct {
 	nativeSkillManagement bool
 	pluginManagement      bool
 	configManagement      bool
+	// withheld are capabilities the node's owner has turned off (WithholdCapability).
+	withheld map[string]bool
 	// forgeAPIUsable reports whether stk is usable right now; nil means forge.api is never advertised.
 	forgeAPIUsable func() bool
 }
@@ -71,11 +73,36 @@ func (r *Registry) DetectAll() []Station {
 				if forgeAPI {
 					station.Capabilities = append(append([]string(nil), station.Capabilities...), "forge.api")
 				}
+				station.Capabilities = r.withhold(station.Capabilities)
 				all = append(all, station)
 			}
 		}
 	}
 	return all
+}
+
+// WithholdCapability stops detect from advertising name on any station. Called at startup for
+// what the node's owner has turned off ("terminal", "fs.write"), so the hub refuses the call
+// and the console does not offer it, instead of the node refusing it one request at a time.
+func (r *Registry) WithholdCapability(name string) {
+	if r.withheld == nil {
+		r.withheld = map[string]bool{}
+	}
+	r.withheld[name] = true
+}
+
+// withhold returns caps without the withheld ones, never changing the slice it was given.
+func (r *Registry) withhold(caps []string) []string {
+	if len(r.withheld) == 0 {
+		return caps
+	}
+	out := make([]string, 0, len(caps))
+	for _, c := range caps {
+		if !r.withheld[c] {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // IsCompositeRoot reports whether station stands for a GROUP of stations rather
