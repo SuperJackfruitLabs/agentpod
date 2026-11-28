@@ -28,7 +28,7 @@ const base = {
 };
 
 /** Every combination of the fields that decide which tools the prompt names. */
-const variants = [null, { id: "run_00000000000000d1" }].flatMap((run) =>
+const variants = [null, { id: "run_00000000000000d1" }, { id: "run_00000000000000d1", checkpoint: true }].flatMap((run) =>
   [undefined, []].flatMap((comments) =>
     [undefined, true].map((libraryTools) => ({ run, comments, libraryTools })),
   ),
@@ -40,7 +40,7 @@ describe("the card prompt names only tools in SuperPipeline's catalog", () => {
 
   const named = new Set<string>();
   for (const v of variants) {
-    test(`run ${v.run ? "set" : "null"}, comments ${v.comments ? "present" : "absent"}, library tools ${v.libraryTools ? "on" : "off"}`, () => {
+    test(`run ${v.run ? (v.run.checkpoint ? "set, checkpoint" : "set") : "null"}, comments ${v.comments ? "present" : "absent"}, library tools ${v.libraryTools ? "on" : "off"}`, () => {
       const text = renderCardPrompt(
         CardPrompt.parse({
           ...base,

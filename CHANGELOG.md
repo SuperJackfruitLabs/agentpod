@@ -33,6 +33,10 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 - File writes, new folders, moves and deletes in a station's workspace stay inside it even when a
   folder is swapped for a link while the request is being handled.
+- A remote bench stage's agent is no longer told to finish with `superpipeline_complete`, which
+  the board refuses on a checkpoint stage (`CHECKPOINT_REQUIRED`). It is told to commit and end
+  its turn, so the coordinator settles the stage; `superpipeline_block` still says it could not
+  finish.
 
 ## v0.1.135 — 2026-11-27
 

@@ -169,6 +169,13 @@ const CardPrompt_ = z.object({
   run: z
     .object({
       id: z.string().min(1),
+      /**
+       * OPTIONAL: true when the stage settles by checkpoint (a remote bench stage). The board
+       * refuses the agent's own `superpipeline_complete` there (`CHECKPOINT_REQUIRED`): the hub
+       * reads the bench and reports the outcome once the turn ends. So the agent is told to commit
+       * and end its turn, and keeps only the verbs that do not settle the stage.
+       */
+      checkpoint: z.boolean().optional(),
     })
     .nullable()
     .default(null),
@@ -397,11 +404,23 @@ export function renderCardPrompt(prompt: CardPrompt): string {
       [
         "## Completing this card",
         "",
-        "Report the outcome to the board yourself, over the `superpipeline` MCP server:",
-        "",
-        `- finished it — \`superpipeline_complete\` with a handoff saying what you produced`,
-        `- could not finish it — \`superpipeline_block\` with the reason. **Say this rather than`,
-        `  finishing your turn quietly:** a turn that simply ends is recorded as success.`,
+        ...(prompt.run.checkpoint === true
+          ? [
+              "This stage is settled by a checkpoint: when your turn ends, the board's coordinator reads",
+              "the commits in this workspace and reports the outcome. Do not call `superpipeline_complete`;",
+              "the board refuses it here. Over the `superpipeline` MCP server:",
+              "",
+              `- finished it — commit your work, then end your turn with a short summary of what you produced`,
+              `- could not finish it — \`superpipeline_block\` with the reason, then end your turn. **Say`,
+              `  this rather than finishing your turn quietly:** a turn that simply ends is checked as finished.`,
+            ]
+          : [
+              "Report the outcome to the board yourself, over the `superpipeline` MCP server:",
+              "",
+              `- finished it — \`superpipeline_complete\` with a handoff saying what you produced`,
+              `- could not finish it — \`superpipeline_block\` with the reason. **Say this rather than`,
+              `  finishing your turn quietly:** a turn that simply ends is recorded as success.`,
+            ]),
         `- produced something worth linking — \`superpipeline_add_reference\``,
         ...(prompt.libraryTools === true
           ? [
