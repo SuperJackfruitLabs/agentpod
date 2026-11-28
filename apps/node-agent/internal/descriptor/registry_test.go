@@ -85,3 +85,43 @@ func TestRegistryFor_Unknown(t *testing.T) {
 		t.Fatal("expected error for unknown harness")
 	}
 }
+
+// What the node's owner turned off is not advertised on any station, and the descriptor's own
+// list is left as it was.
+func TestRegistryWithholdsCapabilitiesTheOwnerTurnedOff(t *testing.T) {
+	own := []string{"health", "fs.read", "fs.write", "terminal"}
+	reg := NewRegistry()
+	reg.Register(&fakeDescriptor{harness: "fake", stations: []Station{
+		{Key: "fake:s1", Harness: "fake", Kind: "agent", DisplayName: "S1", Capabilities: own},
+	}})
+
+	has := func(caps []string, want string) bool {
+		for _, c := range caps {
+			if c == want {
+				return true
+			}
+		}
+		return false
+	}
+	if got := reg.DetectAll()[0].Capabilities; !has(got, "terminal") || !has(got, "fs.write") {
+		t.Fatalf("nothing withheld, yet capabilities = %v", got)
+	}
+
+	reg.WithholdCapability("terminal")
+	got := reg.DetectAll()[0].Capabilities
+	if has(got, "terminal") {
+		t.Errorf("terminal still advertised: %v", got)
+	}
+	if !has(got, "fs.write") || !has(got, "fs.read") || !has(got, "health") {
+		t.Errorf("withholding terminal dropped something else: %v", got)
+	}
+
+	reg.WithholdCapability("fs.write")
+	got = reg.DetectAll()[0].Capabilities
+	if has(got, "fs.write") || has(got, "terminal") {
+		t.Errorf("fs.write or terminal still advertised: %v", got)
+	}
+	if len(own) != 4 || own[2] != "fs.write" || own[3] != "terminal" {
+		t.Errorf("the descriptor's own list was changed: %v", own)
+	}
+}

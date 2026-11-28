@@ -289,3 +289,119 @@ func TestDelete_RejectsEscape(t *testing.T) {
 		t.Fatalf("expected ErrEscape, got %v", err)
 	}
 }
+
+// ── Check-then-use: the tree changes after the path was checked ─────────────
+
+// Each of these must be refused (os.Root names the refusal differently per operation) and must
+// leave everything outside the workspace as it was.
+
+// swapForLink replaces root/name (a folder that passed the check) with a symlink to outside,
+// at the point between the check and the operation.
+func swapForLink(t *testing.T, root, name, outside string) {
+	t.Helper()
+	t.Cleanup(fsops.SetAfterCheck(func() {
+		if err := os.RemoveAll(filepath.Join(root, name)); err != nil {
+			t.Errorf("swap: %v", err)
+		}
+		if err := os.Symlink(outside, filepath.Join(root, name)); err != nil {
+			t.Errorf("swap: %v", err)
+		}
+	}))
+}
+
+func TestWrite_FolderSwappedForSymlinkAfterCheckStaysInside(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "d"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	swapForLink(t, root, "d", outside)
+	_, _, err := fsops.Write(root, "d/f.txt", "data", "utf8", false)
+	if err == nil {
+		t.Errorf("Write through a swapped folder: it was not refused")
+	}
+	if _, serr := os.Stat(filepath.Join(outside, "f.txt")); !os.IsNotExist(serr) {
+		t.Fatal("the write landed outside the workspace")
+	}
+}
+
+func TestMkdir_FolderSwappedForSymlinkAfterCheckStaysInside(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "d"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	swapForLink(t, root, "d", outside)
+	if err := fsops.Mkdir(root, "d/new"); err == nil {
+		t.Errorf("Mkdir through a swapped folder: it was not refused")
+	}
+	if _, serr := os.Stat(filepath.Join(outside, "new")); !os.IsNotExist(serr) {
+		t.Fatal("the folder was created outside the workspace")
+	}
+}
+
+func TestMove_FolderSwappedForSymlinkAfterCheckStaysInside(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "d"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "src.txt"), []byte("x"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	swapForLink(t, root, "d", outside)
+	if err := fsops.Move(root, "src.txt", "d/dst.txt"); err == nil {
+		t.Errorf("Move into a swapped folder: it was not refused")
+	}
+	if _, serr := os.Stat(filepath.Join(outside, "dst.txt")); !os.IsNotExist(serr) {
+		t.Fatal("the file was moved outside the workspace")
+	}
+}
+
+func TestDelete_FolderSwappedForSymlinkAfterCheckStaysInside(t *testing.T) {
+	for _, recursive := range []bool{false, true} {
+		root, outside := t.TempDir(), t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "d", "sub"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		kept := filepath.Join(outside, "sub", "keep.txt")
+		if err := os.MkdirAll(filepath.Dir(kept), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(kept, []byte("x"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		restore := fsops.SetAfterCheck(func() {
+			_ = os.RemoveAll(filepath.Join(root, "d"))
+			if err := os.Symlink(outside, filepath.Join(root, "d")); err != nil {
+				t.Errorf("swap: %v", err)
+			}
+		})
+		target := "d/sub"
+		if !recursive {
+			target = "d/sub/keep.txt"
+		}
+		err := fsops.Delete(root, target, recursive)
+		restore()
+		if err == nil {
+			t.Errorf("Delete (recursive=%v) through a swapped folder: it was not refused", recursive)
+		}
+		if _, serr := os.Stat(kept); serr != nil {
+			t.Fatalf("Delete (recursive=%v) removed a file outside the workspace: %v", recursive, serr)
+		}
+	}
+}
+
+// A symlink that was there all along is refused by the check, as before.
+func TestDelete_RecursiveThroughSymlinkedFolderIsRefused(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "keep.txt"), []byte("x"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := fsops.Delete(root, "link/keep.txt", true); !errors.Is(err, fsops.ErrEscape) {
+		t.Fatalf("err = %v, want ErrEscape", err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "keep.txt")); err != nil {
+		t.Fatalf("the file outside was removed: %v", err)
+	}
+}

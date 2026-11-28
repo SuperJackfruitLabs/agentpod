@@ -30,6 +30,31 @@ func (f WorkspaceFunc) Workspace(key string) (string, error) { return f(key) }
 // a direct descriptor import.
 type LifecycleFunc func(key, action string) error
 
+// HostAccess is what the node's owner lets the hub do on the host through this handler. It
+// comes from the node's own config file; no verb changes it.
+type HostAccess struct {
+	// Terminal allows term.open and term.attach.
+	Terminal bool
+	// FileWrites allows fs.write, fs.mkdir, fs.move and fs.delete.
+	FileWrites bool
+}
+
+// DisabledError is the refusal of a verb the node's owner has turned off. Code is stable for
+// callers to match; the message says what is off and which setting turns it on.
+type DisabledError struct {
+	Code    string
+	Message string
+}
+
+func (e *DisabledError) Error() string { return e.Code + ": " + e.Message }
+
+// The two refusals. Each stays under a WebSocket close reason's 123 bytes, because the hub
+// closes a terminal socket with it.
+var (
+	ErrTerminalDisabled   = &DisabledError{Code: "terminal_disabled", Message: `off in this node's config; its owner sets "terminal": true to allow it`}
+	ErrFileWritesDisabled = &DisabledError{Code: "file_writes_disabled", Message: `off in this node's config; its owner sets "fileWrites": true to allow it`}
+)
+
 // attachState tracks an active term.attach subscription.
 type attachState struct {
 	sessionID string
@@ -47,6 +72,9 @@ type terminalHandler struct {
 	// envFn is the extra environment a station's shell starts with (its git identity, today).
 	// nil means none.
 	envFn func(key string) []string
+	// access is what the node's owner allows. The constructors below allow everything; a
+	// node is built with NewHostTerminalHandler, which takes the owner's settings.
+	access HostAccess
 
 	attachMu sync.Mutex
 	attaches map[string]*attachState // keyed by attach request ID
@@ -69,6 +97,7 @@ func NewTerminalHandler(inner Handler, resolver WorkspaceResolver, mgr *terminal
 		resolver:    resolver,
 		mgr:         mgr,
 		lifecycleFn: lcFn,
+		access:      HostAccess{Terminal: true, FileWrites: true},
 		attaches:    make(map[string]*attachState),
 	}
 }
@@ -82,6 +111,14 @@ func NewTerminalHandlerWithEnv(inner Handler, resolver WorkspaceResolver, mgr *t
 	return h
 }
 
+// NewHostTerminalHandler is NewTerminalHandlerWithEnv limited to what access allows: a verb the
+// node's owner has turned off is refused with a DisabledError before anything is resolved or run.
+func NewHostTerminalHandler(inner Handler, resolver WorkspaceResolver, mgr *terminal.Manager, envFn func(key string) []string, access HostAccess, lifecycleFn ...LifecycleFunc) Handler {
+	h := NewTerminalHandlerWithEnv(inner, resolver, mgr, envFn, lifecycleFn...).(*terminalHandler)
+	h.access = access
+	return h
+}
+
 // Handle routes term.* verbs to the local handlers and delegates everything
 // else to the wrapped inner handler.
 func (h *terminalHandler) Handle(
@@ -90,6 +127,16 @@ func (h *terminalHandler) Handle(
 	params json.RawMessage,
 	emit func(seq int, chunk string, eof bool, enc string) error,
 ) (any, bool, error) {
+	switch verb {
+	case "term.open", "term.attach":
+		if !h.access.Terminal {
+			return nil, false, ErrTerminalDisabled
+		}
+	case "fs.write", "fs.mkdir", "fs.move", "fs.delete":
+		if !h.access.FileWrites {
+			return nil, false, ErrFileWritesDisabled
+		}
+	}
 	switch verb {
 	case "term.open":
 		return h.handleTermOpen(params)

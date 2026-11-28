@@ -2,9 +2,10 @@
 // node-agent. All operations validate that the resolved path stays within the
 // station's workspace root before touching the filesystem.
 //
-// The Jail function is the security core: it combines filepath.Clean-based
-// prefix checking with EvalSymlinks on the deepest existing ancestor to defeat
-// both traversal (../) and symlink-escape attacks.
+// Jail is the check: filepath.Clean-based prefix checking with EvalSymlinks on
+// the deepest existing ancestor, against traversal (../) and symlink escapes.
+// The operation itself then goes through os.Root, so a folder swapped for a
+// symlink after the check still cannot lead out of the workspace.
 package fsops
 
 import (
@@ -79,100 +80,138 @@ func Jail(root, rel string) (string, error) {
 	return clean, nil
 }
 
+// afterCheck runs between Jail's check and the operation. A no-op outside tests, which use it to
+// change the tree at exactly that point.
+var afterCheck = func() {}
+
+// within checks rel with Jail, then runs op on the workspace opened as an os.Root, with the
+// checked path made relative to it. dir is the resolved workspace root.
+func within(root, rel string, op func(r *os.Root, dir, name string) error) error {
+	p, err := Jail(root, rel)
+	if err != nil {
+		return err
+	}
+	dir, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return fmt.Errorf("jail: eval root %q: %w", root, err)
+	}
+	name, err := filepath.Rel(dir, p)
+	if err != nil {
+		return ErrEscape
+	}
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	afterCheck()
+	return escaped(op(r, dir, name))
+}
+
+// escaped turns os.Root's refusal of a path that leaves the root into ErrEscape. The standard
+// library does not export that error, so it is matched by its text.
+func escaped(err error) error {
+	if err != nil && strings.Contains(err.Error(), "path escapes from parent") {
+		return ErrEscape
+	}
+	return err
+}
+
 // Write writes content to root/rel, creating parent directories as needed.
 // If encoding is "base64", content is base64-decoded first; otherwise it is
 // treated as UTF-8 text. If backup is true and the file already exists, the
 // current file is copied to <path>.<RFC3339-timestamp>.bak before writing.
 // Returns the number of bytes written and the backup path (empty if no backup).
 func Write(root, rel, content, encoding string, backup bool) (n int, backupPath string, err error) {
-	p, err := Jail(root, rel)
+	var data []byte
+	err = within(root, rel, func(r *os.Root, dir, name string) error {
+		// Decode content.
+		switch encoding {
+		case "base64":
+			var derr error
+			if data, derr = base64.StdEncoding.DecodeString(content); derr != nil {
+				return fmt.Errorf("fsops write: base64 decode: %w", derr)
+			}
+		default: // "utf8" or anything else — treat as UTF-8 text
+			data = []byte(content)
+		}
+
+		// Ensure parent directories exist.
+		if err := r.MkdirAll(filepath.Dir(name), 0755); err != nil {
+			return fmt.Errorf("fsops write: mkdir parent: %w", escaped(err))
+		}
+
+		// Backup existing file if requested.
+		if backup {
+			if _, serr := r.Stat(name); serr == nil {
+				// File exists — copy it to a .bak path.
+				ts := time.Now().UTC().Format(time.RFC3339)
+				bName := name + "." + ts + ".bak"
+				if copyErr := copyFile(r, name, bName); copyErr != nil {
+					return fmt.Errorf("fsops write: backup: %w", escaped(copyErr))
+				}
+				backupPath = filepath.Join(dir, bName)
+			}
+		}
+
+		// Write (create or truncate).
+		if err := r.WriteFile(name, data, 0644); err != nil {
+			return fmt.Errorf("fsops write: %w", escaped(err))
+		}
+		return nil
+	})
 	if err != nil {
 		return 0, "", err
 	}
-
-	// Decode content.
-	var data []byte
-	switch encoding {
-	case "base64":
-		data, err = base64.StdEncoding.DecodeString(content)
-		if err != nil {
-			return 0, "", fmt.Errorf("fsops write: base64 decode: %w", err)
-		}
-	default: // "utf8" or anything else — treat as UTF-8 text
-		data = []byte(content)
-	}
-
-	// Ensure parent directories exist.
-	if err = os.MkdirAll(filepath.Dir(p), 0755); err != nil {
-		return 0, "", fmt.Errorf("fsops write: mkdir parent: %w", err)
-	}
-
-	// Backup existing file if requested.
-	if backup {
-		if _, serr := os.Stat(p); serr == nil {
-			// File exists — copy it to a .bak path.
-			ts := time.Now().UTC().Format(time.RFC3339)
-			bPath := p + "." + ts + ".bak"
-			if copyErr := copyFile(p, bPath); copyErr != nil {
-				return 0, "", fmt.Errorf("fsops write: backup: %w", copyErr)
-			}
-			backupPath = bPath
-		}
-	}
-
-	// Write (create or truncate).
-	if err = os.WriteFile(p, data, 0644); err != nil {
-		return 0, "", fmt.Errorf("fsops write: %w", err)
-	}
-
 	return len(data), backupPath, nil
 }
 
 // Mkdir creates the directory at root/rel and all necessary parents (0755).
 func Mkdir(root, rel string) error {
-	p, err := Jail(root, rel)
-	if err != nil {
-		return err
-	}
-	return os.MkdirAll(p, 0755)
+	return within(root, rel, func(r *os.Root, _, name string) error {
+		return r.MkdirAll(name, 0755)
+	})
 }
 
 // Move renames root/from to root/to. Both paths are jailed.
 func Move(root, from, to string) error {
-	fromPath, err := Jail(root, from)
-	if err != nil {
+	if _, err := Jail(root, from); err != nil {
 		return fmt.Errorf("fsops move from: %w", err)
 	}
 	toPath, err := Jail(root, to)
 	if err != nil {
 		return fmt.Errorf("fsops move to: %w", err)
 	}
-	return os.Rename(fromPath, toPath)
+	return within(root, from, func(r *os.Root, dir, name string) error {
+		toName, err := filepath.Rel(dir, toPath)
+		if err != nil {
+			return ErrEscape
+		}
+		return r.Rename(name, toName)
+	})
 }
 
 // Delete removes root/rel. If recursive is true it removes the entire tree
-// (os.RemoveAll); otherwise it calls os.Remove, which errors on a non-empty
+// (RemoveAll); otherwise it calls Remove, which errors on a non-empty
 // directory — the desired behaviour for safety.
 func Delete(root, rel string, recursive bool) error {
-	p, err := Jail(root, rel)
-	if err != nil {
-		return err
-	}
-	if recursive {
-		return os.RemoveAll(p)
-	}
-	return os.Remove(p)
+	return within(root, rel, func(r *os.Root, _, name string) error {
+		if recursive {
+			return r.RemoveAll(name)
+		}
+		return r.Remove(name)
+	})
 }
 
-// copyFile copies src to dst (creating dst, 0644).
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+// copyFile copies src to dst inside r (creating dst, 0644).
+func copyFile(r *os.Root, src, dst string) error {
+	in, err := r.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
 
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	out, err := r.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
 		return err
 	}

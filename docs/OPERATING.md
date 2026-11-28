@@ -57,6 +57,8 @@ The installer downloads the prebuilt binary for your platform (linux/darwin × a
 
 (Rootless and macOS installs use the different paths and service mechanism described above instead.)
 
+A system-wide install runs the node as root, so the hub's terminal and file writes are **off** on it until the node's owner allows them: add `"terminal": true` and/or `"fileWrites": true` to `/root/.config/agentpod-node/config.json` and run `apn restart`. Until then the node does not advertise the `terminal` and `fs.write` capabilities, the console does not offer the terminal or file editing for its stations, and reads, logs, health, lifecycle and chat work as before. A rootless or macOS install has both on unless its config says `false`.
+
 The installer is idempotent: re-running upgrades the binary, re-enrolls, and re-installs the service. Binaries are published on every `v*` tag by the release workflow (`.github/workflows/release.yml`, `deploy/release/build.sh`).
 
 > **Under the hood:** the `apn` verbs wrap the native service manager — on Linux, `systemctl [--user] status|restart|stop|start|enable|disable agentpod-node` + `journalctl [--user-unit|-u] agentpod-node -f`; on macOS, `launchctl print/kickstart/bootout gui/$(id -u)/dev.agentpod.node` + `tail -f ~/Library/Logs/agentpod-node.log`. Reach for the raw commands only when diagnosing the service manager itself — `apn status` / `apn logs` / `apn restart` are the day-to-day path.
