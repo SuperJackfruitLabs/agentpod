@@ -26,6 +26,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   sends can change. Unset, they are off for a node running as root and on for any other. While
   one is off the node does not advertise the `terminal` or `fs.write` capability, and a request
   that reaches it is refused with `terminal_disabled` or `file_writes_disabled`.
+- Changing the workspace's declared harness settings, and exempting a station or node from one,
+  needs a workspace admin. A member can still read them.
 
 ### Fixed
 

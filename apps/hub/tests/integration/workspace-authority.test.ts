@@ -12,6 +12,7 @@ import { meRoutes } from "../../src/routes/me";
 import { createNodeRoutes } from "../../src/routes/nodes";
 import { enrollmentTokenRoutes } from "../../src/routes/enrollment-tokens";
 import { createStationForgeApiRoutes } from "../../src/routes/station-forge-api";
+import { harnessConfigRoutes } from "../../src/routes/harness-config";
 
 /**
  * Workspace authority spec, step 3 (W1, W2): the hub answers to the caller's role in the
@@ -45,7 +46,8 @@ const app = new Hono()
   .route("/api/enrollment-tokens", enrollmentTokenRoutes)
   // No broker: a node in these tests is never asked anything.
   .route("/api/nodes", createNodeRoutes({ request: async () => ({ ok: false, error: "offline" }) }))
-  .route("/api", createStationForgeApiRoutes({ forge: null }));
+  .route("/api", createStationForgeApiRoutes({ forge: null }))
+  .route("/api", harnessConfigRoutes);
 
 async function as(sub: string, claims: Record<string, unknown> = {}) {
   return { Authorization: `Bearer ${await signPlaneToken({ sub, ...claims })}`, "Content-Type": "application/json" };
@@ -84,6 +86,11 @@ const WORKSPACE_ADMIN_ROUTES: Array<[string, string, unknown?]> = [
   ["POST", "/api/nodes/update-all", {}],
   ["POST", "/api/enrollment-tokens"],
   ["POST", `/api/stations/${STATION_A}/forge-api`, {}],
+  // Declared configuration and its opt-outs are fleet policy: every station they reach changes.
+  ["PUT", "/api/fleet/config/declared", { settingId: "wsa.absent", stationId: null, nodeId: null, value: "x" }],
+  ["DELETE", "/api/fleet/config/declared", { settingId: "wsa.absent", stationId: null, nodeId: null }],
+  ["PUT", "/api/fleet/config/opt-out", { settingId: "wsa.absent", optedOut: true, nodeId: NODE_A }],
+  ["DELETE", "/api/fleet/config/opt-out", { settingId: "wsa.absent", nodeId: NODE_A }],
 ];
 
 beforeAll(async () => {

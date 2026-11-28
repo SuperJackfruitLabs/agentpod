@@ -330,7 +330,8 @@ const routeTestApp = new Hono()
   .use("/api/*", async (c, next) => {
     const userId = c.req.header("X-Test-User-Id");
     if (userId && userId !== "anonymous") {
-      c.set("user", { id: userId, authType: "api_key", tenantId: BOOTSTRAP_TENANT_ID } satisfies AuthUser);
+      // A workspace admin: the opt-out writes are refused to a member.
+      c.set("user", { id: userId, authType: "api_key", tenantId: BOOTSTRAP_TENANT_ID, workspaceRole: "admin" } satisfies AuthUser);
     } else {
       c.set("user", { id: "anonymous", authType: "api_key", tenantId: BOOTSTRAP_TENANT_ID } satisfies AuthUser);
     }

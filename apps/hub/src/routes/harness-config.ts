@@ -484,6 +484,9 @@ export const harnessConfigRoutes = new Hono()
     if (!user || user.id === "anonymous") return c.json({ error: "Unauthorized" }, 401);
     const refusal = await nonHumanRefusal(user);
     if (refusal) return c.json(refusal, 403);
+    // Fleet policy changes every station it reaches: a workspace admin's (W1).
+    const notAdmin = requireWorkspaceAdmin(c);
+    if (notAdmin) return notAdmin;
 
     const body = c.req.valid("json");
     const verdict = await verifySettingKnown(body.settingId, user.tenantId, {
@@ -523,6 +526,9 @@ export const harnessConfigRoutes = new Hono()
     if (!user || user.id === "anonymous") return c.json({ error: "Unauthorized" }, 401);
     const refusal = await nonHumanRefusal(user);
     if (refusal) return c.json(refusal, 403);
+    // Fleet policy changes every station it reaches: a workspace admin's (W1).
+    const notAdmin = requireWorkspaceAdmin(c);
+    if (notAdmin) return notAdmin;
 
     const body = c.req.valid("json");
     try {
@@ -563,6 +569,9 @@ export const harnessConfigRoutes = new Hono()
     if (!user || user.id === "anonymous") return c.json({ error: "Unauthorized" }, 401);
     const refusal = await nonHumanRefusal(user);
     if (refusal) return c.json(refusal, 403);
+    // Fleet policy changes every station it reaches: a workspace admin's (W1).
+    const notAdmin = requireWorkspaceAdmin(c);
+    if (notAdmin) return notAdmin;
 
     const body = c.req.valid("json");
     const stationKey = body.stationKey ?? undefined;
@@ -605,6 +614,9 @@ export const harnessConfigRoutes = new Hono()
     if (!user || user.id === "anonymous") return c.json({ error: "Unauthorized" }, 401);
     const refusal = await nonHumanRefusal(user);
     if (refusal) return c.json(refusal, 403);
+    // Fleet policy changes every station it reaches: a workspace admin's (W1).
+    const notAdmin = requireWorkspaceAdmin(c);
+    if (notAdmin) return notAdmin;
 
     const body = c.req.valid("json");
     try {
