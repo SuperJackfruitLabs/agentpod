@@ -28,11 +28,11 @@ const VerbPreflight = "bench.remote.preflight"
 
 // Check names, stable on the wire (the hub prints them as "station: <name>").
 const (
-	CheckTerminal        = "terminal backend"
-	CheckCredentialFiles = "credential files"
-	CheckPlugin          = "agentpod-live plugin"
-	CheckExtras          = "Hermes ACP and MCP extras"
-	CheckModelKey        = "model credential"
+	CheckTerminal     = "terminal backend"
+	CheckMountedFiles = "credential files"
+	CheckPlugin       = "agentpod-live plugin"
+	CheckExtras       = "Hermes ACP and MCP extras"
+	CheckModelKey     = "model credential"
 )
 
 // PreflightCheck is one line of the answer. Warn marks a check the node cannot be sure of: it
@@ -65,11 +65,11 @@ func HermesPython() (string, error) {
 	}
 	real, err := filepath.EvalSymlinks(bin)
 	if err != nil {
-		return "", fmt.Errorf("resolving %s: %v", bin, err)
+		return "", fmt.Errorf("resolving %s: %w", bin, err)
 	}
 	f, err := os.Open(real)
 	if err != nil {
-		return "", fmt.Errorf("reading %s: %v", real, err)
+		return "", fmt.Errorf("reading %s: %w", real, err)
 	}
 	defer f.Close()
 	line, _ := bufio.NewReader(f).ReadString('\n')
@@ -96,7 +96,7 @@ func MissingModules(ctx context.Context, python string, modules []string) ([]str
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("running %s: %v", python, err)
+		return nil, fmt.Errorf("running %s: %w", python, err)
 	}
 	return strings.Fields(out.String()), nil
 }
@@ -195,7 +195,7 @@ func (m Manager) Preflight(ctx context.Context, stationID, stationKey string) ([
 		add(PreflightCheck{Check: CheckTerminal, OK: free, Detail: detail,
 			Next: "Set terminal.backend back to local in the profile's config.yaml; attach refuses any other backend it did not write."})
 		mounts := strings.Join(inspection.CredentialMounts, "; ")
-		add(PreflightCheck{Check: CheckCredentialFiles, OK: len(inspection.CredentialMounts) == 0,
+		add(PreflightCheck{Check: CheckMountedFiles, OK: len(inspection.CredentialMounts) == 0,
 			Detail: map[bool]string{true: "none", false: mounts}[len(inspection.CredentialMounts) == 0],
 			Next:   "Remove terminal.credential_files, and move each skill that declares required_credential_files out of the profile's skills (for example to skills-held/); Hermes would copy those files into the bench."})
 	}

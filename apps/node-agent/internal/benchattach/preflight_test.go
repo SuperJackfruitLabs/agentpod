@@ -36,7 +36,7 @@ func TestPreflightAllReady(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{CheckTerminal, CheckCredentialFiles, CheckPlugin, CheckExtras, CheckModelKey} {
+	for _, name := range []string{CheckTerminal, CheckMountedFiles, CheckPlugin, CheckExtras, CheckModelKey} {
 		c, ok := byName(checks)[name]
 		if !ok || !c.OK || c.Warn {
 			t.Fatalf("%s: %+v", name, c)
@@ -88,7 +88,7 @@ func TestPreflightNamesEachGap(t *testing.T) {
 		f := readyFixture(t)
 		mustWrite(t, filepath.Join(f.profile, "skills", "productivity", "google-workspace", "SKILL.md"),
 			"---\nname: google-workspace\nrequired_credential_files:\n  - google_token.json\n---\nbody\n")
-		c := byName(must(t, f))[CheckCredentialFiles]
+		c := byName(must(t, f))[CheckMountedFiles]
 		if c.OK || !strings.Contains(c.Detail, "google-workspace") || !strings.Contains(c.Next, "skills-held") {
 			t.Fatalf("%+v", c)
 		}

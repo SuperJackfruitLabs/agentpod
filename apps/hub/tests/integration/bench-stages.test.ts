@@ -478,6 +478,7 @@ describe("a stage set up from the hub", () => {
 });
 
 const Doctor = z.object({ ok: z.boolean(), checks: z.array(BenchDoctorCheck) });
+const doctorChecks = async (stage: string) => Doctor.parse(await (await call("GET", `/doctor?stage=${stage}`)).json()).checks;
 
 describe("fleet bench doctor", () => {
   test("passes every check for a served stage and prints what stays manual", async () => {
@@ -624,9 +625,8 @@ describe("a remote stage", () => {
   });
 
   test("the doctor checks a remote stage's station Hermes on the agent's own node", async () => {
-    const lines = async () => Doctor.parse(await (await call("GET", "/doctor?stage=remote-review")).json()).checks;
     // Offline, then too old to ask: one failing line, naming the fix.
-    expect((await lines()).find((c) => c.check === "station: Hermes preflight")).toMatchObject({ ok: false });
+    expect((await doctorChecks("remote-review")).find((c) => c.check === "station: Hermes preflight")).toMatchObject({ ok: false });
     const asked: unknown[] = [];
     connectionManager.register(agentNodeId, (message) => {
       if (message.type !== "req" || message.verb !== "bench.remote.preflight") return;
@@ -638,11 +638,11 @@ describe("a remote stage", () => {
       ] } });
     });
     try {
-      const old = (await lines()).find((c) => c.check === "station: Hermes preflight");
+      const old = (await doctorChecks("remote-review")).find((c) => c.check === "station: Hermes preflight");
       expect(old).toMatchObject({ ok: false, next: "fleet nodes update" });
       expect(asked).toEqual([]);
       await capabilities(agentNodeId, ["posture", "bench.remote.attach", "bench.remote.preflight"]);
-      const checks = await lines();
+      const checks = await doctorChecks("remote-review");
       expect(asked).toEqual([{ stationId: remoteStationId, stationKey: "hermes:" + suffix }]);
       expect(checks.find((c) => c.check === "station: agentpod-live plugin")).toMatchObject({ ok: true });
       expect(checks.find((c) => c.check === "station: Hermes ACP and MCP extras")).toMatchObject({ ok: false, next: "install mcp" });
