@@ -55,6 +55,21 @@ Operator → SvelteKit console → Hub (HTTPS + WSS)
 The descriptor registry is [`registry.go`](apps/node-agent/cmd/agentpod-node/registry.go).
 See the [documentation map](docs/README.md) for current runbooks and historical designs.
 
+### Health, MCP and telemetry
+
+- **`GET /health`** on the hub answers `{"status":"ok","timestamp":…}` with no authentication.
+  It shows the process is up, not that the hub works; the
+  [deployment guide](docs/DEPLOYMENT.md) says what to check after a restart.
+- **`/mcp`** on the hub is an MCP server over Streamable HTTP. It takes an Accounts token in
+  `Authorization: Bearer` only. An agent gets three read-only tools about itself,
+  `agentpod_my_station`, `agentpod_my_sessions` and `agentpod_my_transcript`, plus
+  `agentpod_link_artifact` when the hub is configured for SuperLibrary. None takes a station id;
+  the station comes from the caller. See [MCP tools](https://docs.agentpod.dev/build/mcp/).
+- **OpenTelemetry.** With `OTEL_EXPORTER_OTLP_ENDPOINT` set, the hub exports traces, metrics and
+  logs over OTLP/HTTP, and the node-agent exports traces and metrics. Unset, nothing is loaded.
+  On a node, `apn telemetry status|enable|disable` sets the endpoint. See
+  [Telemetry](docs/OPERATING.md#10-telemetry).
+
 ## Run locally
 
 Requires **Bun**, **Node.js 20+**, the repository-pinned **pnpm 10.18.2**, and a dedicated
