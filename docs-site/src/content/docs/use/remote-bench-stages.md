@@ -22,6 +22,12 @@ fleet bench doctor NAME
 station's node must advertise `bench.remote.attach`. The station's node and the bench node can be
 the same machine. The printed `checkpointPolicy` still names the bench node as `nodeId`.
 
+For a remote stage, `doctor` also asks the station's node to check the station's Hermes. It
+checks the terminal backend, credential files, the plugin, the ACP and MCP extras and a model
+credential, and prints each as a `station:` line. Each item is explained under the next heading.
+That needs a station node that advertises `bench.remote.preflight`; an older one gets a single
+failing `station: Hermes preflight` line saying to run `fleet nodes update`.
+
 Switching a stage to `remote` clears its worker and worker arguments. Switching back needs
 `--execution one-shot --worker PATH [--worker-arg A ...] --launch registered-v1`.
 
@@ -30,10 +36,13 @@ Switching a stage to `remote` clears its worker and worker arguments. Switching 
 - **`--repin` after every node binary change.** The stage's registry pins the node's own binary.
   After an update, `stage set` refuses with `coordinator_pin` until it is repinned, and `doctor`
   reports `the node's registry is not served (coordinator_pin)`.
-- **The `agentpod-live` plugin, 0.3.0 or later, in the station's Hermes profile.** An attach
-  refuses with `plugin_missing` without it. While a station is attached, the plugin rewrites
-  replace-mode `patch` calls to V4A patches and adds a short note to the system prompt, because
-  Hermes builds a replace-mode edit's approval diff from a file on its own machine.
+- **The `agentpod-live` plugin, 0.3.1 or later, in the station's Hermes profile.** An attach
+  refuses with `plugin_missing` without it. Hermes builds an edit's approval diff from a file on
+  its own machine, so while a station is attached the plugin does two things. It rewrites
+  replace-mode `patch` calls to V4A patches and adds a short note to the system prompt. And when
+  the station shares the bench's host, where the bench's files are private to the payload user,
+  it treats a bench file the gateway cannot read as absent there, as it is on any other host.
+  Before 0.3.1 every `write_file` and V4A patch was denied on such a host.
   - **On the node**, as the node's user: `apn hermes-live enable --profile NAME --apply`, then
     restart the station's gateway. `default` is the Hermes root profile (`~/.hermes`, gateway
     `hermes-gateway.service`); any other name is `~/.hermes/profiles/NAME`.
@@ -53,6 +62,17 @@ Switching a stage to `remote` clears its worker and worker arguments. Switching 
   - **any** skill under the profile's `skills/` declares `required_credential_files`, whether or
     not it is enabled. A stock Hermes install includes one (`productivity/google-workspace`).
     Move such a skill out of `skills/` for a station that serves a remote stage.
+- **Hermes's ACP and MCP extras.** The hub drives the turn over ACP, and the agent reports to the
+  board through its `superpipeline` MCP server. A Hermes installed without its extras fails the
+  first turn (`ACP connection closed`), or loses its board tools. Install both into the
+  environment `hermes` runs under, at the versions Hermes pins. For example, for a root-owned
+  install: `sudo uv pip install --python /opt/hermes-agent/.venv/bin/python
+  agent-client-protocol mcp`.
+- **The station's own model credential.** The turn runs on the station, so its Hermes needs a
+  model provider of its own: `hermes auth`, or the provider's key in the profile's env file.
+  Without one the attempt ends with `remote.turn.error` ("No usable credentials"). `doctor` names
+  the credentials it finds, never their values, and only warns when it finds none, since a
+  provider can authenticate another way.
 
 ## What happens on a card
 

@@ -6,9 +6,14 @@
  * the hub could fix.
  */
 import { and, eq } from "drizzle-orm";
-import type { BenchDoctorCheck, BenchRegistryStatus } from "@agentpod/contract";
+import {
+  BENCH_REMOTE_PREFLIGHT_CAPABILITY, BENCH_REMOTE_PREFLIGHT_VERB, BenchRemotePreflightReply,
+  type BenchDoctorCheck, type BenchRegistryStatus,
+} from "@agentpod/contract";
 
 import { db } from "../../db/drizzle";
+import * as broker from "../broker";
+import { connectionManager } from "../broker";
 import { bridgeAgents } from "../../db/schema/bridge";
 import { nodes } from "../../db/schema/nodes";
 import { stations } from "../../db/schema/stations";
@@ -22,6 +27,9 @@ import { trialAgentGrant } from "./roster";
 import { nodeRegistryStatus } from "./bench-node";
 import { CHECKPOINT_SERVICE_SCOPES, serviceGrant } from "./bench-service-grant";
 import { printedPolicy, stageProfile, targetDifference, type checkpointPolicyFor } from "./bench-stages";
+
+/** How long the doctor waits for the station's node to check its Hermes (it imports two modules). */
+const PREFLIGHT_TIMEOUT_MS = 45_000;
 
 /** Below this much free space on either bench volume the doctor fails the storage line. */
 export const MIN_FREE_BYTES = 1024 ** 3;
@@ -48,6 +56,34 @@ const REGISTRY_NEXT: Record<string, string> = {
   coordinator_pin: "This node binary differs from the pinned coordinator_implementation_sha256 (a node update). If the update was intended: fleet bench stage set NAME --repin.",
   invalid: "A root, profile or repository in the registry fails validation; check the private roots exist (0700) under no data root.",
 };
+
+type AddCheck = (check: string, ok: boolean | null, detail: string, next?: string, warn?: boolean) => unknown;
+
+async function stationPreflight(nodeId: string, stationId: string, stationKey: string, add: AddCheck): Promise<void> {
+  const name = "station: Hermes preflight";
+  if (!connectionManager.isOnline(nodeId)) {
+    add(name, false, `the station's node ${nodeId} is offline`, "Start the station's node (apn start).");
+    return;
+  }
+  const [row] = await db.select({ capabilities: nodes.capabilities }).from(nodes).where(eq(nodes.id, nodeId));
+  const caps = row?.capabilities;
+  if (!Array.isArray(caps) || !caps.includes(BENCH_REMOTE_PREFLIGHT_CAPABILITY)) {
+    add(name, false, `the station's node ${nodeId} cannot check its Hermes (it predates ${BENCH_REMOTE_PREFLIGHT_VERB})`, "fleet nodes update");
+    return;
+  }
+  const res = await broker.request(nodeId, BENCH_REMOTE_PREFLIGHT_VERB, { stationId, stationKey }, { timeoutMs: PREFLIGHT_TIMEOUT_MS });
+  const parsed = res.ok ? BenchRemotePreflightReply.safeParse(res.data) : undefined;
+  if (!res.ok || !parsed?.success) {
+    add(name, false, res.ok ? "the node's answer was not a preflight reply" : res.error ?? "the node did not answer");
+    return;
+  }
+  const reply = parsed.data;
+  if ("state" in reply) {
+    add(name, false, `${reply.code}: ${reply.message}`);
+    return;
+  }
+  for (const c of reply.checks) add(`station: ${c.check}`, c.warn && !c.ok ? null : c.ok, c.detail, c.next, c.warn === true && !c.ok);
+}
 
 export async function benchDoctor(tenantId: string, q: { name?: string; stationId?: string }): Promise<DoctorReport | null> {
   const checks: BenchDoctorCheck[] = [];
@@ -76,6 +112,9 @@ export async function benchDoctor(tenantId: string, q: { name?: string; stationI
   if (!s) return null;
   add("station: occupant", s.principalId !== null, s.principalId ? `occupied by ${s.principalId}` : "the station has no occupant",
     "Create the agent principal in the Accounts console, then staff the station with it (fleet staff).");
+  // A remote stage's agent works from its own node: everything attach and the turn need from the
+  // station's Hermes, asked of that node (read-only).
+  if (profile?.executor?.execution === "remote") await stationPreflight(profile.executor.nodeId, s.id, s.stationKey, add);
   // A remote stage's registry is on its bench node, not the station's.
   const benchNode = profile && isRemoteProfile(profile) ? profile.target.node_id : s.nodeId;
   const [n] = await db.select().from(nodes).where(eq(nodes.id, benchNode));

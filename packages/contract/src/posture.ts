@@ -77,8 +77,9 @@ export type PostureReport = z.infer<typeof PostureReport>;
 // "bench.reclaim": the node answers `bench.reclaim`, so the hub can clear a done, cancelled or dormant card's bench.
 // "bench.remote.credential": the node serves a remote-v1 stage's `attach` and `finish`: it issues SSH certificates
 // for the leases it holds on its bench host, so a remote agent can work in the bench (fleet bench stage --execution remote).
+// "bench.remote.preflight": the station's node checks its Hermes for `fleet bench doctor` before a remote stage.
 export const NodeCapability = z.enum(["posture", "frames.large", "turn.errors", "fleet.reports", "mcp.proxy", "mcp.proxy.manage",
-  "bench.registry.manage", "bench.reclaim", "bench.remote.credential", "bench.remote.attach"]);
+  "bench.registry.manage", "bench.reclaim", "bench.remote.credential", "bench.remote.attach", "bench.remote.preflight"]);
 export type NodeCapability = z.infer<typeof NodeCapability>;
 
 /**

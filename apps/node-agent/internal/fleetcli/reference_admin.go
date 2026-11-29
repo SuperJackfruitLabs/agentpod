@@ -306,6 +306,9 @@ var adminCommands = []clidoc.Command{
 			"the installed bytes; the roster row, its credential source, a trial exchange of the agent's grant (`claim` and " +
 			"`run`), the run-only MCP token and the owner's dispatch grant; the hub's service grant (`checkpoints:submit` and " +
 			"`checkpoints:read`); and, for a stage, the hub's pins, the node's served target and its SuperPipeline stage id. " +
+			"For a remote stage, the station's Hermes as its own node sees it (`station:` lines: terminal backend, credential " +
+			"files, the agentpod-live plugin, the ACP and MCP extras, and a model credential, named but never shown, which is " +
+			"a WARN line when none is found). " +
 			"A stage with no stage id (one adopted from the profile file) is a WARN line naming `--stage-id`, not a failure. " +
 			"Then the steps no verb takes (Accounts and SuperPipeline) and the stage's policy, under the SuperPipeline " +
 			"stage field it goes in: `checkpointPolicy`, or `cardCheckpointPolicy` for a stage whose cards choose. Changes nothing. " +

@@ -10,6 +10,27 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Upgrade notes
+
+- **A remote bench stage needs the `agentpod-live` plugin 0.3.1.** Until a station's plugin is
+  updated (`apn hermes-live enable --profile NAME --apply`, then restart the gateway), its attach
+  refuses with `plugin_missing`. `fleet bench doctor` names the station.
+
+### Added
+
+- `fleet bench doctor` checks a remote stage's station Hermes on the station's own node (new node
+  verb `bench.remote.preflight`): its terminal backend, credential files, the `agentpod-live`
+  plugin, Hermes's ACP and MCP extras, and a model credential (named, never shown; a WARN line
+  when none is found). The first production remote stage found every one of these missing while
+  the doctor passed.
+
+### Fixed
+
+- Edits through Hermes's file tools work on a bench that shares the station's host. Hermes's
+  edit-approval preview read the bench's file from the gateway's own disk, where it is private to
+  the payload user, and denied every `write_file` and V4A patch with permission denied. The
+  plugin (0.3.1) treats such a file as absent there, as it is on any other host.
+
 ## v0.1.136 — 2026-11-29
 
 ### Upgrade notes
