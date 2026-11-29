@@ -17,8 +17,9 @@ or credentials are shown; this image illustrates the UI, not a deployment health
 
 ## Highlights
 
-- **Attach across hosts and harnesses.** Detect Hermes, OpenClaw, Claude Code, Codex,
-  OpenCode, and Pi using harness-specific descriptors. Capabilities depend on the harness.
+- **Attach across hosts and harnesses.** Detect Salaam, Hermes, OpenClaw, Claude Code, OpenCode,
+  Pi, Codex, Muse Code, and Kilo using harness-specific descriptors. Capabilities depend on the
+  harness.
 - **Reach hosts behind NAT.** Each node dials out to the hub over WSS; nodes need no inbound ports.
 - **Operate from one console.** Inspect stations, browse files, tail logs, open terminals,
   and manage supported lifecycle and cleanup actions. The roster and attention lane surface

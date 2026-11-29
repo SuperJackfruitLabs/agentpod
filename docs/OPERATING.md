@@ -394,14 +394,16 @@ and the console shows a diff before you commit the change.
 
 Start / stop / restart the station's runtime. Behaviour is harness-specific:
 
-Only Hermes and OpenClaw advertise `lifecycle`; on every other harness the panel does not
-appear at all.
+On a host, only Hermes and OpenClaw advertise `lifecycle`; on every other harness the panel
+does not appear at all. The one exception is a provisioned OpenCode container, whose entrypoint
+sets `AGENTPOD_OPENCODE_SUPERVISED=1` and runs a supervised `opencode serve` that Stop and Start
+control.
 
 | Harness | Lifecycle mechanism |
 |---------|-------------------|
 | Hermes | Per-profile process, started **detached** as `hermes -p <name> gateway run --replace` — via `systemd-run --collect --quiet` where available, precisely so it escapes the node-agent's own cgroup and survives `apn restart` (`internal/descriptor/hermes/hermes.go`) |
 | OpenClaw | User systemd unit (`openclaw-gateway.service`) |
-| Claude Code / Codex / OpenCode / Pi | No persistent process — `lifecycle` is never advertised, so there is no panel |
+| Salaam / Claude Code / Codex / OpenCode / Pi / Muse Code / Kilo | No persistent process the node manages — `lifecycle` is not advertised, so there is no panel (OpenCode: except in a provisioned container, above) |
 
 ### OpenClaw agent sessions (ACP)
 
