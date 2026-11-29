@@ -83,9 +83,14 @@ pnpm --filter @agentpod/hub dev
 PUBLIC_HUB_URL=http://localhost:3001 pnpm --filter @agentpod/console dev
 ```
 
-Open `http://localhost:5173`. The first registered account becomes admin and public signup
-closes; admins can manage users. AgentPod currently resolves requests to one bootstrap tenant,
-not independently managed organizations. Principals and grants are implemented within that boundary.
+Open `http://localhost:5173`. The hub has no accounts of its own: sign-in and tokens come from
+the account service (Accounts), so the hub also needs the five `ORG_PLANE_*` settings and refuses
+to boot without them (see [Organization plane](docs/DEPLOYMENT.md#organization-plane-required)). Each request acts in the
+workspace named by its token's `org` claim; the hub maps that workspace to its own tenant, and
+creates the tenant the first time it sees the workspace. A workspace without AgentPod enabled is
+refused with `product_not_enabled`. The token's `orgRole` decides what the
+caller may do there: `owner` or `admin` is a workspace admin, anything else is a member. People,
+agents and grants are managed in Accounts, not in the hub.
 
 ### Enroll a host
 

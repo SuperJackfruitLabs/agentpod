@@ -2103,8 +2103,9 @@ tables refuse an `external_run_id` that starts `attempt_`.
 Every row carries `tenant_id`, and every ledger read and write is built through
 `tenantScope()`, which binds the tenant as the *first* predicate and refuses a tenant id that
 is not AgentPod's own `fleet_<20 hex>` grammar — a superpipeline `tnt_…` cannot become a predicate
-here. Today `resolveTenantForUser` returns the bootstrap tenant `fleet_00000000000000000000`
-for everyone; the boundary is in place ahead of the mapping.
+here. The tenant comes from the request: the hub maps the token's `org` to its own `fleet_…`
+tenant (`tenantForOrg`, which creates it on first sight), and a dispatch takes the tenant of the
+roster row it runs under.
 
 The two coalescing counters on each row, `events_received` and `activities_posted`, answer
 "is the transcript being projected, and by how much" — the query and how to read a `NULL`
