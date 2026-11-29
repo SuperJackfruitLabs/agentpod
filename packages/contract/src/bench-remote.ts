@@ -77,3 +77,27 @@ export const BenchRemoteStatusReply = z.union([
   z.strictObject({ attemptId: attemptId.optional(), validBefore: rfc3339.optional() }), BenchRemoteRefused,
 ]);
 export type BenchRemoteStatusReply = z.infer<typeof BenchRemoteStatusReply>;
+
+/**
+ * `bench.remote.preflight` (capability of the same name): `fleet bench doctor`'s read-only check
+ * of the station's Hermes before a remote stage. Attach's own prechecks (terminal backend,
+ * credential-file mounts, the agentpod-live plugin) plus what the turn needs: Hermes's Python
+ * imports the acp and mcp extras, and the profile holds a model credential. A check never carries
+ * a secret's value, only names. `warn`: the node cannot be sure, so it reports and does not fail.
+ */
+export const BENCH_REMOTE_PREFLIGHT_CAPABILITY = "bench.remote.preflight";
+export const BENCH_REMOTE_PREFLIGHT_VERB = "bench.remote.preflight";
+export const BenchRemotePreflightRequest = z.strictObject({ stationId, stationKey: z.string().min(1) });
+export type BenchRemotePreflightRequest = z.infer<typeof BenchRemotePreflightRequest>;
+export const BenchRemotePreflightCheck = z.object({
+  check: z.string().min(1),
+  ok: z.boolean(),
+  detail: z.string(),
+  next: z.string().optional(),
+  warn: z.boolean().optional(),
+});
+export type BenchRemotePreflightCheck = z.infer<typeof BenchRemotePreflightCheck>;
+export const BenchRemotePreflightReply = z.union([
+  z.object({ checks: z.array(BenchRemotePreflightCheck) }), BenchRemoteRefused,
+]);
+export type BenchRemotePreflightReply = z.infer<typeof BenchRemotePreflightReply>;

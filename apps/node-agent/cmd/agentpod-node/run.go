@@ -358,6 +358,8 @@ func runCmd() {
 	extras.Capabilities = append(extras.Capabilities, benchbridge.ManageCapability, benchbridge.ReclaimCapability, benchremote.Capability)
 	// bench.remote.attach: this node can point a Hermes station at a remote bench.
 	extras.Capabilities = append(extras.Capabilities, benchattach.AttachCapability)
+	// bench.remote.preflight: `fleet bench doctor` checks the station's Hermes before a remote stage.
+	extras.Capabilities = append(extras.Capabilities, benchattach.PreflightCapability)
 	// RunWith returns only when ctx is done; shutdown is not an error worth reporting.
 	_ = gateway.RunWith(ctx, cfg, h, version, func() []gateway.HealthReport {
 		return gatherHealthReports(reg)

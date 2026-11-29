@@ -49,7 +49,7 @@ func newFixture(t *testing.T) *fixture {
 	// The key is ssh-keygen's to make (benchidentity's test); a placeholder stands in for it here.
 	keyPath := benchidentity.KeyPath(root, station)
 	mustWrite(t, keyPath, "placeholder private key")
-	installPlugin(t, profile, "0.3.0")
+	installPlugin(t, profile, "0.3.1")
 	now := t0
 	f := &fixture{profile: profile, knownHosts: kh, keyPath: keyPath, now: &now}
 	f.m = Manager{Root: root, KnownHosts: fixedKnownHosts(kh), Terminal: hermes.HermesTerminal{}, Now: func() time.Time { return *f.now },

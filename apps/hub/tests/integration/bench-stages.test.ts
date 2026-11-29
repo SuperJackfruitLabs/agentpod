@@ -478,6 +478,7 @@ describe("a stage set up from the hub", () => {
 });
 
 const Doctor = z.object({ ok: z.boolean(), checks: z.array(BenchDoctorCheck) });
+const doctorChecks = async (stage: string) => Doctor.parse(await (await call("GET", `/doctor?stage=${stage}`)).json()).checks;
 
 describe("fleet bench doctor", () => {
   test("passes every check for a served stage and prints what stays manual", async () => {
@@ -621,6 +622,37 @@ describe("a remote stage", () => {
     // The audit row names the node that was asked: the bench node.
     const audits = await db.select().from(stationAudit).where(and(eq(stationAudit.tenantId, tenantId), eq(stationAudit.stationKey, "hermes:" + suffix)));
     expect(audits.map((a) => a.nodeId)).toEqual([nodeId]);
+  });
+
+  test("the doctor checks a remote stage's station Hermes on the agent's own node", async () => {
+    // Offline, then too old to ask: one failing line, naming the fix.
+    expect((await doctorChecks("remote-review")).find((c) => c.check === "station: Hermes preflight")).toMatchObject({ ok: false });
+    const asked: unknown[] = [];
+    connectionManager.register(agentNodeId, (message) => {
+      if (message.type !== "req" || message.verb !== "bench.remote.preflight") return;
+      asked.push(message.params);
+      handleNodeMessage(agentNodeId, { type: "res", id: message.id, ok: true, data: { checks: [
+        { check: "agentpod-live plugin", ok: true, detail: "installed and enabled" },
+        { check: "Hermes ACP and MCP extras", ok: false, detail: "/opt/h/python cannot import mcp", next: "install mcp" },
+        { check: "model credential", ok: false, warn: true, detail: "none found", next: "give it a key" },
+      ] } });
+    });
+    try {
+      const old = (await doctorChecks("remote-review")).find((c) => c.check === "station: Hermes preflight");
+      expect(old).toMatchObject({ ok: false, next: "fleet nodes update" });
+      expect(asked).toEqual([]);
+      await capabilities(agentNodeId, ["posture", "bench.remote.attach", "bench.remote.preflight"]);
+      const checks = await doctorChecks("remote-review");
+      expect(asked).toEqual([{ stationId: remoteStationId, stationKey: "hermes:" + suffix }]);
+      expect(checks.find((c) => c.check === "station: agentpod-live plugin")).toMatchObject({ ok: true });
+      expect(checks.find((c) => c.check === "station: Hermes ACP and MCP extras")).toMatchObject({ ok: false, next: "install mcp" });
+      // A check the node cannot be sure of warns; it does not fail the stage.
+      expect(checks.find((c) => c.check === "station: model credential")).toMatchObject({ ok: null, warn: true });
+      expect(checks.find((c) => c.check === "station: Hermes preflight")).toBeUndefined();
+    } finally {
+      connectionManager.unregister(agentNodeId);
+      await capabilities(agentNodeId, ["posture", "bench.remote.attach"]);
+    }
   });
 
   test("remote stage profile names the executor station and its node", async () => {

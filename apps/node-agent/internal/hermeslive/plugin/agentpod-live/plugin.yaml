@@ -1,5 +1,5 @@
 name: agentpod-live
-version: "0.3.0"
+version: "0.3.1"
 description: "Streams a Matrix turn to the reader's devices as AgentPod live events (answer, reasoning, tool calls), the same events the hub sends for bridge-mode stations, and reports the turn to the hub's fleet Live Activity through the node. While the node has attached the profile to a remote bench, it rewrites replace-mode patch into V4A and tells the model where it is working."
 author: AgentPod
 # The oldest Hermes the CI contract runs against (hermes-fleet.ref). Hermes

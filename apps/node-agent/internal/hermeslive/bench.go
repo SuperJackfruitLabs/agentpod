@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 )
 
-// BenchMinVersion is the first plugin version with the remote-bench hooks: replace-mode patch
-// rewritten into V4A, and the bench note in each session's prompt.
-const BenchMinVersion = "0.3.0"
+// BenchMinVersion is the first plugin version whose remote-bench hooks work on every bench host:
+// replace-mode patch rewritten into V4A, the bench note in each session's prompt (0.3.0), and the
+// edit preview reading an unreadable bench path as absent, for a station on the bench's own host
+// (0.3.1).
+const BenchMinVersion = "0.3.1"
 
 // BenchReady says whether the profile's plugin can carry a remote-bench attachment: installed at
 // BenchMinVersion or later, and enabled in config.yaml. Without it, every replace-mode patch on the

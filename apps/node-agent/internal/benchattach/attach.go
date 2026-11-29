@@ -88,7 +88,12 @@ type Manager struct {
 	// PluginReady confirms the profile's agentpod-live can carry an attachment (nil error).
 	// hermeslive.BenchReady when unset.
 	PluginReady func(profileDir string) error
-	Now         func() time.Time
+	// HermesPython, MissingModules and ModelCredentials are Preflight's probes; the package's
+	// functions of the same names when unset.
+	HermesPython     func() (string, error)
+	MissingModules   func(ctx context.Context, python string, modules []string) ([]string, error)
+	ModelCredentials func(profileDir string) []string
+	Now              func() time.Time
 }
 
 func (m Manager) pluginReady(profileDir string) error {

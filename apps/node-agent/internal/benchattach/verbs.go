@@ -1,7 +1,7 @@
 package benchattach
 
 // The hub's remote-bench verbs on the agent's node: `bench.identity.ensure`,
-// `bench.remote.attach`, `bench.remote.detach` and `bench.remote.status` (contract
+// `bench.remote.attach`, `bench.remote.detach`, `bench.remote.status` and `bench.remote.preflight` (contract
 // `packages/contract/src/bench-remote.ts`). Here rather than in internal/gateway, which is at its
 // size limit; the handler wraps a gateway.Handler the same way every verb there does.
 
@@ -27,6 +27,11 @@ const (
 	VerbDetach = "bench.remote.detach"
 	VerbStatus = "bench.remote.status"
 )
+
+type preflightParams struct {
+	StationID  string `json:"stationId"`
+	StationKey string `json:"stationKey"`
+}
 
 // HandlerDeps are the verb handler's seams.
 type HandlerDeps struct {
@@ -121,6 +126,8 @@ func (h *handler) Handle(ctx context.Context, verb string, params json.RawMessag
 		return h.detach(ctx, params), false, nil
 	case VerbStatus:
 		return h.status(params), false, nil
+	case VerbPreflight:
+		return h.preflight(ctx, params), false, nil
 	}
 	return h.inner.Handle(ctx, verb, params, emit)
 }
@@ -197,6 +204,25 @@ func (h *handler) status(raw json.RawMessage) any {
 		return StatusReply{}
 	}
 	return StatusReply{AttemptID: attempt, ValidBefore: until.UTC().Format(time.RFC3339)}
+}
+
+func (h *handler) preflight(ctx context.Context, raw json.RawMessage) any {
+	var p preflightParams
+	if err := strict(raw, &p); err != nil {
+		return refused(CodeInvalid, "bad params: "+err.Error())
+	}
+	if !benchidentity.ValidStationID(p.StationID) || p.StationKey == "" {
+		return refused(CodeInvalid, "stationId and stationKey are required")
+	}
+	harness, err := h.deps.HarnessFor(p.StationKey)
+	if err != nil || harness != "hermes" {
+		return refused(CodeHarnessUnsupported, fmt.Sprintf("a remote bench needs a Hermes station; %q is not one", p.StationKey))
+	}
+	checks, err := h.deps.Manager.Preflight(ctx, p.StationID, p.StationKey)
+	if err != nil {
+		return refusalOf(err)
+	}
+	return PreflightReply{Checks: checks}
 }
 
 func refusalOf(err error) Refused {
