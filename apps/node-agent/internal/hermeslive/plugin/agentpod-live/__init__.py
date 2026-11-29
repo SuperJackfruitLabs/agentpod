@@ -848,6 +848,45 @@ def replace_patch_as_v4a(args: Any, working_directory: str) -> Optional[Dict[str
     return {"action": "modify", "args": {"mode": "patch", "patch": "\n".join(lines)}}
 
 
+def bench_preview_reader(original: Callable[[str], Optional[str]],
+                         home: Callable[[], str] = _hermes_home) -> Callable[[str], Optional[str]]:
+    """Hermes's edit-approval preview reader (``acp_adapter.edit_approval._read_text_if_exists``),
+    made to see a bench as a remote host does.
+
+    The preview reads the edit's target from the gateway host's own disk. When the bench lives on
+    another host that path does not exist there, the preview has no "before" text, and the edit is
+    applied remotely by the bench's file operations, which do their own existence checks. When the
+    station shares the bench's host, the path does exist, inside the payload's private directory,
+    and the read fails with permission denied, which denies every write_file and V4A patch. While
+    the profile is attached, a path under the bench's working directory that the gateway cannot
+    read is taken as having no local text, exactly as on another host. Any other path, and any
+    other error, behaves as before.
+    """
+
+    def read(path: str) -> Optional[str]:
+        try:
+            return original(path)
+        except PermissionError:
+            state = read_bench_state(home())
+            if state is None or bench_path(str(path), state["working_directory"]) is None:
+                raise
+            return None
+
+    read.__wrapped__ = original  # type: ignore[attr-defined]
+    return read
+
+
+def _install_bench_preview_reader(home: Callable[[], str]) -> None:
+    try:
+        from acp_adapter import edit_approval  # type: ignore[import-not-found]
+    except Exception:
+        return  # Not an ACP-capable Hermes: there is no preview to fix.
+    original = getattr(edit_approval, "_read_text_if_exists", None)
+    if not callable(original) or hasattr(original, "__wrapped__"):
+        return
+    edit_approval._read_text_if_exists = bench_preview_reader(original, home)
+
+
 def register_bench(ctx: Any, home: Callable[[], str] = _hermes_home) -> None:
     """The remote-bench hooks. Registered whatever else is configured: they cost nothing until
     the node attaches the profile."""
@@ -864,6 +903,7 @@ def register_bench(ctx: Any, home: Callable[[], str] = _hermes_home) -> None:
         return bench_prompt(read_bench_state(home()))
 
     ctx.register_hook("pre_tool_call", pre_tool_call)
+    _install_bench_preview_reader(home)
     if not hasattr(ctx, "register_system_prompt_section"):
         logger.info("agentpod-live: this Hermes has no plugin prompt sections; the bench note is not added")
         return

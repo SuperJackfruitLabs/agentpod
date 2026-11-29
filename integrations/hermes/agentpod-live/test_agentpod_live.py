@@ -878,5 +878,64 @@ class RegisterBenchTest(unittest.TestCase):
         self.assertEqual(list(ctx.hooks), ["pre_tool_call"])
 
 
+class BenchPreviewReaderTest(unittest.TestCase):
+    """A station on the bench's own host: the preview's read of the bench path is denied."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.home, True)
+        self.calls = []
+
+        def denied(path):
+            self.calls.append(path)
+            raise PermissionError(13, "Permission denied", path)
+
+        self.read = live.bench_preview_reader(denied, home=lambda: self.home)
+
+    def attach(self):
+        with open(os.path.join(self.home, live.BENCH_STATE_FILE), "w") as f:
+            json.dump({"version": 1, "bench_id": BENCH_ID, "working_directory": "/srv/b",
+                       "valid_before": "2099-01-01T00:00:00Z"}, f)
+
+    def test_attached_bench_path_reads_as_absent(self):
+        self.attach()
+        self.assertIsNone(self.read("/srv/b/pilot/docs/notes.md"))
+        self.assertEqual(self.calls, ["/srv/b/pilot/docs/notes.md"])
+
+    def test_detached_still_denies(self):
+        with self.assertRaises(PermissionError):
+            self.read("/srv/b/pilot/docs/notes.md")
+
+    def test_attached_path_outside_the_bench_still_denies(self):
+        self.attach()
+        with self.assertRaises(PermissionError):
+            self.read("/etc/shadow")
+        with self.assertRaises(PermissionError):
+            self.read("/srv/bx/notes.md")
+
+    def test_other_errors_and_readable_files_are_unchanged(self):
+        self.attach()
+        read = live.bench_preview_reader(lambda p: "text", home=lambda: self.home)
+        self.assertEqual(read("/srv/b/a"), "text")
+
+        def not_a_file(path):
+            raise OSError(f"Cannot edit non-file path: {path}")
+
+        with self.assertRaises(OSError):
+            live.bench_preview_reader(not_a_file, home=lambda: self.home)("/srv/b/dir")
+
+    def test_installs_once_into_hermes_edit_approval(self):
+        module = type(sys)("acp_adapter.edit_approval")
+        module._read_text_if_exists = lambda p: "x"
+        package = type(sys)("acp_adapter")
+        package.edit_approval = module
+        with mock.patch.dict(sys.modules, {"acp_adapter": package, "acp_adapter.edit_approval": module}):
+            live._install_bench_preview_reader(lambda: self.home)
+            first = module._read_text_if_exists
+            live._install_bench_preview_reader(lambda: self.home)
+            self.assertIs(module._read_text_if_exists, first)
+            self.assertTrue(hasattr(first, "__wrapped__"))
+
+
 if __name__ == "__main__":
     unittest.main()
