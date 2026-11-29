@@ -394,14 +394,16 @@ and the console shows a diff before you commit the change.
 
 Start / stop / restart the station's runtime. Behaviour is harness-specific:
 
-Only Hermes and OpenClaw advertise `lifecycle`; on every other harness the panel does not
-appear at all.
+On a host, only Hermes and OpenClaw advertise `lifecycle`; on every other harness the panel
+does not appear at all. The one exception is a provisioned OpenCode container, whose entrypoint
+sets `AGENTPOD_OPENCODE_SUPERVISED=1` and runs a supervised `opencode serve` that Stop and Start
+control.
 
 | Harness | Lifecycle mechanism |
 |---------|-------------------|
 | Hermes | Per-profile process, started **detached** as `hermes -p <name> gateway run --replace` — via `systemd-run --collect --quiet` where available, precisely so it escapes the node-agent's own cgroup and survives `apn restart` (`internal/descriptor/hermes/hermes.go`) |
 | OpenClaw | User systemd unit (`openclaw-gateway.service`) |
-| Claude Code / Codex / OpenCode / Pi | No persistent process — `lifecycle` is never advertised, so there is no panel |
+| Salaam / Claude Code / Codex / OpenCode / Pi / Muse Code / Kilo | No persistent process the node manages — `lifecycle` is not advertised, so there is no panel (OpenCode: except in a provisioned container, above) |
 
 ### OpenClaw agent sessions (ACP)
 
@@ -2101,8 +2103,9 @@ tables refuse an `external_run_id` that starts `attempt_`.
 Every row carries `tenant_id`, and every ledger read and write is built through
 `tenantScope()`, which binds the tenant as the *first* predicate and refuses a tenant id that
 is not AgentPod's own `fleet_<20 hex>` grammar — a superpipeline `tnt_…` cannot become a predicate
-here. Today `resolveTenantForUser` returns the bootstrap tenant `fleet_00000000000000000000`
-for everyone; the boundary is in place ahead of the mapping.
+here. The tenant comes from the request: the hub maps the token's `org` to its own `fleet_…`
+tenant (`tenantForOrg`, which creates it on first sight), and a dispatch takes the tenant of the
+roster row it runs under.
 
 The two coalescing counters on each row, `events_received` and `activities_posted`, answer
 "is the transcript being projected, and by how much" — the query and how to read a `NULL`

@@ -63,7 +63,6 @@
     "GET /api/stations/:stationId/logs",
     "GET /api/stations/:stationId/speech",
     "GET /api/stations/:stationId/transcription",
-    "GET /health",
     "GET /public/nodes/gateway",
     "PATCH /api/stations/:id/forge-api/:grantId/policy",
     "POST /_matrix/push/v1/notify",

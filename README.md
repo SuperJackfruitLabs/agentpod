@@ -17,8 +17,9 @@ or credentials are shown; this image illustrates the UI, not a deployment health
 
 ## Highlights
 
-- **Attach across hosts and harnesses.** Detect Hermes, OpenClaw, Claude Code, Codex,
-  OpenCode, and Pi using harness-specific descriptors. Capabilities depend on the harness.
+- **Attach across hosts and harnesses.** Detect Salaam, Hermes, OpenClaw, Claude Code, OpenCode,
+  Pi, Codex, Muse Code, and Kilo using harness-specific descriptors. Capabilities depend on the
+  harness.
 - **Reach hosts behind NAT.** Each node dials out to the hub over WSS; nodes need no inbound ports.
 - **Operate from one console.** Inspect stations, browse files, tail logs, open terminals,
   and manage supported lifecycle and cleanup actions. The roster and attention lane surface
@@ -54,6 +55,21 @@ Operator → SvelteKit console → Hub (HTTPS + WSS)
 The descriptor registry is [`registry.go`](apps/node-agent/cmd/agentpod-node/registry.go).
 See the [documentation map](docs/README.md) for current runbooks and historical designs.
 
+### Health, MCP and telemetry
+
+- **`GET /health`** on the hub answers `{"status":"ok","timestamp":…}` with no authentication.
+  It shows the process is up, not that the hub works; the
+  [deployment guide](docs/DEPLOYMENT.md) says what to check after a restart.
+- **`/mcp`** on the hub is an MCP server over Streamable HTTP. It takes an Accounts token in
+  `Authorization: Bearer` only. An agent gets three read-only tools about itself,
+  `agentpod_my_station`, `agentpod_my_sessions` and `agentpod_my_transcript`, plus
+  `agentpod_link_artifact` when the hub is configured for SuperLibrary. None takes a station id;
+  the station comes from the caller. See [MCP tools](https://docs.agentpod.dev/build/mcp/).
+- **OpenTelemetry.** With `OTEL_EXPORTER_OTLP_ENDPOINT` set, the hub exports traces, metrics and
+  logs over OTLP/HTTP, and the node-agent exports traces and metrics. Unset, nothing is loaded.
+  On a node, `apn telemetry status|enable|disable` sets the endpoint. See
+  [Telemetry](docs/OPERATING.md#10-telemetry).
+
 ## Run locally
 
 Requires **Bun**, **Node.js 20+**, the repository-pinned **pnpm 10.18.2**, and a dedicated
@@ -82,9 +98,14 @@ pnpm --filter @agentpod/hub dev
 PUBLIC_HUB_URL=http://localhost:3001 pnpm --filter @agentpod/console dev
 ```
 
-Open `http://localhost:5173`. The first registered account becomes admin and public signup
-closes; admins can manage users. AgentPod currently resolves requests to one bootstrap tenant,
-not independently managed organizations. Principals and grants are implemented within that boundary.
+Open `http://localhost:5173`. The hub has no accounts of its own: sign-in and tokens come from
+the account service (Accounts), so the hub also needs the five `ORG_PLANE_*` settings and refuses
+to boot without them (see [Organization plane](docs/DEPLOYMENT.md#organization-plane-required)). Each request acts in the
+workspace named by its token's `org` claim; the hub maps that workspace to its own tenant, and
+creates the tenant the first time it sees the workspace. A workspace without AgentPod enabled is
+refused with `product_not_enabled`. The token's `orgRole` decides what the
+caller may do there: `owner` or `admin` is a workspace admin, anything else is a member. People,
+agents and grants are managed in Accounts, not in the hub.
 
 ### Enroll a host
 

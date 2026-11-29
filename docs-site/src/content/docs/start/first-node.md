@@ -77,10 +77,11 @@ This prints the harness stations found on the host as JSON. It needs no hub conn
 no account, so you can compare the local inventory with what you expected before we involve the
 console.
 
-The v0.1.98 release described on the landing page ships detection for **Hermes,
-OpenClaw, Claude Code, Codex, OpenCode, Pi, Muse Code and Kilo**. Detection does
-not imply the same capabilities for every harness; Muse Code and Kilo capabilities
-beyond detection have not been checked.
+The node-agent detects nine harnesses: **Salaam, Hermes, OpenClaw, Claude Code,
+OpenCode, Pi, Codex, Muse Code and Kilo**. Salaam detection shipped in v0.1.119;
+the other eight were in v0.1.98. Detection does not imply the same capabilities
+for every harness; Muse Code and Kilo capabilities beyond detection have not been
+checked.
 
 You now have the node's local station inventory in front of you. Detection has observed what is
 there and changed nothing.
