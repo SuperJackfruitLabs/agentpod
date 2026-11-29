@@ -78,6 +78,10 @@ Switching a stage to `remote` clears its worker and worker arguments. Switching 
      directory.
    - The agent's own end of turn means "done". The agent commits its work in the workspace's
      repositories and does not push.
+   - When the station has the board tools, the card's prompt tells the agent to end its turn, not to
+     call `superpipeline_complete`: the board refuses that call on a checkpoint stage. An agent that
+     cannot finish calls `superpipeline_block` with the reason. A turn that simply ends counts as
+     finished.
    - The hub renews the certificate when less than ten minutes remain. It heartbeats the run only
      while the agent is alive and its node still holds the attachment.
 3. **Finish.**

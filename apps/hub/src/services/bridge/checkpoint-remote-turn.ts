@@ -95,7 +95,7 @@ async function cardText(client: RemoteTurnClient, attempt: RetainedCheckpointAtt
     handoff: context.handoff, references: context.references ?? [], attempt: { number: context.card.attemptCount ?? 1 },
     comments: (context.comments ?? []).map((comment) => CardPromptComment.parse(comment)),
     ...(context.commentsOmitted === undefined ? {} : { commentsOmitted: context.commentsOmitted }),
-    run: tools ? { id: attempt.claim.runId } : null, libraryTools }));
+    run: tools ? { id: attempt.claim.runId, checkpoint: true } : null, libraryTools }));
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });

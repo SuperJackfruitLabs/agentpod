@@ -660,6 +660,11 @@ test("the remote turn opens in the workspace root with the board tools, says the
     mcpServers: [{ type: "http", name: "superpipeline", url: "https://pipeline.test/mcp", headers: [{ name: "Authorization", value: "Bearer spm_fixture" }] }] });
   expect(prompts[0]).toStartWith(REMOTE_TURN_PREFACE + "\n\n");
   expect(prompts[0]).toContain("Fixture work");
+  // The board refuses the agent's own complete on a checkpoint stage (CHECKPOINT_REQUIRED): the
+  // prompt must not teach it, and must keep block as the way to say it could not finish.
+  expect(prompts[0]).toContain("settled by a checkpoint");
+  expect(prompts[0]).toContain("`superpipeline_block`");
+  expect(prompts[0]).not.toContain("with a handoff saying what you produced");
 
   emit("agent-update", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Committed the fix." } });
   emit("state", { status: "idle" });
