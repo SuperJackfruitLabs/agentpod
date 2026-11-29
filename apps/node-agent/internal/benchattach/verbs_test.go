@@ -50,7 +50,7 @@ func newHandler(t *testing.T, harness string) (*handler, string) {
 	if err := os.WriteFile(filepath.Join(profile, "config.yaml"), []byte(verbsConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	installPlugin(t, profile, "0.3.0")
+	installPlugin(t, profile, "0.3.1")
 	keyPath := benchidentity.KeyPath(root, "st_remote1")
 	_ = os.MkdirAll(filepath.Dir(keyPath), 0o700)
 	_ = os.WriteFile(keyPath, []byte("placeholder"), 0o600)
