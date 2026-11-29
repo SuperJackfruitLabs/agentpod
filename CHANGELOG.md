@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.136 — 2026-11-29
+
 ### Upgrade notes
 
 - **A node that runs as root (a system-wide Linux install) stops offering the terminal and file
