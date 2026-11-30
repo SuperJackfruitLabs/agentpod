@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SuperJackfruitLabs/treaty/main/schemas/superbench/remote-grant-request.v1.json",
+  "title": "PROPOSED SuperBench watch-grant request",
+  "description": "POST /v2/remote/grants: add, remove or list watch grants. One closed object per operation; unknown, duplicate or missing fields are refused, and the body is at most 16 KiB. grant_add names a principal and exactly one of scope (bench:<id> or label:<key>=<value>; SuperBench decides whether it is a scope) and key (a workspace key, which SuperBench resolves to bench:<id>), and an optional expires_at. A grant is read-only: there is no mode field, and mode:\"write\" is refused. expires_at is RFC 3339 UTC to whole seconds (2026-11-29T20:00:00Z), never with a fraction or an offset; the pattern checks the shape, SuperBench checks that it is a real instant. maxLength counts characters; the producer bounds a scope at 256 bytes and a principal at 128.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "operation", "principal", "scope"],
+      "properties": {
+        "version": {
+          "const": "superbench.remote.v1"
+        },
+        "operation": {
+          "const": "grant_add"
+        },
+        "principal": {
+          "$ref": "#/$defs/principal"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "operation", "principal", "key"],
+      "properties": {
+        "version": {
+          "const": "superbench.remote.v1"
+        },
+        "operation": {
+          "const": "grant_add"
+        },
+        "principal": {
+          "$ref": "#/$defs/principal"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "operation", "grant_id"],
+      "properties": {
+        "version": {
+          "const": "superbench.remote.v1"
+        },
+        "operation": {
+          "const": "grant_remove"
+        },
+        "grant_id": {
+          "$ref": "#/$defs/grant_id"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "operation"],
+      "properties": {
+        "version": {
+          "const": "superbench.remote.v1"
+        },
+        "operation": {
+          "const": "grant_list"
+        },
+        "principal": {
+          "$ref": "#/$defs/principal"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "principal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}$"
+    },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$"
+    },
+    "grant_id": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "time": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 20,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 6,
+      "maxLength": 256,
+      "pattern": "^(bench|label):[^\\u0000-\\u0020\\u007f]*$"
+    }
+  }
+}

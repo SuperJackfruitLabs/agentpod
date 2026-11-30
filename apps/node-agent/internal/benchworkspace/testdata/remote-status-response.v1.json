@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/SuperJackfruitLabs/treaty/main/schemas/superbench/remote-status-response.v1.json",
+  "title": "PROPOSED SuperBench remote status reply: features and workspace labels",
+  "description": "Reply to /v2/remote/status. Only what a client needs to decide what a host supports is pinned: the result requires features, an open array of unique strings that each match ^[a-z][a-z0-9_]{0,31}$. It is a pattern, not an enum, so a later milestone adds a feature without a new version, and a client ignores a feature it does not know. Today a host lists \"labels\", and \"watchers\" while remote watchers are on. The result allows other properties (the address, the host key fingerprint and the audit rows). When the request named a key, workspace carries that workspace's immutable labels and the uid that set them; labels is {} for a workspace with none. HTTP status carries the refusal class: 400 invalid_request, 403 forbidden, 404 not_found, 503 unavailable; 405, 415 and 413 carry operation remote_status. Each session row carries access (write or read), grant_id and principal; grant_id and principal are each empty or set, whatever the access.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "operation", "ok", "result"],
+      "properties": {
+        "version": {
+          "const": "superbench.remote.v1"
+        },
+        "operation": {
+          "const": "remote_status"
+        },
+        "ok": {
+          "const": true
+        },
+        "result": {
+          "$ref": "#/$defs/result"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "operation", "ok", "error"],
+      "properties": {
+        "version": {
+          "const": "superbench.remote.v1"
+        },
+        "operation": {
+          "const": "remote_status"
+        },
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "result": {
+      "type": "object",
+      "required": ["features"],
+      "properties": {
+        "features": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          }
+        },
+        "workspace": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "bench_id", "labels", "labels_by"],
+          "properties": {
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$"
+            },
+            "bench_id": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "labels": {
+              "type": "object",
+              "maxProperties": 8,
+              "propertyNames": {
+                "pattern": "^[a-z][a-z0-9_.-]{0,31}$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              }
+            },
+            "labels_by": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          }
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/session"
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "enum": ["invalid_request", "forbidden", "not_found", "unavailable"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "session": {
+      "type": "object",
+      "required": ["access", "grant_id", "principal"],
+      "description": "One session audit row. Only the access fields are pinned here, each on its own, and the row allows other properties. access is write or read. grant_id is \"\" or a 32-hex grant id, and principal is \"\" or a principal; neither is tied to access, so a later milestone's write grants can name them.",
+      "properties": {
+        "access": {
+          "enum": ["write", "read"]
+        },
+        "grant_id": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^([a-f0-9]{32})?$"
+        },
+        "principal": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^([A-Za-z0-9][A-Za-z0-9._@:+-]{0,127})?$"
+        }
+      }
+    }
+  }
+}

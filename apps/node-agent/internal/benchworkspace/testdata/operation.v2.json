@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/SuperJackfruitLabs/treaty/main/schemas/superbench/operation.v2.json",
   "title": "SuperBench workspace operation v2 (proposed)",
-  "description": "PROPOSED grouped-workspace request contract beside v1. Does not establish deployment, authorization, responses, or runtime conformance. Transport bounds requests to 64 KiB and rejects duplicate keys/trailing documents. Semantic validation requires Unicode scalar strings, ordered unique member names, coordinator membership, credential-free repository identities with a 4096 UTF-8 byte bound, short Git branch names of at most 255 UTF-8 bytes, arguments of at most 8192 UTF-8 bytes, unique effective (repository, task branch) targets with omitted branch resolving to bench/<key>, and recovery source identity in the explicit allowlist. No timeout or lease-token field permits takeover.",
+  "description": "PROPOSED grouped-workspace request contract beside v1. Does not establish deployment, authorization, responses, or runtime conformance. Transport bounds requests to 64 KiB and rejects duplicate keys/trailing documents. Semantic validation requires Unicode scalar strings, ordered unique member names, coordinator membership, credential-free repository identities with a 4096 UTF-8 byte bound, short Git branch names of at most 255 UTF-8 bytes, arguments of at most 8192 UTF-8 bytes, unique effective (repository, task branch) targets with omitted branch resolving to bench/<key>, and recovery source identity in the explicit allowlist. No timeout or lease-token field permits takeover. Optional labels on create and recover are 1 to 8 pairs under the key and value patterns in $defs/labels.",
   "type": "object",
   "oneOf": [
     {
@@ -46,6 +46,9 @@
         },
         "operation": {
           "const": "create"
+        },
+        "labels": {
+          "$ref": "#/$defs/labels"
         }
       }
     },
@@ -90,6 +93,9 @@
         },
         "operation": {
           "const": "recover"
+        },
+        "labels": {
+          "$ref": "#/$defs/labels"
         }
       }
     },
@@ -443,6 +449,19 @@
           "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
         }
       }
+    },
+    "labels": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 8,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_.-]{0,31}(?![\\s\\S])"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}(?![\\s\\S])"
+      },
+      "description": "Immutable workspace labels, set at creation and never changed. 1 to 8 entries. A key is a lowercase letter then up to 31 of a-z, 0-9, underscore, dot or dash; a value is 1 to 128 of A-Z, a-z, 0-9, underscore, dot, colon or dash, starting with a letter or digit. They are not part of the creation identity. A label grants nothing by itself."
     }
   }
 }

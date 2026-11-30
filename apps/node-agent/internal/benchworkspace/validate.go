@@ -13,6 +13,26 @@ var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 var idPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var commitPattern = regexp.MustCompile(`^([a-f0-9]{40}|[a-f0-9]{64})$`)
 var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+var labelKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,31}$`)
+var labelValuePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
+
+// maxLabels bounds a workspace's labels.
+const maxLabels = 8
+
+// validLabels checks labels as SuperBench does: 1 to 8 pairs under the key and
+// value patterns. An empty map passes only when empty is set: a remote status
+// reply shows {} for a workspace without labels, but a request never sends one.
+func validLabels(labels map[string]string, empty bool) bool {
+	if len(labels) > maxLabels || len(labels) == 0 && !empty {
+		return false
+	}
+	for k, v := range labels {
+		if !labelKeyPattern.MatchString(k) || !labelValuePattern.MatchString(v) {
+			return false
+		}
+	}
+	return true
+}
 
 func fieldSet(raw []byte, required, optional []string) (map[string]json.RawMessage, bool) {
 	var fields map[string]json.RawMessage
@@ -51,6 +71,9 @@ func validRequest(r Request, fields map[string]json.RawMessage) bool {
 		}
 	}
 	if r.Initialize != nil && !*r.Initialize {
+		return false
+	}
+	if _, present := fields["labels"]; present && !validLabels(r.Labels, false) {
 		return false
 	}
 	if _, present := fields["arguments"]; present {
