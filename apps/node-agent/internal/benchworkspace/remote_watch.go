@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,12 +38,19 @@ var (
 	watchDirPattern     = regexp.MustCompile(`^/[^\x00-\x1f\x7f]*$`)
 )
 
+// ErrRemoteRouteUnavailable means benchd does not serve the route: an M2
+// benchd answers an unknown remote path 404 not_found with operation "". It is
+// never a refusal of the request, and never "unknown grant".
+var ErrRemoteRouteUnavailable = errors.New("benchd does not serve this remote route")
+
 // The refusal codes each route may answer. Watch and grant routes add
 // workspace_not_found and watchers_off to M2's, so a switch that is off never
 // reads as a missing workspace (F3).
 var (
 	statusCodes = map[string]bool{"invalid_request": true, "forbidden": true, "not_found": true, "unavailable": true}
-	watchCodes  = map[string]bool{"invalid_request": true, "forbidden": true, "not_found": true, "workspace_not_found": true,
+	// blankCodes are the grants route's refusals made before the body names an operation.
+	blankCodes = map[string]bool{"invalid_request": true, "watchers_off": true, "forbidden": true}
+	watchCodes = map[string]bool{"invalid_request": true, "forbidden": true, "not_found": true, "workspace_not_found": true,
 		"watchers_off": true, "conflict": true, "unavailable": true}
 )
 
@@ -133,17 +141,20 @@ func strictEnvelope(raw []byte, status int, sent string, blank bool, codes map[s
 	default:
 		return nil, ErrInvalid
 	}
-	named := op == sent || blank && op == ""
-	if _, ok := closed(raw, "version", "operation", "ok", "error"); !ok || !named {
-		return nil, ErrInvalid
-	}
 	e, ok := closed(top["error"], "code", "message")
-	if !ok {
+	if _, eok := closed(raw, "version", "operation", "ok", "error"); !ok || !eok {
 		return nil, ErrInvalid
 	}
 	code, cok := text(e, "code")
 	message, mok := text(e, "message")
-	if !cok || !mok || message == "" || !codes[code] || !refusalStatus(code, status) {
+	if !cok || !mok || message == "" {
+		return nil, ErrInvalid
+	}
+	if op == "" && code == "not_found" && status == 404 {
+		return nil, ErrRemoteRouteUnavailable // an M2 benchd's unknown endpoint
+	}
+	named := op == sent || blank && op == "" && blankCodes[code]
+	if !named || !codes[code] || !refusalStatus(code, status) {
 		return nil, ErrInvalid
 	}
 	return nil, &Failure{Code: code}
@@ -151,6 +162,7 @@ func strictEnvelope(raw []byte, status int, sent string, blank bool, codes map[s
 
 // ParseRemoteFeatures validates a remote_status reply and returns every
 // feature it lists, known or not: callers ignore names they do not know (F6).
+// A result without the features key (an M2 benchd) is none: nil, nil.
 func ParseRemoteFeatures(raw []byte, status int) ([]string, error) {
 	result, err := strictEnvelope(raw, status, remoteStatusOp, false, statusCodes)
 	if err != nil {
@@ -160,9 +172,15 @@ func ParseRemoteFeatures(raw []byte, status int) ([]string, error) {
 	if json.Unmarshal(result, &r) != nil || r == nil {
 		return nil, ErrInvalid
 	}
+	if w, found := r["workspace"]; found && !validStatusWorkspace(w) {
+		return nil, ErrInvalid
+	}
 	var features []string
 	list, found := r["features"]
-	if !found || !bytes.HasPrefix(list, []byte("[")) || json.Unmarshal(list, &features) != nil {
+	if !found {
+		return nil, nil // an M2 benchd lists no features; null or malformed stays invalid
+	}
+	if !bytes.HasPrefix(list, []byte("[")) || json.Unmarshal(list, &features) != nil {
 		return nil, ErrInvalid
 	}
 	seen := map[string]bool{}
@@ -171,9 +189,6 @@ func ParseRemoteFeatures(raw []byte, status int) ([]string, error) {
 			return nil, ErrInvalid
 		}
 		seen[f] = true
-	}
-	if w, found := r["workspace"]; found && !validStatusWorkspace(w) {
-		return nil, ErrInvalid
 	}
 	return features, nil
 }

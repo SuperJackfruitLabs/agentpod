@@ -177,6 +177,13 @@ func TestRemoteWatchCorpus(t *testing.T) {
 				}
 				return
 			}
+			// An M2 benchd lists no features: the absent key reads as none.
+			if in.Name == "missing features" || in.Name == "empty result" {
+				if f, err := ParseRemoteFeatures(in.Body, 200); err != nil || f != nil {
+					t.Fatal("absent features are not none", f, err)
+				}
+				return
+			}
 			mustInvalid(t, err)
 		})
 	}
@@ -539,5 +546,56 @@ func TestWatcherCertificateOverSocket(t *testing.T) {
 	}
 	if _, err = client.WatcherCertificate(t.Context(), "card-1", "agentpod:usr_1", remoteTestKey+"\n"); !errors.Is(err, ErrInvalid) || calls.Load() != 2 {
 		t.Fatal("invalid request reached the socket", err)
+	}
+}
+
+// m2UnknownEndpoint is the reply an M2 benchd (v0.0.3) sends for a remote path
+// it does not serve: 404, operation "", not_found.
+const m2UnknownEndpoint = `{"version":"superbench.remote.v1","operation":"","ok":false,"error":{"code":"not_found","message":"unknown endpoint"}}`
+
+func TestM2UnknownEndpointIsRouteUnavailable(t *testing.T) {
+	m2 := []byte(m2UnknownEndpoint)
+	for _, sent := range []string{grantAddOp, grantRemoveOp, grantListOp} {
+		if _, err := ParseRemoteGrantResponse(m2, 404, sent); !errors.Is(err, ErrRemoteRouteUnavailable) {
+			t.Fatal("M2 unknown endpoint misread on", sent, err)
+		}
+	}
+	if _, err := ParseWatcherCertificateResponse(m2, 404); !errors.Is(err, ErrRemoteRouteUnavailable) {
+		t.Fatal("M2 unknown endpoint misread on watch", err)
+	}
+	client, _ := watchServer(t, PathRemoteGrants, answer(404, m2))
+	err := client.RemoteGrantRemove(t.Context(), "89abcdef0123456789abcdef01234567")
+	var f *Failure
+	if !errors.Is(err, ErrRemoteRouteUnavailable) || errors.As(err, &f) {
+		t.Fatal("an M2 benchd's reply read as a removal or a refusal", err)
+	}
+	// A blank operation is benchd's only for the refusals made before it knows the operation.
+	for code, status := range map[string]int{"invalid_request": 400, "watchers_off": 404, "forbidden": 403} {
+		raw := []byte(`{"version":"superbench.remote.v1","operation":"","ok":false,"error":{"code":"` + code + `","message":"x"}}`)
+		if _, err := ParseRemoteGrantResponse(raw, status, grantRemoveOp); !errors.As(err, &f) || f.Code != code {
+			t.Fatal("blank refusal lost", code, err)
+		}
+	}
+	for code, status := range map[string]int{"workspace_not_found": 404, "conflict": 409, "unavailable": 503} {
+		raw := []byte(`{"version":"superbench.remote.v1","operation":"","ok":false,"error":{"code":"` + code + `","message":"x"}}`)
+		if _, err := ParseRemoteGrantResponse(raw, status, grantAddOp); !errors.Is(err, ErrInvalid) {
+			t.Fatal("blank operation accepted with", code, err)
+		}
+	}
+}
+
+func TestRemoteFeaturesAbsentNullMalformed(t *testing.T) {
+	head := `{"version":"superbench.remote.v1","operation":"remote_status","ok":true,"result":{"address":"10.0.0.5:2222","remote":[],"certificates":[],"sessions":[]`
+	if f, err := ParseRemoteFeatures([]byte(head+`}}`), 200); err != nil || f != nil {
+		t.Fatal("absent features (an M2 benchd) are not none", f, err)
+	}
+	for _, bad := range []string{`,"features":null}}`, `,"features":"labels"}}`, `,"features":["Labels"]}}`, `,"features":[1]}}`} {
+		if _, err := ParseRemoteFeatures([]byte(head+bad), 200); !errors.Is(err, ErrInvalid) {
+			t.Fatal("malformed features accepted", bad, err)
+		}
+	}
+	client, _ := watchServer(t, PathRemoteStatus, answer(200, []byte(head+`}}`)))
+	if f, err := client.RemoteFeatures(t.Context()); err != nil || f != nil {
+		t.Fatal("M2 status reply is not none", f, err)
 	}
 }
