@@ -119,7 +119,7 @@ func wholeSecond(s string, blank bool) (time.Time, bool) {
 // bodies before it knows their operation). A refusal is *Failure with the
 // reply's static code only, mapped from that code and checked against the status.
 func strictEnvelope(raw []byte, status int, sent string, blank bool, codes map[string]bool) (json.RawMessage, error) {
-	if len(raw) > MaxRemoteBody || !utf8.Valid(raw) || !scalarEscapes(raw) || !strictJSON(raw) {
+	if len(raw) > MaxRemoteReply || !utf8.Valid(raw) || !scalarEscapes(raw) || !strictJSON(raw) {
 		return nil, ErrInvalid
 	}
 	var top map[string]json.RawMessage
