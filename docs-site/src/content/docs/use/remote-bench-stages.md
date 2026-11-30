@@ -211,6 +211,52 @@ the attempt is still in progress (`in_progress`; settle it with `fleet bridge ch
 first), and for a station that is already detached or was never attached (`not_attached`). Only a
 workspace owner or admin can run it.
 
+## Watching a card's bench
+
+A workspace owner or admin can look at the bench a card works in, read-only, over SSH. Make a key
+for it once (`ssh-keygen -t ed25519 -f KEY`), then:
+
+```sh
+fleet bench watch card_0123abcd --public-key KEY.pub
+```
+
+The hub finds the card's bench (from the card's newest prepared attempt) and asks the bench host's
+node to grant you read access to it and to have SuperBench sign a certificate for your public key.
+Your private key never leaves your machine; a `--public-key` file that holds a private key is
+refused before anything is sent. The verb writes:
+
+- the certificate beside your key (`KEY-cert.pub`, or `--certificate-out FILE`), where OpenSSH
+  finds it for `-i`;
+- the bench host's key as one known_hosts line (`KEY-known_hosts`, or `--known-hosts-out FILE`).
+
+Then it prints the command to run, with the bench's working directory and both expiry times:
+
+```sh
+ssh -i KEY -o CertificateFile=KEY-cert.pub -o UserKnownHostsFile=KEY-known_hosts \
+  -o StrictHostKeyChecking=yes -p PORT USER@ADDRESS
+```
+
+What to expect:
+
+- **Look only.** Commands such as `git log`, `ls` and `cat` run; every write fails. You need no
+  lease, and you never see another bench.
+- **Two clocks.** The certificate lasts 15 minutes. The grant behind it lasts `--hours` (1 to 24,
+  8 by default). Run `fleet bench watch` again for a new certificate while the grant lasts.
+- **What ends it.** `fleet bench unwatch card_0123abcd` removes your grants on the card's bench and
+  prints how many. The grant's expiry, archiving or reclaiming the bench, or the bench host's
+  ceiling no longer covering it ends it too. Releasing or stopping the card's lease does not.
+- **You watch as yourself.** The grant names the principal `agentpod:<your user id>`, so each person
+  holds their own grants and `unwatch` removes only yours.
+
+The bench host's own policy decides whether watching is allowed at all. When it is off, the verb
+says `watching is off on this bench host` (409). A bench host's node that predates watching is
+refused with `run fleet nodes update` (409), and an offline one with 503. A card with no bench
+yet answers `no bench for this card` (404).
+
+The verbs call the hub's `POST /api/admin/bench/watch` (`cardId`, `publicKey`, optional `hours`)
+and `POST /api/admin/bench/unwatch` (`cardId`). Both are a workspace owner's or admin's; a member
+is refused 403.
+
 ## Known limits
 
 - The turn's 30-minute limit is fixed; a stage cannot raise it yet.

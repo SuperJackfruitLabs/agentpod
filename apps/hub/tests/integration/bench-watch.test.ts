@@ -1,0 +1,69 @@
+process.env.DATABASE_URL = process.env.DATABASE_URL || "postgres://agentpod:agentpod-dev-password@localhost:5434/agentpod";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Hono } from "hono";
+import { ensurePgMigrations } from "../helpers/pg-migrations";
+import { createTestUser, deleteTestUsers } from "../helpers/database";
+import { signPlaneToken } from "../helpers/fake-plane";
+import { authMiddleware } from "../../src/auth/middleware";
+import { adminRouter } from "../../src/routes/admin";
+
+/**
+ * `fleet bench watch|unwatch` reach a card's bench through the admin guard, with a real plane token,
+ * so the caller's role is the one its `orgRole` carries. Watching reads a card's bench: a member of
+ * the workspace is refused before anything is looked up or asked.
+ */
+
+const RUN = crypto.randomUUID().slice(0, 8);
+const PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHdhdGNoZXIta2V5LWZpeHR1cmU watcher@example";
+let MEMBER: string;
+let ADMIN: string;
+
+const app = new Hono().use("/api/*", authMiddleware).route("/api/admin", adminRouter);
+
+async function call(sub: string, orgRole: string, path: string, body: unknown) {
+  const headers = { Authorization: `Bearer ${await signPlaneToken({ sub, orgRole })}`, "Content-Type": "application/json" };
+  const res = await app.request(path, { method: "POST", headers, body: JSON.stringify(body) });
+  const text = await res.text();
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // Not JSON: left undefined.
+  }
+  return { status: res.status, json };
+}
+
+beforeAll(async () => {
+  await ensurePgMigrations();
+  MEMBER = (await createTestUser({ email: `bench-watch-member-${RUN}@example.com` })).id;
+  ADMIN = (await createTestUser({ email: `bench-watch-admin-${RUN}@example.com` })).id;
+});
+
+afterAll(async () => {
+  await deleteTestUsers([MEMBER, ADMIN]);
+});
+
+describe("POST /api/admin/bench/watch and /unwatch", () => {
+  test("admin-only: a non-admin gets 403 from /api/admin/bench/watch", async () => {
+    const watch = await call(MEMBER, "member", "/api/admin/bench/watch", { cardId: "card_abcdef123", publicKey: PUBLIC_KEY });
+    expect(watch.status).toBe(403);
+    const unwatch = await call(MEMBER, "member", "/api/admin/bench/unwatch", { cardId: "card_abcdef123" });
+    expect(unwatch.status).toBe(403);
+  });
+
+  test("an admin naming a card with no prepared attempt gets 404 no bench for this card", async () => {
+    const card = `card_${RUN.replace(/-/g, "")}nobench`;
+    const watch = await call(ADMIN, "admin", "/api/admin/bench/watch", { cardId: card, publicKey: PUBLIC_KEY, hours: 2 });
+    expect(watch).toEqual({ status: 404, json: { error: "no bench for this card" } });
+    const unwatch = await call(ADMIN, "admin", "/api/admin/bench/unwatch", { cardId: card });
+    expect(unwatch).toEqual({ status: 404, json: { error: "no bench for this card" } });
+  });
+
+  test("a body the contract refuses is 400 before any lookup", async () => {
+    expect((await call(ADMIN, "admin", "/api/admin/bench/watch", { cardId: "card_abcdef123", publicKey: PUBLIC_KEY, hours: 25 })).status)
+      .toBe(400);
+    expect((await call(ADMIN, "admin", "/api/admin/bench/watch", { cardId: "card_abcdef123", publicKey: PUBLIC_KEY, token: "x" })).status)
+      .toBe(400);
+    expect((await call(ADMIN, "admin", "/api/admin/bench/unwatch", { cardId: "not-a-card" })).status).toBe(400);
+  });
+});

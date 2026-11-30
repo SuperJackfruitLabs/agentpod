@@ -23,6 +23,12 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ### Added
 
+- `fleet bench watch CARD --public-key FILE` gives a workspace admin a read-only SSH certificate for
+  the bench a card works in, relayed by the bench host's node (new admin routes
+  `POST /api/admin/bench/watch` and `/unwatch`). It writes the certificate beside the key and a
+  known_hosts line for the bench host, and prints the `ssh` command. The private key never leaves
+  the caller's machine. `fleet bench unwatch CARD` ends the caller's grants. Needs a bench host's
+  node that advertises `bench.watch` and a SuperBench whose policy allows watchers.
 - `fleet bench doctor` checks a remote stage's station Hermes on the station's own node (new node
   verb `bench.remote.preflight`): its terminal backend, credential files, the `agentpod-live`
   plugin, Hermes's ACP and MCP extras, and a model credential (named, never shown; a WARN line
