@@ -3,9 +3,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
 import { createTestUser, deleteTestUsers } from "../helpers/database";
-import { signPlaneToken, TEST_ORG } from "../helpers/fake-plane";
+import { signPlaneToken } from "../helpers/fake-plane";
 import { rawSql } from "../../src/db/drizzle";
 import { tenantForOrg } from "../../src/auth/org-plane/tenant";
+import { BOOTSTRAP_TENANT_ID } from "../../src/auth/tenant";
 import { authMiddleware } from "../../src/auth/middleware";
 import { adminRouter } from "../../src/routes/admin";
 
@@ -16,6 +17,12 @@ import { adminRouter } from "../../src/routes/admin";
  */
 
 const RUN = crypto.randomUUID().slice(0, 8);
+/**
+ * This suite's own organization, so its own tenant. Never TEST_ORG: that resolves to the bootstrap
+ * tenant (migration 0055), which other suites share, and the unreadable ledger rows planted below are
+ * permanent (the ledger refuses deletes). In a shared tenant they would read every station as held.
+ */
+const ORG = "org_" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 const PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHdhdGNoZXIta2V5LWZpeHR1cmU watcher@example";
 let MEMBER: string;
 let ADMIN: string;
@@ -32,7 +39,7 @@ const insertUnreadable = (attemptId: string, prepareRequest: string) => rawSql`
     'prepared', '{}')`;
 
 async function call(sub: string, orgRole: string, path: string, body: unknown) {
-  const headers = { Authorization: `Bearer ${await signPlaneToken({ sub, orgRole })}`, "Content-Type": "application/json" };
+  const headers = { Authorization: `Bearer ${await signPlaneToken({ sub, orgRole, org: ORG })}`, "Content-Type": "application/json" };
   const res = await app.request(path, { method: "POST", headers, body: JSON.stringify(body) });
   const text = await res.text();
   let json: unknown;
@@ -48,9 +55,10 @@ beforeAll(async () => {
   await ensurePgMigrations();
   MEMBER = (await createTestUser({ email: `bench-watch-member-${RUN}@example.com` })).id;
   ADMIN = (await createTestUser({ email: `bench-watch-admin-${RUN}@example.com` })).id;
-  const t = await tenantForOrg({ org: TEST_ORG, ent: ["agentpod"] });
+  const t = await tenantForOrg({ org: ORG, ent: ["agentpod"] });
   if (!t.ok) throw new Error("tenant resolution refused");
   TENANT = t.tenantId;
+  if (TENANT === BOOTSTRAP_TENANT_ID) throw new Error("this suite must not write to the bootstrap tenant");
 });
 
 afterAll(async () => {
