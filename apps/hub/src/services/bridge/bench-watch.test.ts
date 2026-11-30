@@ -1,9 +1,13 @@
 import { expect, spyOn, test } from "bun:test";
 import { BenchUnwatchAdminRequest, BenchWatchAdminRequest } from "@agentpod/contract";
+import type { LogAdminActionInput } from "../../models/admin-audit-log";
 import { cardWatchTarget, unwatchCardBench, watchCardBench, watchPrincipal, type WatchCandidate, type WatchDeps,
   type WatchTarget } from "./bench-watch";
 
-const target: WatchTarget = { nodeId: "node_bench", tenantId: "fleet_t", boardId: "brd_b", stationId: "stn_s", cardId: "card_abc123" };
+const BENCH_KEY = "cp_" + "c".repeat(64);
+const BENCH_ID = "1".repeat(32);
+const target: WatchTarget = { nodeId: "node_bench", tenantId: "fleet_t", boardId: "brd_b", stationId: "stn_s", cardId: "card_abc123",
+  benchKey: BENCH_KEY, benchId: BENCH_ID };
 const PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHdhdGNoZXIta2V5LWZpeHR1cmU watcher@example";
 const CERTIFICATE = "ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29t";
 const credential = {
@@ -18,7 +22,9 @@ interface Sent { nodeId: string; verb: string; params: unknown }
 function fakes(over: { reply?: unknown; caps?: string[] | undefined; online?: boolean; target?: WatchTarget | undefined;
   ok?: boolean; error?: string } = {}) {
   const sent: Sent[] = [];
+  const audited: LogAdminActionInput[] = [];
   const deps: WatchDeps = {
+    audit: async (entry) => { audited.push(entry); return "audit_1"; },
     target: async () => ("target" in over ? over.target : target),
     capabilities: async () => ("caps" in over ? over.caps : ["bench.registry.manage", "bench.watch"]),
     online: () => over.online ?? true,
@@ -27,7 +33,7 @@ function fakes(over: { reply?: unknown; caps?: string[] | undefined; online?: bo
       return over.ok === false ? { ok: false, error: over.error ?? "timeout" } : { ok: true, data: over.reply ?? issued };
     },
   };
-  return { deps, sent };
+  return { deps, sent, audited };
 }
 const watchReq = (extra: Record<string, unknown> = {}) => BenchWatchAdminRequest.parse({ cardId: target.cardId, publicKey: PUBLIC_KEY, ...extra });
 const quiet = () => {
@@ -39,7 +45,7 @@ function candidate(attemptId: string, createdAt: number, facts: { card?: string;
   return { tenantId: "fleet_t", boardId: "brd_b", attemptId, createdAt: new Date(createdAt), check: () => {
     if (facts.bad) throw new Error("ledger.row");
     return { request: { identity: { card_id: facts.card ?? "card_abc123", station_id: facts.station ?? "stn_s" } },
-      profile: { target: { node_id: facts.node ?? "node_old" } } };
+      profile: { target: { node_id: facts.node ?? "node_old" } }, bench: { key: BENCH_KEY, id: BENCH_ID } };
   } };
 }
 
@@ -51,18 +57,27 @@ test("resolves the newest attempt's bench node for a card", async () => {
       seen.push(`${tenantId}/${cardId}`);
       return [
         candidate("attempt_0001", 1_000, { node: "node_old", station: "stn_old" }),
-        // The newest row fails the ledger's checks: it names no bench.
-        candidate("attempt_0004", 4_000, { node: "node_bad", bad: true }),
+        // A row that only mentions the card, whose checked request names another, is not this card's.
+        candidate("attempt_0004", 4_000, { node: "node_other", card: "card_other1" }),
         candidate("attempt_0003", 3_000, { node: "node_new", station: "stn_new" }),
         candidate("attempt_0002", 2_000, { node: "node_mid" }),
       ];
     } });
     expect(seen).toEqual(["fleet_t/card_abc123"]);
-    expect(found).toEqual({ nodeId: "node_new", tenantId: "fleet_t", boardId: "brd_b", stationId: "stn_new", cardId: "card_abc123" });
+    expect(found).toEqual({ nodeId: "node_new", tenantId: "fleet_t", boardId: "brd_b", stationId: "stn_new", cardId: "card_abc123",
+      benchKey: BENCH_KEY, benchId: BENCH_ID });
     expect(await cardWatchTarget("fleet_t", "card_abc123", { candidates: async () => [] })).toBeUndefined();
-    // A row whose checked request names another card is not this card's bench.
-    expect(await cardWatchTarget("fleet_t", "card_abc123", { candidates: async () => [candidate("attempt_9", 9, { card: "card_other1" })] }))
-      .toBeUndefined();
+  } finally { q.restore(); }
+});
+
+test("fails closed when the card's newest row does not pass its checks: no bench, never an older one", async () => {
+  const q = quiet();
+  try {
+    const found = await cardWatchTarget("fleet_t", "card_abc123", { candidates: async () => [
+      candidate("attempt_0001", 1_000, { node: "node_old" }),
+      candidate("attempt_0002", 2_000, { bad: true }),
+    ] });
+    expect(found).toBeUndefined();
   } finally { q.restore(); }
 });
 
@@ -174,5 +189,45 @@ test("never logs the certificate line", async () => {
       expect(line).not.toContain(CERTIFICATE.split(" ")[1] ?? CERTIFICATE);
       expect(line).not.toContain("AAAAC3NzaC1lZDI1NTE5AAAAIHdhdGNoZXIta2V5LWZpeHR1cmU");
     }
+  } finally { q.restore(); }
+});
+
+test("audits a watch with ids only: actor, card, bench, node, principal and the grant", async () => {
+  const q = quiet();
+  try {
+    const { deps, audited } = fakes();
+    expect((await watchCardBench("usr_1", "fleet_t", watchReq(), deps)).status).toBe(200);
+    expect(audited).toEqual([{ tenantId: "fleet_t", adminUserId: "usr_1", action: "bench_watch", targetResourceId: "card_abc123",
+      targetResourceType: "card", details: { boardId: "brd_b", stationId: "stn_s", nodeId: "node_bench", benchKey: BENCH_KEY,
+        benchId: BENCH_ID, principal: "agentpod:usr_1", grantIds: [credential.grant_id], hours: 8,
+        grantExpiresAt: "2026-11-29T20:00:00Z" } }]);
+    const row = JSON.stringify(audited);
+    for (const secret of [CERTIFICATE.split(" ")[1] ?? CERTIFICATE, PUBLIC_KEY.split(" ")[1] ?? PUBLIC_KEY, credential.host_key.split(" ")[1] ?? "",
+      "SHA256:", "ssh-", credential.address]) expect(row).not.toContain(secret);
+    // A refusal grants nothing and writes no row.
+    const refusedRun = fakes({ reply: { state: "refused", code: "watchers_off" } });
+    await watchCardBench("usr_1", "fleet_t", watchReq(), refusedRun.deps);
+    expect(refusedRun.audited).toEqual([]);
+  } finally { q.restore(); }
+});
+
+test("audits an unwatch that removed grants, and a partial one, with the count", async () => {
+  const q = quiet();
+  try {
+    const req = BenchUnwatchAdminRequest.parse({ cardId: target.cardId });
+    const done = fakes({ reply: { state: "revoked", removed: 2 } });
+    await unwatchCardBench("usr_1", "fleet_t", req, done.deps);
+    expect(done.audited).toEqual([{ tenantId: "fleet_t", adminUserId: "usr_1", action: "bench_unwatch", targetResourceId: "card_abc123",
+      targetResourceType: "card", details: { boardId: "brd_b", stationId: "stn_s", nodeId: "node_bench", benchKey: BENCH_KEY,
+        benchId: BENCH_ID, principal: "agentpod:usr_1", outcome: "revoked", removed: 2 } }]);
+    const half = fakes({ reply: { state: "refused", code: "unavailable", removed: 1 } });
+    await unwatchCardBench("usr_1", "fleet_t", req, half.deps);
+    expect(half.audited[0]?.details).toMatchObject({ outcome: "refused", code: "unavailable", removed: 1 });
+    // Nothing was there to remove, or nothing was removed before a refusal: no row.
+    const none = fakes({ reply: { state: "absent", removed: 0 } });
+    await unwatchCardBench("usr_1", "fleet_t", req, none.deps);
+    const refusedRun = fakes({ reply: { state: "refused", code: "forbidden", removed: 0 } });
+    await unwatchCardBench("usr_1", "fleet_t", req, refusedRun.deps);
+    expect([...none.audited, ...refusedRun.audited]).toEqual([]);
   } finally { q.restore(); }
 });

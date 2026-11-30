@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
 import { createTestUser, deleteTestUsers } from "../helpers/database";
-import { signPlaneToken } from "../helpers/fake-plane";
+import { signPlaneToken, TEST_ORG } from "../helpers/fake-plane";
+import { rawSql } from "../../src/db/drizzle";
+import { tenantForOrg } from "../../src/auth/org-plane/tenant";
 import { authMiddleware } from "../../src/auth/middleware";
 import { adminRouter } from "../../src/routes/admin";
 
@@ -17,8 +19,17 @@ const RUN = crypto.randomUUID().slice(0, 8);
 const PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHdhdGNoZXIta2V5LWZpeHR1cmU watcher@example";
 let MEMBER: string;
 let ADMIN: string;
+let TENANT: string;
+const BROKEN = [`attempt_wbroken_a_${RUN}`, `attempt_wbroken_b_${RUN}`];
 
 const app = new Hono().use("/api/*", authMiddleware).route("/api/admin", adminRouter);
+
+/** A prepared ledger row whose stored text is exactly `prepareRequest`, and nothing in it checks. */
+const insertUnreadable = (attemptId: string, prepareRequest: string) => rawSql`
+  INSERT INTO checkpoint_dispatches (tenant_id, board_id, run_id, lease_epoch, attempt_id, profile, claim, authority,
+    prepare_request, prepare_sha256, phase, prepared)
+  VALUES (${TENANT}, 'brd_wbroken', ${"run_" + attemptId}, 1, ${attemptId}, '{', '{', '{', ${prepareRequest}, ${"0".repeat(64)},
+    'prepared', '{}')`;
 
 async function call(sub: string, orgRole: string, path: string, body: unknown) {
   const headers = { Authorization: `Bearer ${await signPlaneToken({ sub, orgRole })}`, "Content-Type": "application/json" };
@@ -37,9 +48,13 @@ beforeAll(async () => {
   await ensurePgMigrations();
   MEMBER = (await createTestUser({ email: `bench-watch-member-${RUN}@example.com` })).id;
   ADMIN = (await createTestUser({ email: `bench-watch-admin-${RUN}@example.com` })).id;
+  const t = await tenantForOrg({ org: TEST_ORG, ent: ["agentpod"] });
+  if (!t.ok) throw new Error("tenant resolution refused");
+  TENANT = t.tenantId;
 });
 
 afterAll(async () => {
+  // The ledger refuses deletes (checkpoint_dispatch_immutable); the rows carry this run's ids, as other suites' do.
   await deleteTestUsers([MEMBER, ADMIN]);
 });
 
@@ -65,5 +80,16 @@ describe("POST /api/admin/bench/watch and /unwatch", () => {
     expect((await call(ADMIN, "admin", "/api/admin/bench/watch", { cardId: "card_abcdef123", publicKey: PUBLIC_KEY, token: "x" })).status)
       .toBe(400);
     expect((await call(ADMIN, "admin", "/api/admin/bench/unwatch", { cardId: "not-a-card" })).status).toBe(400);
+  });
+
+  test("an unreadable ledger row never blocks another card, and never grants its own", async () => {
+    const card = `card_${RUN}broken`;
+    // Another card's row that is not JSON at all, and this card's own row that names it but does not parse.
+    await insertUnreadable(BROKEN[0] ?? "", "not json {");
+    await insertUnreadable(BROKEN[1] ?? "", `{"identity":{"card_id":"${card}"`);
+    const other = await call(ADMIN, "admin", "/api/admin/bench/watch", { cardId: `card_${RUN}elsewhere`, publicKey: PUBLIC_KEY });
+    expect(other).toEqual({ status: 404, json: { error: "no bench for this card" } });
+    const own = await call(ADMIN, "admin", "/api/admin/bench/watch", { cardId: card, publicKey: PUBLIC_KEY });
+    expect(own).toEqual({ status: 404, json: { error: "no bench for this card" } });
   });
 });

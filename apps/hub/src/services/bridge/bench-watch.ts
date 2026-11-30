@@ -19,6 +19,7 @@ import {
   BENCH_UNWATCH_VERB,
   BENCH_WATCH_CAPABILITY,
   BENCH_WATCH_VERB,
+  BenchCoordinatorPrepared,
   BenchUnwatchReply,
   BenchWatchRefusalCode,
   BenchWatchReply,
@@ -34,14 +35,20 @@ import { checkpointDispatches } from "../../db/schema/checkpoint-dispatch";
 import { nodes } from "../../db/schema/nodes";
 import { createLogger } from "../../utils/logger";
 import { connectionManager, request as nodeRequest } from "../broker";
+import { logAdminAction, type LogAdminActionInput } from "../../models/admin-audit-log";
+import { parseCheckpointJSON } from "./checkpoint-json";
 import { checkedCheckpointAttempt } from "./checkpoint-ledger";
 
 const log = createLogger("bench-watch");
 
 const WATCH_TIMEOUT_MS = 60_000;
 
-/** Which card's bench, on which node: the selector the node derives the bench key from. */
-export interface WatchTarget { nodeId: string; tenantId: string; boardId: string; stationId: string; cardId: string }
+/**
+ * Which card's bench, on which node: the selector the node derives the bench key from. `benchKey` and
+ * `benchId` are the bench the attempt was prepared in, read from its retained prepare, for the audit row.
+ */
+export interface WatchTarget { nodeId: string; tenantId: string; boardId: string; stationId: string; cardId: string;
+  benchKey?: string; benchId?: string }
 
 /** A user id that can stand in a SuperBench principal after `agentpod:`. */
 const WATCH_USER = /^[A-Za-z0-9._@+-]{1,118}$/;
@@ -56,31 +63,55 @@ export const NODE_TOO_OLD_TO_WATCH = "the bench host's node is too old to relay 
 export interface WatchAttemptFacts {
   request: { identity: { card_id: string; station_id: string } };
   profile: { target: { node_id: string } };
+  /** The bench the attempt was prepared in, when its retained prepare names one. */
+  bench?: { key: string; id: string };
 }
 
 /** One prepared attempt of the card: the row's own fields, and the ledger's check of it (throws on a row that fails it). */
 export interface WatchCandidate { tenantId: string; boardId: string; attemptId: string; createdAt: Date; check(): WatchAttemptFacts }
 
 export interface TargetDeps {
-  /** The tenant's prepared attempts of the card, in any order. */
+  /** The tenant's prepared attempts whose prepare request names the card, in any order. */
   candidates(tenantId: string, cardId: string): Promise<WatchCandidate[]>;
 }
 
+/** The bench a retained prepare names (`binding.bench_key`, `binding.bench_id`), when it parses. */
+function preparedBench(prepared: string | null): { key: string; id: string } | undefined {
+  if (!prepared) return undefined;
+  try {
+    const parsed = BenchCoordinatorPrepared.safeParse(parseCheckpointJSON(new TextEncoder().encode(prepared)));
+    return parsed.success ? { key: parsed.data.binding.bench_key, id: parsed.data.binding.bench_id } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Rows are matched on the prepare request's text, never by casting it to JSON in SQL: one unreadable
+ * row anywhere in the workspace would fail that query for every card. The hub writes the request as
+ * compact JSON (checkpoint-ledger.ts), and every match is then checked by the ledger's own parser.
+ */
 async function preparedAttemptsOf(tenantId: string, cardId: string): Promise<WatchCandidate[]> {
+  const needle = JSON.stringify({ card_id: cardId }).slice(1, -1);
   const rows = await db.select().from(checkpointDispatches).where(and(eq(checkpointDispatches.tenantId, tenantId),
-    isNotNull(checkpointDispatches.prepared),
-    sql`(${checkpointDispatches.prepareRequest}::jsonb -> 'identity' ->> 'card_id') = ${cardId}`))
+    isNotNull(checkpointDispatches.prepared), sql`position(${needle} in ${checkpointDispatches.prepareRequest}) > 0`))
     .orderBy(desc(checkpointDispatches.createdAt), desc(checkpointDispatches.attemptId));
   return rows.map((row) => ({ tenantId: row.tenantId, boardId: row.boardId, attemptId: row.attemptId, createdAt: row.createdAt,
-    check: () => checkedCheckpointAttempt(row) }));
+    check: () => {
+      const attempt = checkedCheckpointAttempt(row);
+      const bench = preparedBench(row.prepared);
+      return { request: attempt.request, profile: attempt.profile, ...(bench ? { bench } : {}) };
+    } }));
 }
 
 const newestFirst = (a: WatchCandidate, b: WatchCandidate) =>
   b.createdAt.getTime() - a.createdAt.getTime() || (b.attemptId > a.attemptId ? 1 : b.attemptId < a.attemptId ? -1 : 0);
 
 /**
- * The bench of the card's newest prepared attempt that passes the ledger's checks: its station and
- * the node that serves its profile (`profile.target.node_id`, as the clearing sweep reclaims).
+ * The bench of the card's newest prepared attempt: its station and the node that serves its profile
+ * (`profile.target.node_id`, as the clearing sweep reclaims). Fails closed: when that newest row does
+ * not pass the ledger's checks the card has no bench to watch, and an older attempt never stands in.
+ * A row that only mentions the card, and whose checked request names another, is skipped.
  */
 export async function cardWatchTarget(tenantId: string, cardId: string,
   deps: TargetDeps = { candidates: preparedAttemptsOf }): Promise<WatchTarget | undefined> {
@@ -88,12 +119,13 @@ export async function cardWatchTarget(tenantId: string, cardId: string,
   for (const candidate of candidates) {
     let facts: WatchAttemptFacts;
     try { facts = candidate.check(); } catch (error) {
-      log.warn("a checkpoint attempt does not pass its checks; it does not name a bench to watch", { tenantId,
+      log.warn("the card's newest checkpoint attempt does not pass its checks; its bench cannot be watched", { tenantId, cardId,
         attemptId: candidate.attemptId, error: error instanceof Error ? error.message : String(error) });
-      continue;
+      return undefined;
     }
     if (facts.request.identity.card_id !== cardId) continue;
-    return { nodeId: facts.profile.target.node_id, tenantId, boardId: candidate.boardId, stationId: facts.request.identity.station_id, cardId };
+    return { nodeId: facts.profile.target.node_id, tenantId, boardId: candidate.boardId, stationId: facts.request.identity.station_id, cardId,
+      ...(facts.bench ? { benchKey: facts.bench.key, benchId: facts.bench.id } : {}) };
   }
   return undefined;
 }
@@ -106,6 +138,8 @@ export interface WatchDeps {
   capabilities(tenantId: string, nodeId: string): Promise<string[] | undefined>;
   online(nodeId: string): boolean;
   request: typeof nodeRequest;
+  /** The workspace audit log (`logAdminAction`). */
+  audit(entry: LogAdminActionInput): Promise<string>;
 }
 
 async function capabilitiesOf(tenantId: string, nodeId: string): Promise<string[] | undefined> {
@@ -119,7 +153,12 @@ export const watchDeps: WatchDeps = {
   capabilities: capabilitiesOf,
   online: (nodeId) => connectionManager.isOnline(nodeId),
   request: nodeRequest,
+  audit: logAdminAction,
 };
+
+/** The audit row's ids: never a key, a certificate, a fingerprint or a host's address. */
+const auditIds = (t: WatchTarget, principal: string) => ({ boardId: t.boardId, stationId: t.stationId, nodeId: t.nodeId,
+  benchKey: t.benchKey ?? null, benchId: t.benchId ?? null, principal });
 
 export interface WatchResult { status: 200 | 400 | 403 | 404 | 409 | 502 | 503; body: Record<string, unknown> }
 
@@ -192,6 +231,9 @@ export async function watchCardBench(userId: string, tenantId: string, req: Benc
     return refused(reply.data.code);
   }
   const c = reply.data.credential;
+  // Audited before the certificate is handed back: a grant must never stand unaudited.
+  await deps.audit({ tenantId, adminUserId: userId, action: "bench_watch", targetResourceId: req.cardId, targetResourceType: "card",
+    details: { ...auditIds(asked.target, principal), grantIds: [c.grant_id], hours: req.hours, grantExpiresAt: reply.data.grant_expires_at } });
   log.info("a watcher certificate was issued", { ...facts, grantId: c.grant_id, certificate: certificateFingerprint(c.certificate),
     validBefore: c.valid_before, grantExpiresAt: reply.data.grant_expires_at });
   const body: BenchWatchAdminReply = { certificate: c.certificate, user: c.user, address: c.address, hostKey: c.host_key,
@@ -215,6 +257,11 @@ export async function unwatchCardBench(userId: string, tenantId: string, req: Be
     log.warn("an unwatch did not complete", { ...facts, error: other.success ? other.data.code : "the node's answer was not an unwatch reply" });
     return other.success ? refused(other.data.code) : refusal(502, "the bench host's node answered with something that is not an unwatch reply");
   }
+  // The node names no grant ids it removed, only how many: the row records the count.
+  if (reply.data.removed > 0)
+    await deps.audit({ tenantId, adminUserId: userId, action: "bench_unwatch", targetResourceId: req.cardId, targetResourceType: "card",
+      details: { ...auditIds(asked.target, principal), outcome: reply.data.state,
+        ...(reply.data.state === "refused" ? { code: reply.data.code } : {}), removed: reply.data.removed } });
   if (reply.data.state === "refused") {
     log.warn("an unwatch did not complete", { ...facts, code: reply.data.code, removed: reply.data.removed });
     const out = refused(reply.data.code);
