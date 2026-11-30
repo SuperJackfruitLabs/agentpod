@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.137 — 2026-11-30
+
 ### Upgrade notes
 
 - **A remote bench stage needs the `agentpod-live` plugin 0.3.1.** Until a station's plugin is
