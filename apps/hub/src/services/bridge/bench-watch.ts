@@ -169,7 +169,10 @@ const refusal = (status: WatchResult["status"], error: string, code?: string): W
 function refused(code: string): WatchResult {
   const known: Record<BenchWatchRefusalCode, WatchResult> = {
     invalid: refusal(400, "the bench host's node refused the request as invalid", "invalid"),
-    forbidden: refusal(403, "the bench host refused: this workspace may not grant watching on this bench", "forbidden"),
+    // Not the caller's permission (the admin guard decided that): the bench host's own rules refused.
+    forbidden: refusal(403, "the card's bench has no labels yet (it was created before its bench host recorded labels) and must be " +
+      "re-created before it can be watched; or the bench host's coordinator ceiling does not cover it, or more hours were asked " +
+      "than its max_grant_hours allows", "forbidden"),
     not_found: refusal(404, "the bench host has no bench for this card", "not_found"),
     conflict: refusal(409, "the bench host refused the change as a conflict; try again", "conflict"),
     unsupported: refusal(409, "the bench host cannot relay watching for this card's stage, or its SuperBench predates watching; " +
@@ -231,7 +234,8 @@ export async function watchCardBench(userId: string, tenantId: string, req: Benc
     return refused(reply.data.code);
   }
   const c = reply.data.credential;
-  // Audited before the certificate is handed back: a grant must never stand unaudited.
+  // Audited before the certificate is handed back. If the audit write throws, the certificate is never
+  // returned; the grant then stands unaudited until its expiry, but nothing can use it without the certificate.
   await deps.audit({ tenantId, adminUserId: userId, action: "bench_watch", targetResourceId: req.cardId, targetResourceType: "card",
     details: { ...auditIds(asked.target, principal), grantIds: [c.grant_id], hours: req.hours, grantExpiresAt: reply.data.grant_expires_at } });
   log.info("a watcher certificate was issued", { ...facts, grantId: c.grant_id, certificate: certificateFingerprint(c.certificate),

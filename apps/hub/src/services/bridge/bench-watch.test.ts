@@ -121,7 +121,12 @@ test("maps invalid to 400, conflict and unsupported to 409, unavailable to 503",
       return { status: out.status, error: String(out.body.error), code: out.body.code };
     };
     expect((await status("invalid")).status).toBe(400);
-    expect((await status("forbidden")).status).toBe(403);
+    const forbidden = await status("forbidden");
+    expect(forbidden.status).toBe(403);
+    // The admin guard already decided the caller may watch: the 403 names the bench host's causes, never the caller's rights.
+    expect(forbidden.error).toContain("has no labels yet");
+    expect(forbidden.error).toContain("re-created");
+    expect(forbidden.error).not.toMatch(/may not|not allowed|permission/);
     expect((await status("not_found")).status).toBe(404);
     expect((await status("conflict")).status).toBe(409);
     const unsupported = await status("unsupported");
