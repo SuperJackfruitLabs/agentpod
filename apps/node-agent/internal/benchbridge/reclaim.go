@@ -42,6 +42,28 @@ type ReclaimReply struct {
 
 var cardPattern = regexp.MustCompile(`^card_[A-Za-z0-9]{6,}$`)
 
+// cardBenchKey is a card's bench key, the one derivation every verb uses: a prepare's bench, the
+// bench reclaim settles and the bench watching covers are the same key for the same card.
+func cardBenchKey(tenantID, boardID, cardID string) string {
+	stable, _ := json.Marshal([]string{tenantID, boardID, cardID})
+	return "cp_" + rawSHA(stable)
+}
+
+// journaledStage is the stage profile serving (tenant, board, station), when its launch keeps the
+// per-bench journal (registered-v1 or remote-v1); nil otherwise.
+func (h *Handler) journaledStage(tenantID, boardID, stationID string) *LocalProfile {
+	var profile *LocalProfile
+	for i, p := range h.registry.Profiles {
+		if p.TenantID == tenantID && p.BoardID == boardID && p.StationID == stationID {
+			profile = &h.registry.Profiles[i]
+		}
+	}
+	if profile == nil || !journaled(*profile) {
+		return nil
+	}
+	return profile
+}
+
 // Reclaim is the node verb: the installed registry must be current and the selector one it serves.
 func (h *Handler) Reclaim(ctx context.Context, req ReclaimRequest) (ReclaimReply, error) {
 	// A registry that changed since this handler was built answers as unavailable, never as an error.
@@ -68,18 +90,11 @@ func (h *Handler) reclaim(ctx context.Context, req ReclaimRequest) (ReclaimReply
 	if req.TenantID == "" || req.BoardID == "" || req.StationID == "" || !cardPattern.MatchString(req.CardID) {
 		return ReclaimReply{}, errors.New("invalid reclaim request")
 	}
-	var profile *LocalProfile
-	for i, p := range h.registry.Profiles {
-		if p.TenantID == req.TenantID && p.BoardID == req.BoardID && p.StationID == req.StationID {
-			profile = &h.registry.Profiles[i]
-		}
-	}
 	// Only the registered and remote launches keep the per-bench journal that proves every attempt settled.
-	if profile == nil || (profile.Launch != benchlaunch.Mode && profile.Launch != benchremote.Mode) {
+	if h.journaledStage(req.TenantID, req.BoardID, req.StationID) == nil {
 		return ReclaimReply{State: "refused", Code: "unsupported"}, nil
 	}
-	stable, _ := json.Marshal([]string{req.TenantID, req.BoardID, req.CardID})
-	key := "cp_" + rawSHA(stable)
+	key := cardBenchKey(req.TenantID, req.BoardID, req.CardID)
 	registered := filepath.Join(h.registry.StateRoot, "registered")
 	remote := benchremote.JournalRoot(h.registry.StateRoot)
 	_ = os.Mkdir(registered, 0700)

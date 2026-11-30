@@ -1,0 +1,388 @@
+{
+  "version": "agentpod.bench-watch-fixtures.v1",
+  "about": "bench.watch and bench.unwatch bodies: Go benchbridge.ParseWatchRequest/ParseUnwatchRequest and the Zod schemas in bench-watch.ts read this one file (TestWatchFixtureParity, bench-watch.test.ts).",
+  "requests": {
+    "valid": [
+      {
+        "name": "watch for eight hours",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "watch for one hour with an ecdsa key and a comment",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY person@laptop",
+          "grant_hours": 1
+        }
+      },
+      {
+        "name": "watch for a day as an email principal",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "alice@example.com",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 24
+        }
+      },
+      {
+        "name": "unwatch",
+        "verb": "bench.unwatch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "unknown field",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8,
+          "extra": "x"
+        }
+      },
+      {
+        "name": "a field in another case",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "Card_ID": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "zero hours",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 0
+        }
+      },
+      {
+        "name": "twenty-five hours",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 25
+        }
+      },
+      {
+        "name": "fractional hours",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 1.5
+        }
+      },
+      {
+        "name": "hours as a string",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": "8"
+        }
+      },
+      {
+        "name": "no hours",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ"
+        }
+      },
+      {
+        "name": "no public key",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "empty public key",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "public key with a newline",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ\nssh-ed25519 AAAA",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "principal with a space",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "a b",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "principal starting with a dot",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": ".a",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "129-character principal",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "short card id",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_x",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "empty tenant",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "null station",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": null,
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "no board",
+        "verb": "bench.watch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "unwatch with hours",
+        "verb": "bench.unwatch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "grant_hours": 8
+        }
+      },
+      {
+        "name": "unwatch with a public key",
+        "verb": "bench.unwatch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123",
+          "principal": "agentpod:usr_1",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNsaWVudC1rZXktZml4dHVyZQ"
+        }
+      },
+      {
+        "name": "unwatch without a principal",
+        "verb": "bench.unwatch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "card_ABC123"
+        }
+      },
+      {
+        "name": "unwatch for a card of another shape",
+        "verb": "bench.unwatch",
+        "params": {
+          "tenant_id": "tenant-fixture",
+          "board_id": "brd_ABC123",
+          "station_id": "station-fixture",
+          "card_id": "brd_ABC123",
+          "principal": "agentpod:usr_1"
+        }
+      }
+    ]
+  },
+  "replies": {
+    "valid": [
+      {
+        "name": "issued",
+        "verb": "bench.watch",
+        "body": {
+          "state": "issued",
+          "credential": {
+            "certificate": "ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29t",
+            "user": "b-0123456789abcdef0123456789abcdef",
+            "address": "10.0.0.5:2222",
+            "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGhvc3Qta2V5LWZpeHR1cmU",
+            "host_key_fingerprint": "SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG",
+            "working_directory": "/bounded/benches/card-1",
+            "valid_before": "2026-11-29T12:15:00Z",
+            "grant_id": "89abcdef0123456789abcdef01234567",
+            "principal": "agentpod:usr_1"
+          },
+          "grant_expires_at": "2026-11-29T20:00:00Z"
+        }
+      },
+      {
+        "name": "watchers off",
+        "verb": "bench.watch",
+        "body": {
+          "state": "refused",
+          "code": "watchers_off"
+        }
+      },
+      {
+        "name": "no such bench",
+        "verb": "bench.watch",
+        "body": {
+          "state": "refused",
+          "code": "not_found"
+        }
+      },
+      {
+        "name": "revoked two",
+        "verb": "bench.unwatch",
+        "body": {
+          "state": "revoked",
+          "removed": 2
+        }
+      },
+      {
+        "name": "nothing to revoke",
+        "verb": "bench.unwatch",
+        "body": {
+          "state": "absent",
+          "removed": 0
+        }
+      },
+      {
+        "name": "unwatch unavailable",
+        "verb": "bench.unwatch",
+        "body": {
+          "state": "refused",
+          "code": "unavailable",
+          "removed": 0
+        }
+      }
+    ]
+  }
+}

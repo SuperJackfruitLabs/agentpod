@@ -26,6 +26,9 @@ type Handler struct {
 	registrySHA  string
 	current      *HubCurrent
 	client       *benchworkspace.Client
+	// features caches benchd's remote_status features (features.go); now is the clock, nil for time.Now.
+	features features
+	now      func() time.Time
 }
 
 func NewHandler(registryPath, hub, nodeID, nodeSecret string) (*Handler, error) {
@@ -126,8 +129,7 @@ func (h *Handler) choose(ctx context.Context, r benchcoordinatorwire.Request, p 
 		return zero, benchdispatch.SourceTask{}, err
 	}
 	identity := benchdispatch.Identity(*r.Identity)
-	stable, _ := json.Marshal([]string{identity.TenantID, identity.BoardID, identity.CardID})
-	key := "cp_" + rawSHA(stable)
+	key := cardBenchKey(identity.TenantID, identity.BoardID, identity.CardID)
 	request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "status", Key: key}
 	reply, err := h.client.Do(ctx, request)
 	// A specific-key status answers that key's record or not_found: a card's
@@ -203,6 +205,8 @@ func (h *Handler) choose(ctx context.Context, r benchcoordinatorwire.Request, p 
 		Create: create, LeaseRequestID: "lease_" + id, RunRequestID: "run_" + id}
 	if create {
 		spec.CreateRequestID = "create_" + id
+		// Decided once, here, as the spec is first journaled: a replay sends the journaled spec.
+		spec.Labels = h.cardLabels(ctx, identity.BoardID, identity.CardID)
 	}
 	for _, repo := range p.Repositories {
 		spec.Repositories = append(spec.Repositories, benchdispatch.SourceRepository{Name: repo.Name,

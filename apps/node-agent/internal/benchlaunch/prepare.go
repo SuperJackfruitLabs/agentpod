@@ -141,8 +141,7 @@ func (c Coordinator) Prepare(ctx context.Context, spec benchdispatch.SourceSpec,
 		if err := c.recoverStuck(ctx, spec); err != nil {
 			return zero, err
 		}
-		yes := true
-		request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "create", Key: spec.BenchKey, Repositories: c.Repositories, CheckpointRepository: spec.CheckpointRepository, Initialize: &yes, RequestID: spec.CreateRequestID}
+		request := benchdispatch.CreateRequest(spec, c.Repositories)
 		reply, err := c.ordinary(ctx, spec, "create", request, false)
 		if err != nil {
 			return zero, err

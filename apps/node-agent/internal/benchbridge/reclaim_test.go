@@ -51,6 +51,10 @@ func reclaimHandler(t *testing.T, phase string) (*Handler, *statusProducer) {
 	failures := map[string]statusFailure{"absent": corpusFailure(t, "error-404-not_found"), "unavailable": corpusFailure(t, "error-503-unavailable")}
 	producer := &statusProducer{phase: phase, ops: map[string]int{}}
 	server := &http.Server{ReadHeaderTimeout: time.Minute, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v2/remote/") {
+			w.WriteHeader(404) // benchd without remote access: no labels on a create
+			return
+		}
 		var request benchworkspace.Request
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		producer.mu.Lock()
