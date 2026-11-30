@@ -211,6 +211,85 @@ the attempt is still in progress (`in_progress`; settle it with `fleet bridge ch
 first), and for a station that is already detached or was never attached (`not_attached`). Only a
 workspace owner or admin can run it.
 
+## Watching a card's bench
+
+A workspace owner or admin can look at the bench a card works in, read-only, over SSH. Make a key
+for it once (`ssh-keygen -t ed25519 -f KEY`), then:
+
+```sh
+fleet bench watch card_0123abcd --public-key KEY.pub
+```
+
+The hub finds the card's bench (from the card's newest prepared attempt) and asks the bench host's
+node to grant you read access to it and to have SuperBench sign a certificate for your public key.
+Your private key never leaves your machine; a `--public-key` file that holds a private key is
+refused before anything is sent. The verb writes:
+
+- the certificate beside your key (`KEY-cert.pub`, or `--certificate-out FILE`), where OpenSSH
+  finds it for `-i`;
+- the bench host's key as one known_hosts line (`KEY-known_hosts`, or `--known-hosts-out FILE`).
+
+Then it prints the command to run, with the bench's working directory and both expiry times:
+
+```sh
+ssh -i KEY -o CertificateFile=KEY-cert.pub -o UserKnownHostsFile=KEY-known_hosts \
+  -o StrictHostKeyChecking=yes -p PORT USER@ADDRESS
+```
+
+What to expect:
+
+- **Look only.** Commands such as `git log`, `ls` and `cat` run; every write fails. You need no
+  lease, and you never see another bench.
+- **Two clocks.** The certificate lasts 15 minutes. The grant behind it lasts `--hours` (1 to 24,
+  8 by default). Run `fleet bench watch` again for a new certificate while the grant lasts.
+- **What ends it.** `fleet bench unwatch card_0123abcd` removes your grants on the card's bench and
+  prints how many. The grant's expiry, archiving or reclaiming the bench, or the bench host's
+  ceiling no longer covering it ends it too. Releasing or stopping the card's lease does not.
+- **You watch as yourself.** The grant names the principal `agentpod:<your user id>`, so each person
+  holds their own grants and `unwatch` removes only yours.
+- **One watch per key at a time.** The default certificate and known_hosts files sit beside the key,
+  so watching a second card with the same key overwrites the first card's files. Give
+  `--certificate-out` and `--known-hosts-out` for a second one.
+- **Audited.** Each watch, and each unwatch that removed grants, is a row in the workspace's audit
+  log (`bench_watch`, `bench_unwatch`): who, the card, its bench and node, the principal and the
+  grant. The row never holds your key or the certificate.
+
+### On the bench host
+
+SuperBench decides whether watching is allowed at all, and enforces it. The bench host needs:
+
+1. `remote_access` and `remote_watchers` both `true` in `/etc/superbench/activation.json`, then a
+   restart of benchd. Without `remote_access` SuperBench answers no remote status, so the node never
+   labels a bench and watching is off; without `remote_watchers` the verb says
+   `watching is off on this bench host` (409).
+2. The node's uid allowed to read remote status: in `BENCHD_OPERATOR_UIDS` (or
+   `BENCHD_READER_UIDS`) in `/etc/superbench/benchd.env`. A node that cannot read it is refused 403.
+3. One of two ways for the node to grant:
+   - **as a coordinator** (recommended): the node's uid listed in `/etc/superbench/remote-policy.json`
+     with a ceiling such as `["board=*"]` and a `max_grant_hours` at least the `--hours` you ask for.
+     It can then grant watching only on benches it labelled itself, within the ceiling;
+   - **as a plain operator**: the node's uid in `BENCHD_OPERATOR_UIDS` and not in that file. It can
+     then grant on any bench, with no ceiling.
+
+   A uid listed in the file is always a coordinator, even when it is also an operator.
+
+SuperBench's own guide (remote access, "Watchers") has the file format and the full rules.
+
+Under a coordinator, a card's bench is watchable only if it carries the card's labels, and the node
+sets them only when it creates the bench. A bench created before the node and SuperBench both
+supported labels has none, and every watch of it is refused 403 (`the card's bench has no labels
+yet…`) until it is re-created: once the hub clears it (the card is done, cancelled or dormant), or
+after `bench workspace reclaim --socket SOCKET KEY` on the bench host while no attempt holds it. The
+card's next attempt then prepares a labelled bench. The same 403 means the ceiling does not cover the
+bench, or that `--hours` is more than `max_grant_hours`.
+
+A bench host's node that predates watching is refused with `run fleet nodes update` (409), and an
+offline one with 503. A card with no bench yet answers `no bench for this card` (404).
+
+The verbs call the hub's `POST /api/admin/bench/watch` (`cardId`, `publicKey`, optional `hours`)
+and `POST /api/admin/bench/unwatch` (`cardId`). Both are a workspace owner's or admin's; a member
+is refused 403.
+
 ## Known limits
 
 - The turn's 30-minute limit is fixed; a stage cannot raise it yet.
@@ -218,3 +297,10 @@ workspace owner or admin can run it.
   long commands in the foreground, under the terminal tool's own limit.
 - SuperBench's SFTP view is rooted at the workspace, while commands see absolute paths. Hermes
   never uses `scp`, so this does not affect it.
+- Under a SuperBench coordinator, a bench created before labels cannot be watched until it is
+  re-created (see "On the bench host" above).
+- Rolling the bench host's node back to a release before bench labels needs its cards' benches
+  finished first. The node records a card's board and card in its attempt journal when SuperBench
+  takes labels, and an older node cannot read that record. Let those cards finish (or reclaim their
+  benches) before downgrading the node, and before rolling SuperBench back below the release that
+  takes labels: that release refuses a replayed labelled create.

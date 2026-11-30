@@ -6,16 +6,20 @@
  *   PATCH  /api/admin/bench/stages/:name      change one (BenchStageSetRequest)
  *   DELETE /api/admin/bench/stages/:name      remove one
  *   GET    /api/admin/bench/doctor?stage=|station=
+ *   POST   /api/admin/bench/watch             a read-only certificate for a card's bench (BenchWatchAdminRequest)
+ *   POST   /api/admin/bench/unwatch           remove the caller's watch grants on it (BenchUnwatchAdminRequest)
  *
  * Mounted inside the admin guard (admin.ts): a stage decides which bench runs a board's work and
- * whose grants it spends, which is workspace administration. No response carries a clone URL, a
- * worker argument or a credential; the rules live in `services/bridge/bench-stages.ts`.
+ * whose grants it spends, and watching reads a card's bench, which is workspace administration. No
+ * response carries a clone URL, a worker argument, a token or a private key; a watch reply carries
+ * the certificate, which is public. The rules live in `services/bridge/bench-stages.ts` and
+ * `services/bridge/bench-watch.ts`.
  */
 import { Hono } from "hono";
-import { BenchStageAddRequest, BenchStageSetRequest } from "@agentpod/contract";
+import { BenchStageAddRequest, BenchStageSetRequest, BenchUnwatchAdminRequest, BenchWatchAdminRequest } from "@agentpod/contract";
 
 import { resolveTenantId } from "../auth/tenant";
-import { addBenchStage, benchDoctor, listBenchStages, removeBenchStage, setBenchStage } from "../services/bridge";
+import { addBenchStage, benchDoctor, listBenchStages, removeBenchStage, setBenchStage, unwatchCardBench, watchCardBench } from "../services/bridge";
 
 async function bodyOf(req: Request): Promise<unknown> {
   try {
@@ -53,4 +57,16 @@ export const adminBenchRouter = new Hono()
     const report = await benchDoctor(resolveTenantId(c), { ...(stage ? { name: stage } : {}), ...(station ? { stationId: station } : {}) });
     if (!report) return c.json({ error: stage ? `no stage named ${stage} in this workspace` : "no such station in this workspace" }, 404);
     return c.json(report);
+  })
+  .post("/watch", async (c) => {
+    const parsed = BenchWatchAdminRequest.safeParse(await bodyOf(c.req.raw));
+    if (!parsed.success) return c.json({ error: issues(parsed.error) }, 400);
+    const out = await watchCardBench(c.get("user").id, resolveTenantId(c), parsed.data);
+    return c.json(out.body, out.status);
+  })
+  .post("/unwatch", async (c) => {
+    const parsed = BenchUnwatchAdminRequest.safeParse(await bodyOf(c.req.raw));
+    if (!parsed.success) return c.json({ error: issues(parsed.error) }, 400);
+    const out = await unwatchCardBench(c.get("user").id, resolveTenantId(c), parsed.data);
+    return c.json(out.body, out.status);
   });

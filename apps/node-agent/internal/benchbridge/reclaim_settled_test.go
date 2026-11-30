@@ -58,6 +58,10 @@ func settledHandler(t *testing.T, phase string, lease bool, launch string) (*Han
 	}
 	producer := &benchProducer{phase: phase, lease: lease, ops: map[string]int{}}
 	server := &http.Server{ReadHeaderTimeout: time.Minute, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v2/remote/") {
+			w.WriteHeader(404) // benchd without remote access: a bounce creates with no labels
+			return
+		}
 		var request benchworkspace.Request
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		producer.mu.Lock()

@@ -51,6 +51,8 @@ const BenchUsage = `usage:
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME
   fleet bench doctor NAME | --station S [--json]
+  fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
+  fleet bench unwatch CARD
 
 A stage is the node's private registry profile and the hub's checkpoint profile,
 written together: the node writes its registry and answers with its own
@@ -65,7 +67,10 @@ cleared once the card is done, cancelled or dormant; the hub never clears the
 benches of a stage set --keep-bench. A stage is one-shot by default: the bench
 host runs --worker as one task. With --execution remote the station's agent
 (Hermes) works in the card's bench from its own node, over SSH, through the
-bench host's node named by --bench-node.`
+bench host's node named by --bench-node. watch gets you a read-only SSH
+certificate for a card's bench (15 minutes, renewable while the grant lasts,
+8 hours by default) for the public key you give; your private key never
+leaves your machine. It prints the ssh command. unwatch ends your grant.`
 
 const ConfigUsage = `usage:
   fleet config settings                                         every setting the fleet can declare

@@ -21,6 +21,14 @@ type SourceTask struct {
 	RepositoryName string            `json:"repository_name,omitempty"`
 }
 
+// CreateRequest is the one create every launch sends for spec: initialized, with the spec's
+// labels when it has them. With none its bytes are M2's.
+func CreateRequest(spec SourceSpec, repositories []benchworkspace.Repository) benchworkspace.Request {
+	yes := true
+	return benchworkspace.Request{Version: benchworkspace.Version, Operation: "create", Key: spec.BenchKey, Repositories: repositories,
+		CheckpointRepository: spec.CheckpointRepository, Initialize: &yes, RequestID: spec.CreateRequestID, Labels: spec.Labels}
+}
+
 func SourceTaskSHA256(task SourceTask) string { raw, _ := json.Marshal(task); return digest(raw) }
 
 // SourceCoordinator performs real host-local client operations; it cannot
@@ -100,9 +108,7 @@ func (c SourceCoordinator) Prepare(ctx context.Context, spec SourceSpec, task So
 		return zero, err
 	}
 	if spec.Create {
-		yes := true
-		r := benchworkspace.Request{Version: benchworkspace.Version, Operation: "create", Key: spec.BenchKey, Repositories: c.Repositories, CheckpointRepository: spec.CheckpointRepository, Initialize: &yes, RequestID: spec.CreateRequestID}
-		created, e := c.operation(ctx, spec, "create", r)
+		created, e := c.operation(ctx, spec, "create", CreateRequest(spec, c.Repositories))
 		if e != nil {
 			return zero, e
 		}

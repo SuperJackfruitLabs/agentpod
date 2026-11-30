@@ -109,4 +109,6 @@ export type AdminAction =
   | "node_remove"
   | "acp_session_end"
   | "checkpoint_attempt_settle"
-  | "checkpoint_attempt_detach_confirm";
+  | "checkpoint_attempt_detach_confirm"
+  | "bench_watch"
+  | "bench_unwatch";

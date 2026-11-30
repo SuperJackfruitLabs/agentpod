@@ -15,7 +15,8 @@ import (
 )
 
 // fleetBench sets up SuperBench stages from the hub: the node's coordinator registry and the
-// hub's checkpoint profile, written together, with the node's own digest and no restart.
+// hub's checkpoint profile, written together, with the node's own digest and no restart. watch and
+// unwatch (bench_watch.go) give a workspace admin read-only SSH access to a card's bench.
 func fleetBench(args []string) {
 	if len(args) == 0 || helpRequested(args) {
 		fmt.Println(fleetcli.BenchUsage)
@@ -29,6 +30,10 @@ func fleetBench(args []string) {
 		fleetBenchStage(args[1:])
 	case "doctor":
 		fleetBenchDoctor(args[1:])
+	case "watch":
+		fleetBenchWatch(args[1:])
+	case "unwatch":
+		fleetBenchUnwatch(args[1:])
 	default:
 		fmt.Fprintln(os.Stderr, fleetcli.BenchUsage)
 		os.Exit(2)

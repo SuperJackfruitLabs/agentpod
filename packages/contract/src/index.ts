@@ -52,3 +52,4 @@ export * from "./capability-catalog";
 export * from "./bench-coordinator";
 export * from "./bench-setup";
 export * from "./bench-remote";
+export * from "./bench-watch";

@@ -1,12 +1,12 @@
 {
   "repository": "https://forge.superjackfruit.com/SuperJackfruitLabs/treaty",
-  "tag": "v0.0.22",
-  "revision": "6ddf3c2265548dabef74f00ce05a5c265008351d",
+  "tag": "v0.0.23",
+  "revision": "86d45fdd62eca2cf457037ddb80252ac7c14f1ee",
   "status": "PROPOSED; consumer wire checks do not accept protocol or prove source authority",
   "files": {
     "schemas/superbench/operation.v2.json": {
       "local": "operation.v2.json",
-      "sha256": "22bab58e95060c86010063857e5495e990530279e3c528e8f43ec3d6ed7cc1fc"
+      "sha256": "bfc82fa2686d4fb7fe626c24e979838262ce15dbf9739b9815e8752e766a9626"
     },
     "schemas/superbench/response.v2.json": {
       "local": "response.v2.json",
@@ -14,7 +14,7 @@
     },
     "fixtures/superbench-api/workspace-operations.json": {
       "local": "workspace-operations.json",
-      "sha256": "a591ed9ee5f621824cdc33129fb4542d0e2af44ea43ee74bf8fda767df0ad120"
+      "sha256": "d928ca129eb78ba85c9529e7ce27fffcd73133734da379d0b848538ac3ff167b"
     },
     "fixtures/superbench-api/workspace-responses.json": {
       "local": "workspace-responses.json",
@@ -43,6 +43,30 @@
     "fixtures/superbench-api/remote-credentials.json": {
       "local": "remote-credentials.json",
       "sha256": "de1924527ce5d90759dfe439cfeed19380e3dbd4e6e748ab04f8941c07a83568"
+    },
+    "schemas/superbench/remote-grant-request.v1.json": {
+      "local": "remote-grant-request.v1.json",
+      "sha256": "9d05f995095c2cef3a1d5ff7d82a1e5220173faca1038962e265445adf471401"
+    },
+    "schemas/superbench/remote-grant-response.v1.json": {
+      "local": "remote-grant-response.v1.json",
+      "sha256": "bf28ccdf9edaad425d5fd50b85d39756484cf30a7a0091aa93b99d851fe32ac7"
+    },
+    "schemas/superbench/remote-watch-request.v1.json": {
+      "local": "remote-watch-request.v1.json",
+      "sha256": "485b9ab1e6bef7aabb78290e166e9305bf02160d60ce3f325299874e15cac286"
+    },
+    "schemas/superbench/remote-watch-response.v1.json": {
+      "local": "remote-watch-response.v1.json",
+      "sha256": "4f1fe83616d5e782e7a1685ff45f779c1ac4fa9c5bd6bf3c3bc1981dcfc7944c"
+    },
+    "schemas/superbench/remote-status-response.v1.json": {
+      "local": "remote-status-response.v1.json",
+      "sha256": "41f02b4db525904bfc013f31af41ce2ffa383e0d51d857582b4de78ce2a291c9"
+    },
+    "fixtures/superbench-api/remote-watch.json": {
+      "local": "remote-watch.json",
+      "sha256": "ce5fb49c35492d3f4d936a7c97cedc770e3a4a047460e293f768dd974224e519"
     }
   }
 }

@@ -101,6 +101,9 @@ type SourceSpec struct {
 	CreateRequestID      string             `json:"create_request_id,omitempty"`
 	LeaseRequestID       string             `json:"lease_request_id"`
 	RunRequestID         string             `json:"run_request_id"`
+	// Labels go on the create when benchd advertised "labels" as the spec was first journaled:
+	// exactly {"board": board, "card": card}. Absent, the spec and its create are M2's bytes.
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 type SourceRepository struct {

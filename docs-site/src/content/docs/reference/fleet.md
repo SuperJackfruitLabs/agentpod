@@ -2904,12 +2904,12 @@ fleet bridge checkpoint-detached attempt_0123 --evidence "restored the profile's
 Bench stages: a board's checkpoint work on a SuperBench host, set up from the hub.
 
 ```text
-fleet bench <stage|doctor> ...
+fleet bench <stage|doctor|watch|unwatch> ...
 ```
 
 A stage is two records that must agree: the node's private coordinator registry profile (repositories with their clone URLs, the worker command, the launch) and the hub's checkpoint profile (the pins every claim is checked against). These verbs write both, in that order, and the hub's pins come from the node's own reply, including `registry_sha256`. Nothing restarts. No reply carries a clone URL, a worker argument or a credential. See [Registered bench launch](https://github.com/SuperJackfruitLabs/agentpod/blob/main/docs/BENCH_REGISTERED_LAUNCH.md).
 
-Subcommands: [`stage`](#fleet-bench-stage), [`doctor`](#fleet-bench-doctor).
+Subcommands: [`stage`](#fleet-bench-stage), [`doctor`](#fleet-bench-doctor), [`watch`](#fleet-bench-watch), [`unwatch`](#fleet-bench-unwatch).
 
 `fleet bench -h` prints:
 
@@ -2929,6 +2929,8 @@ usage:
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME
   fleet bench doctor NAME | --station S [--json]
+  fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
+  fleet bench unwatch CARD
 
 A stage is the node's private registry profile and the hub's checkpoint profile,
 written together: the node writes its registry and answers with its own
@@ -2943,7 +2945,10 @@ cleared once the card is done, cancelled or dormant; the hub never clears the
 benches of a stage set --keep-bench. A stage is one-shot by default: the bench
 host runs --worker as one task. With --execution remote the station's agent
 (Hermes) works in the card's bench from its own node, over SSH, through the
-bench host's node named by --bench-node.
+bench host's node named by --bench-node. watch gets you a read-only SSH
+certificate for a card's bench (15 minutes, renewable while the grant lasts,
+8 hours by default) for the public key you give; your private key never
+leaves your machine. It prints the ssh command. unwatch ends your grant.
 ```
 
 **Needs:** A workspace admin's token. Anyone else is refused with 403.
@@ -3120,6 +3125,55 @@ One PASS or FAIL line per check, each failure with its next step: this hub's coo
 
 ```sh
 fleet bench doctor review
+```
+
+### fleet bench watch
+
+Get a read-only SSH certificate for a card's bench, and the ssh command that uses it.
+
+```text
+fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
+```
+
+The hub finds the card's bench from its newest prepared checkpoint attempt and asks the bench host's node (`bench.watch`) to grant you, as the principal `agentpod:<your user id>`, read access to that bench for `--hours` (1 to 24, 8 by default), and to have SuperBench sign a watcher certificate for the public key in `--public-key`. Your private key never leaves your machine: a `--public-key` file that holds a private key is refused before any request. The certificate is written to `--certificate-out` (default: the key's path without `.pub`, plus `-cert.pub`, where OpenSSH looks for it beside `-i`) and the bench host's key to `--known-hosts-out` as one `[ADDRESS]:PORT KEY` line (default: the key's path without `.pub`, plus `-known_hosts`), both mode 0644. It prints the `ssh` command, the bench's working directory, and when the certificate and the grant expire. The session is read-only: commands run, writes fail. A certificate lasts 15 minutes; run the verb again for a new one while the grant lasts. Refusals: `no bench for this card` (404); the bench node does not advertise `bench.watch` (409, `fleet nodes update`); `watching is off on this bench host` (409); the node is offline (503).
+
+| Argument | Meaning |
+|---|---|
+| `CARD` | the SuperPipeline card (`card_`) whose bench to watch |
+
+| Flag | Type | Default | Meaning |
+|---|---|---|---|
+| `--public-key FILE` | string | — | The OpenSSH public key (.pub) the certificate is for. **Required.** |
+| `--hours N` | int | `0` | How long the watch grant lasts, 1 to 24 hours (default: the hub's, 8). |
+| `--certificate-out FILE` | string | — | Where to write the certificate (default: the key's path without .pub, plus -cert.pub). |
+| `--known-hosts-out FILE` | string | — | Where to write the bench host's known_hosts line (default: the key's path without .pub, plus -known_hosts). |
+
+**Needs:** A workspace admin's token. Anyone else is refused with 403.
+
+**Exit status:** 0 when the certificate was written, 1 when the hub or the node refused, 2 for a usage error.
+
+```sh
+fleet bench watch card_0123abcd --public-key watch.pub
+```
+
+### fleet bench unwatch
+
+End your watch grants on a card's bench.
+
+```text
+fleet bench unwatch CARD
+```
+
+Asks the bench host's node (`bench.unwatch`) to remove every grant your principal holds on the card's bench, and prints how many it removed. A certificate already issued stops working with its grant.
+
+| Argument | Meaning |
+|---|---|
+| `CARD` | the card whose bench you watched |
+
+**Needs:** A workspace admin's token. Anyone else is refused with 403.
+
+```sh
+fleet bench unwatch card_0123abcd
 ```
 
 ## fleet principals

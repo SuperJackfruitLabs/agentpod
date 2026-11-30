@@ -3,6 +3,7 @@ package benchsource
 
 import (
 	"encoding/json"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -45,6 +46,10 @@ func ValidSpec(s SourceSpec) bool {
 	}
 	rel, e := filepath.Rel(s.DataRoot, s.ContextParent)
 	if e != nil || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	// Labels, when present, are the card's own and only go on a create.
+	if s.Labels != nil && (!s.Create || len(s.Labels) != 2 || s.Labels["board"] != s.Identity.BoardID || s.Labels["card"] != s.Identity.CardID) {
 		return false
 	}
 	if !found || s.LeaseRequestID == s.RunRequestID || s.Create && (s.CreateRequestID == s.LeaseRequestID || s.CreateRequestID == s.RunRequestID) || !s.Create && s.CreateRequestID != "" {
@@ -117,7 +122,7 @@ func RequestMatches(s SourceSpec, step string, r benchworkspace.Request) bool {
 		if r.QuotaBytes != nil {
 			return false
 		}
-		if !s.Create || r.RequestID != s.CreateRequestID || r.Initialize == nil || !*r.Initialize || r.CheckpointRepository != s.CheckpointRepository || len(r.Repositories) != len(s.Repositories) {
+		if !s.Create || !maps.Equal(r.Labels, s.Labels) || r.RequestID != s.CreateRequestID || r.Initialize == nil || !*r.Initialize || r.CheckpointRepository != s.CheckpointRepository || len(r.Repositories) != len(s.Repositories) {
 			return false
 		}
 		for i, want := range s.Repositories {

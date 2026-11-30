@@ -15,9 +15,22 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 - **A remote bench stage needs the `agentpod-live` plugin 0.3.1.** Until a station's plugin is
   updated (`apn hermes-live enable --profile NAME --apply`, then restart the gateway), its attach
   refuses with `plugin_missing`. `fleet bench doctor` names the station.
+- **Rolling a bench host's node back past this release needs its card benches finished first.**
+  When the host's SuperBench takes labels, this node records a card's board and card in the
+  attempt's journal as it first prepares the bench. An older node build cannot read such a
+  journal entry. Before downgrading, let the cards on that node's benches finish (or reclaim their
+  benches); a node with no labelled attempt in flight rolls back as before.
 
 ### Added
 
+- `fleet bench watch CARD --public-key FILE` gives a workspace admin a read-only SSH certificate for
+  the bench a card works in, relayed by the bench host's node (new admin routes
+  `POST /api/admin/bench/watch` and `/unwatch`). It writes the certificate beside the key and a
+  known_hosts line for the bench host, and prints the `ssh` command. The private key never leaves
+  the caller's machine. `fleet bench unwatch CARD` ends the caller's grants. Both are audited
+  (`bench_watch`, `bench_unwatch`, ids only). Needs a bench host's node that advertises
+  `bench.watch` and a SuperBench with `remote_access` and `remote_watchers` on; the guide's
+  "On the bench host" lists the rest.
 - `fleet bench doctor` checks a remote stage's station Hermes on the station's own node (new node
   verb `bench.remote.preflight`): its terminal backend, credential files, the `agentpod-live`
   plugin, Hermes's ACP and MCP extras, and a model credential (named, never shown; a WARN line

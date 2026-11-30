@@ -115,6 +115,8 @@ func (h *coordinatorHandler) Handle(ctx context.Context, verb string, params jso
 		}
 		reply, err := dedicated.Reclaim(ctx, req)
 		return reply, false, err
+	case benchbridge.VerbWatch, benchbridge.VerbUnwatch:
+		return watchVerb(ctx, slot, verb, params)
 	case benchcoordinatorwire.Verb:
 		if slot == nil {
 			// Unchanged from before the registry verbs: with no registry pinned the
@@ -133,6 +135,35 @@ func (h *coordinatorHandler) Handle(ctx context.Context, verb string, params jso
 		return benchcoordinatorwire.Response{Version: benchcoordinatorwire.Version, Operation: request.Operation, State: "refused", Code: "unavailable"}, false, nil
 	}
 	return dedicated.Handle(ctx, verb, params, emit)
+}
+
+// watchVerb answers bench.watch and bench.unwatch. A body the verb refuses, a node with no
+// registry or one whose registry failed to load is refused, never an error.
+func watchVerb(ctx context.Context, slot *coordinatorSlot, verb string, params json.RawMessage) (any, bool, error) {
+	var dedicated *benchbridge.Handler
+	if slot != nil {
+		dedicated, _ = slot.current()
+	}
+	if verb == benchbridge.VerbUnwatch {
+		req, ok := benchbridge.ParseUnwatchRequest(params)
+		switch {
+		case !ok:
+			return benchbridge.UnwatchReply{State: "refused", Code: "invalid"}, false, nil
+		case dedicated == nil:
+			return benchbridge.UnwatchReply{State: "refused", Code: "unavailable"}, false, nil
+		}
+		reply, err := dedicated.Unwatch(ctx, req)
+		return reply, false, err
+	}
+	req, ok := benchbridge.ParseWatchRequest(params)
+	switch {
+	case !ok:
+		return benchbridge.WatchReply{State: "refused", Code: "invalid"}, false, nil
+	case dedicated == nil:
+		return benchbridge.WatchReply{State: "refused", Code: "unavailable"}, false, nil
+	}
+	reply, err := dedicated.Watch(ctx, req)
+	return reply, false, err
 }
 
 func strictDecode(raw json.RawMessage, dst any) error {

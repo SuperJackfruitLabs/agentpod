@@ -53,6 +53,10 @@ func choiceHandler(t *testing.T, bench *existing) *Handler {
 	}
 	absent := corpusFailure(t, "error-404-not_found")
 	server := &http.Server{ReadHeaderTimeout: time.Minute, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v2/remote/") {
+			w.WriteHeader(404) // benchd without remote access: no labels on a create
+			return
+		}
 		var req benchworkspace.Request
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		if req.Operation != "status" {

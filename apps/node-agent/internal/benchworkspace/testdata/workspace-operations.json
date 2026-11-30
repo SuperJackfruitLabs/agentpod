@@ -302,6 +302,96 @@
         "initialize": true,
         "request_id": "recover-example"
       }
+    },
+    {
+      "name": "create-with-labels",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {
+          "board": "brd_x1",
+          "card": "card_ABC123"
+        }
+      }
+    },
+    {
+      "name": "create-with-eight-labels",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {
+          "a": "v1",
+          "b.c": "v:2",
+          "d_e": "V-3",
+          "f-g": "4",
+          "h": "0",
+          "i": "x.y",
+          "j": "Z",
+          "k": "1_2"
+        }
+      }
+    },
+    {
+      "name": "recover-with-labels",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "recover",
+        "key": "new_workspace",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "recovery/example"
+          }
+        ],
+        "source": {
+          "repository": "https://example.invalid/alpha.git",
+          "bench_id": "11111111111111111111111111111111",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "initialize": true,
+        "request_id": "recover-example",
+        "labels": {
+          "board": "brd_x1"
+        }
+      }
     }
   ],
   "invalid": [
@@ -1672,6 +1762,321 @@
         "request_id": "recover-example"
       },
       "reason": "duplicate_target"
+    },
+    {
+      "name": "create-labels-empty",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {}
+      }
+    },
+    {
+      "name": "create-labels-null",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": null
+      }
+    },
+    {
+      "name": "create-labels-not-an-object",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": [
+          "board=brd_x1"
+        ]
+      }
+    },
+    {
+      "name": "create-labels-nine",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {
+          "a": "v",
+          "b": "v",
+          "c": "v",
+          "d": "v",
+          "e": "v",
+          "f": "v",
+          "g": "v",
+          "h": "v",
+          "i": "v"
+        }
+      }
+    },
+    {
+      "name": "create-labels-uppercase-key",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {
+          "Board": "x"
+        }
+      }
+    },
+    {
+      "name": "create-labels-digit-first-key",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {
+          "1board": "x"
+        }
+      }
+    },
+    {
+      "name": "create-labels-33-character-key",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "x"
+        }
+      }
+    },
+    {
+      "name": "create-labels-empty-value",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {
+          "board": ""
+        }
+      }
+    },
+    {
+      "name": "create-labels-129-character-value",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {
+          "board": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "name": "create-labels-value-with-a-space",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "create",
+        "key": "workspace_example",
+        "checkpoint_repository": "alpha",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "task/example",
+            "base": "trunk"
+          }
+        ],
+        "initialize": true,
+        "request_id": "create-example",
+        "labels": {
+          "board": "a b"
+        }
+      }
+    },
+    {
+      "name": "recover-labels-empty",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "recover",
+        "key": "new_workspace",
+        "repositories": [
+          {
+            "name": "alpha",
+            "repository": "https://example.invalid/alpha.git"
+          },
+          {
+            "name": "beta",
+            "repository": "git@example.invalid:team/beta.git",
+            "branch": "recovery/example"
+          }
+        ],
+        "source": {
+          "repository": "https://example.invalid/alpha.git",
+          "bench_id": "11111111111111111111111111111111",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "initialize": true,
+        "request_id": "recover-example",
+        "labels": {}
+      }
+    },
+    {
+      "name": "status-forbids-labels",
+      "reason": "schema",
+      "body": {
+        "version": "superbench.v2",
+        "operation": "status",
+        "key": "workspace_example",
+        "labels": {
+          "board": "x"
+        }
+      }
     }
   ],
   "lexical": [

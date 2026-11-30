@@ -52,9 +52,7 @@ func (r RemoteCredentialRequest) String() string {
 func (r RemoteCredentialRequest) GoString() string { return r.String() }
 
 func (r RemoteCredentialRequest) valid() bool {
-	return keyPattern.MatchString(r.Key) && remoteTokenPattern.MatchString(r.LeaseToken) &&
-		r.PublicKey != "" && len(r.PublicKey) <= maxRemotePublicKey && utf8.ValidString(r.PublicKey) &&
-		!strings.ContainsFunc(r.PublicKey, func(c rune) bool { return c < 0x20 || c == 0x7f })
+	return keyPattern.MatchString(r.Key) && remoteTokenPattern.MatchString(r.LeaseToken) && validPublicKey(r.PublicKey)
 }
 
 // Bytes is the exact request body, or ErrInvalid.

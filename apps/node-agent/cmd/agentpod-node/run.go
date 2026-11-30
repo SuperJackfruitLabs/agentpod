@@ -356,6 +356,11 @@ func runCmd() {
 	// bench.remote.credential: a remote-v1 profile's attach and finish (certificates from benchd for
 	// the leases this node holds); answered like every coordinator operation, refused with no registry.
 	extras.Capabilities = append(extras.Capabilities, benchbridge.ManageCapability, benchbridge.ReclaimCapability, benchremote.Capability)
+	// bench.watch: bench.watch|unwatch relay a person's watcher certificate for a card's bench.
+	// Only a node with a bench registry pinned serves benches, so only it says so.
+	if cfg.ProposedCheckpointRegistry != "" {
+		extras.Capabilities = append(extras.Capabilities, benchbridge.WatchCapability)
+	}
 	// bench.remote.attach: this node can point a Hermes station at a remote bench.
 	extras.Capabilities = append(extras.Capabilities, benchattach.AttachCapability)
 	// bench.remote.preflight: `fleet bench doctor` checks the station's Hermes before a remote stage.

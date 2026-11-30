@@ -32,28 +32,30 @@ type Source struct {
 }
 
 type Request struct {
-	Version              string       `json:"version"`
-	Operation            string       `json:"operation"`
-	Key                  string       `json:"key,omitempty"`
-	Repositories         []Repository `json:"repositories,omitempty"`
-	CheckpointRepository string       `json:"checkpoint_repository,omitempty"`
-	Source               *Source      `json:"source,omitempty"`
-	Holder               string       `json:"holder,omitempty"`
-	RequestID            string       `json:"request_id,omitempty"`
-	LeaseToken           string       `json:"lease_token,omitempty"`
-	Arguments            []string     `json:"arguments,omitempty"`
-	Checkpoint           *bool        `json:"checkpoint,omitempty"`
-	Initialize           *bool        `json:"initialize,omitempty"`
-	Offline              *bool        `json:"offline,omitempty"`
-	RepositoryName       string       `json:"repository_name,omitempty"`
-	QuotaBytes           *uint64      `json:"quota_bytes,omitempty"`
+	Version              string            `json:"version"`
+	Operation            string            `json:"operation"`
+	Key                  string            `json:"key,omitempty"`
+	Repositories         []Repository      `json:"repositories,omitempty"`
+	CheckpointRepository string            `json:"checkpoint_repository,omitempty"`
+	Source               *Source           `json:"source,omitempty"`
+	Holder               string            `json:"holder,omitempty"`
+	RequestID            string            `json:"request_id,omitempty"`
+	LeaseToken           string            `json:"lease_token,omitempty"`
+	Arguments            []string          `json:"arguments,omitempty"`
+	Checkpoint           *bool             `json:"checkpoint,omitempty"`
+	Initialize           *bool             `json:"initialize,omitempty"`
+	Offline              *bool             `json:"offline,omitempty"`
+	RepositoryName       string            `json:"repository_name,omitempty"`
+	QuotaBytes           *uint64           `json:"quota_bytes,omitempty"`
+	Labels               map[string]string `json:"labels,omitempty"`
 }
 
 type shape struct{ required, optional []string }
 
 var shapes = map[string]shape{
-	"create":  {[]string{"key", "repositories", "checkpoint_repository", "initialize", "request_id"}, []string{"quota_bytes"}},
-	"recover": {[]string{"key", "repositories", "source", "initialize", "request_id"}, []string{"quota_bytes"}},
+	// labels are immutable workspace labels, sent only when benchd's remote status lists "labels".
+	"create":  {[]string{"key", "repositories", "checkpoint_repository", "initialize", "request_id"}, []string{"quota_bytes", "labels"}},
+	"recover": {[]string{"key", "repositories", "source", "initialize", "request_id"}, []string{"quota_bytes", "labels"}},
 	"status":  {nil, []string{"key"}}, "host_status": {},
 	"lease":      {[]string{"key", "holder", "request_id"}, nil},
 	"run":        {[]string{"key", "holder", "arguments", "request_id"}, []string{"checkpoint", "repository_name", "lease_token"}},
