@@ -1,7 +1,7 @@
 {
   "repository": "https://forge.superjackfruit.com/SuperJackfruitLabs/treaty",
-  "tag": "unreleased: vendored before treaty v0.0.23; the release tag replaces this revision",
-  "revision": "50f7591f85b27f7835a4a2449f22534b9e394572",
+  "tag": "v0.0.23",
+  "revision": "86d45fdd62eca2cf457037ddb80252ac7c14f1ee",
   "status": "PROPOSED; consumer wire checks do not accept protocol or prove source authority",
   "files": {
     "schemas/superbench/operation.v2.json": {
