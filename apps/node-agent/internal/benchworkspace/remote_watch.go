@@ -370,6 +370,14 @@ func (c *Client) RemoteGrantRemove(ctx context.Context, grantID string) error {
 	return err
 }
 
+// ValidPrincipal is the principal rule every grant and watch request is held to. A caller that
+// must refuse before its first call (bench.watch, before it adds a grant) checks with this.
+func ValidPrincipal(principal string) bool { return principalPattern.MatchString(principal) }
+
+// ValidPublicKey is the bound on a client public key the certificate routes send: printable and
+// at most 8192 bytes. The key type is benchd's authority to judge.
+func ValidPublicKey(key string) bool { return validPublicKey(key) }
+
 func validPublicKey(key string) bool {
 	return key != "" && len(key) <= maxRemotePublicKey && utf8.ValidString(key) &&
 		!strings.ContainsFunc(key, func(c rune) bool { return c < 0x20 || c == 0x7f })

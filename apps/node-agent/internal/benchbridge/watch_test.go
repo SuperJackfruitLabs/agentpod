@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -327,6 +326,8 @@ func TestWatchMapsWatchersOff(t *testing.T) {
 		fake.answer(benchworkspace.PathRemoteGrants, c.grant)
 		if c.watch.status != 0 {
 			fake.answer(benchworkspace.PathRemoteWatch, c.watch)
+			// The certificate failed after the grant was added: the grant is removed again.
+			fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "removed"))
 		}
 		if reply, err := h.Watch(context.Background(), watchRequest(t)); err != nil || reply.State != "refused" || reply.Code != "watchers_off" {
 			t.Fatalf("benchd watchers_off answered %+v %v", reply, err)
@@ -350,6 +351,8 @@ func TestWatchUnknownBenchIsNotFound(t *testing.T) {
 		fake.answer(benchworkspace.PathRemoteGrants, c.grant)
 		if c.watch.status != 0 {
 			fake.answer(benchworkspace.PathRemoteWatch, c.watch)
+			// The certificate failed after the grant was added: the grant is removed again.
+			fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "removed"))
 		}
 		if reply, err := h.Watch(context.Background(), watchRequest(t)); err != nil || reply.State != "refused" || reply.Code != "not_found" {
 			t.Fatalf("unknown bench answered %+v %v", reply, err)
@@ -381,7 +384,7 @@ func TestWatchMapsRefusalCodes(t *testing.T) {
 		if c.section == "grant-response" {
 			fake.answer(benchworkspace.PathRemoteGrants, reply)
 		} else {
-			fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "added"))
+			fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "added"), fromCorpus(t, "grant-response", "removed"))
 			fake.answer(benchworkspace.PathRemoteWatch, reply)
 		}
 		got, err := h.Watch(context.Background(), watchRequest(t))
@@ -603,47 +606,6 @@ func TestWatchFixtureParity(t *testing.T) {
 	}
 }
 
-// The verb refuses a principal or public key the benchd client would refuse,
-// before any grant is added: the client's rules are the source, checked here.
-func TestWatchInputAgreesWithClient(t *testing.T) {
-	raw, _ := os.ReadFile("../../../../packages/contract/src/fixtures/bench-watch.json")
-	var fixture struct {
-		Requests struct {
-			Valid, Invalid []struct {
-				Verb   string
-				Params map[string]any
-			}
-		}
-	}
-	_ = json.Unmarshal(raw, &fixture)
-	h, fake := watchNode(t, benchlaunch.Mode)
-	key := cardBenchKey("t", "b", "card_ABC123")
-	check := func(principal, publicKey string, valid bool) {
-		// The client checks both before it sends; ErrInvalid is its pre-send refusal.
-		fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "added"))
-		fake.answer(benchworkspace.PathRemoteWatch, fromCorpus(t, "watch-response", "issued"))
-		_, gerr := h.client.RemoteGrantAdd(context.Background(), principal, key, time.Time{})
-		_, werr := h.client.WatcherCertificate(context.Background(), key, principal, publicKey)
-		clientValid := !errors.Is(gerr, benchworkspace.ErrInvalid) && !errors.Is(werr, benchworkspace.ErrInvalid)
-		verbValid := validPrincipal(principal) && validPublicKey(publicKey)
-		if verbValid != clientValid || valid && !verbValid {
-			t.Fatalf("principal %q key %q: verb %v client %v", principal, publicKey, verbValid, clientValid)
-		}
-	}
-	for _, c := range fixture.Requests.Valid {
-		if c.Verb == VerbWatch {
-			check(c.Params["principal"].(string), c.Params["public_key"].(string), true)
-		}
-	}
-	for _, c := range fixture.Requests.Invalid {
-		p, pok := c.Params["principal"].(string)
-		k, kok := c.Params["public_key"].(string)
-		if c.Verb == VerbWatch && pok && kok {
-			check(p, k, false)
-		}
-	}
-}
-
 func jsonEqual(a, b []byte) bool {
 	var x, y any
 	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
@@ -657,7 +619,7 @@ func TestWatchM2RouteIsUnsupported(t *testing.T) {
 		h, fake := watchNode(t, benchlaunch.Mode)
 		fake.answer(benchworkspace.PathRemoteStatus, fromCorpus(t, "status-response", "labels and watchers"))
 		if onWatch {
-			fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "added"))
+			fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "added"), fromCorpus(t, "grant-response", "removed"))
 			fake.answer(benchworkspace.PathRemoteWatch, m2)
 		} else {
 			fake.answer(benchworkspace.PathRemoteGrants, m2)
@@ -670,5 +632,57 @@ func TestWatchM2RouteIsUnsupported(t *testing.T) {
 	fake.answer(benchworkspace.PathRemoteGrants, m2)
 	if reply, err := h.Unwatch(context.Background(), unwatchRequest(t)); err != nil || reply.State != "refused" || reply.Code != "unsupported" {
 		t.Fatalf("m2 route unwatch: %+v %v", reply, err)
+	}
+}
+
+// A grant added for a certificate that then fails is removed again, best-effort: benchd's
+// grant_add always inserts a new row, so removing it never touches an older grant.
+func TestWatchRemovesItsGrantWhenTheCertificateFails(t *testing.T) {
+	rsa := "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCfixture person@laptop"
+	unavailable := canned{503, []byte(`{"version":"superbench.remote.v1","operation":"watcher_certificate","ok":false,"error":{"code":"unavailable","message":"x"}}`)}
+	for _, c := range []struct {
+		name, pub string
+		watch     canned
+		code      string
+	}{
+		// The node accepts any printable public key; benchd's authority refuses an RSA one.
+		{"ssh-rsa refused", rsa, fromCorpus(t, "watch-response", "public key refused"), "invalid"},
+		{"certificate not issued", watchKey, fromCorpus(t, "watch-response", "certificate not issued"), ""},
+		{"benchd unavailable", watchKey, unavailable, "unavailable"},
+	} {
+		h, fake := watchNode(t, benchlaunch.Mode)
+		fake.answer(benchworkspace.PathRemoteStatus, fromCorpus(t, "status-response", "labels and watchers"))
+		fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "added"), fromCorpus(t, "grant-response", "removed"))
+		fake.answer(benchworkspace.PathRemoteWatch, c.watch)
+		req := watchRequest(t)
+		req.PublicKey = c.pub
+		reply, err := h.Watch(context.Background(), req)
+		if err != nil || reply.State != "refused" || reply.Credential != nil || c.code != "" && reply.Code != c.code {
+			t.Fatalf("%s: %+v %v", c.name, reply, err)
+		}
+		calls := fake.sent()
+		if len(calls) != 4 || calls[2].path != benchworkspace.PathRemoteWatch || calls[3].path != benchworkspace.PathRemoteGrants ||
+			calls[3].body["operation"] != "grant_remove" || calls[3].body["grant_id"] != "89abcdef0123456789abcdef01234567" {
+			t.Fatalf("%s: the added grant was not removed: %+v", c.name, calls)
+		}
+	}
+	// A grant benchd refused to add is never removed.
+	h, fake := watchNode(t, benchlaunch.Mode)
+	fake.answer(benchworkspace.PathRemoteStatus, fromCorpus(t, "status-response", "labels and watchers"))
+	fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "outside the ceiling"))
+	if reply, _ := h.Watch(context.Background(), watchRequest(t)); reply.State != "refused" || len(fake.sent()) != 2 {
+		t.Fatalf("refused grant: %+v, %d calls", reply, len(fake.sent()))
+	}
+}
+
+// A grant that disappears between the list and its removal (it expired, or another unwatch won
+// the race) is already what unwatch wanted: it counts as removed, not as a refusal.
+func TestUnwatchTreatsAGoneGrantAsRemoved(t *testing.T) {
+	h, fake := watchNode(t, benchlaunch.Mode)
+	fake.answer(benchworkspace.PathRemoteGrants, fromCorpus(t, "grant-response", "list of two"),
+		fromCorpus(t, "grant-response", "unknown grant"), fromCorpus(t, "grant-response", "removed"))
+	reply, err := h.Unwatch(context.Background(), unwatchRequest(t))
+	if err != nil || reply.State != "revoked" || reply.Removed != 2 || len(fake.sent()) != 3 {
+		t.Fatalf("raced removal: %+v %v", reply, err)
 	}
 }

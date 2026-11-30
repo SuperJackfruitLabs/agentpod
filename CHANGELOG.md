@@ -15,6 +15,11 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 - **A remote bench stage needs the `agentpod-live` plugin 0.3.1.** Until a station's plugin is
   updated (`apn hermes-live enable --profile NAME --apply`, then restart the gateway), its attach
   refuses with `plugin_missing`. `fleet bench doctor` names the station.
+- **Rolling a bench host's node back past this release needs its card benches finished first.**
+  When the host's SuperBench takes labels, this node records a card's board and card in the
+  attempt's journal as it first prepares the bench. An older node build cannot read such a
+  journal entry. Before downgrading, let the cards on that node's benches finish (or reclaim their
+  benches); a node with no labelled attempt in flight rolls back as before.
 
 ### Added
 

@@ -218,3 +218,7 @@ workspace owner or admin can run it.
   long commands in the foreground, under the terminal tool's own limit.
 - SuperBench's SFTP view is rooted at the workspace, while commands see absolute paths. Hermes
   never uses `scp`, so this does not affect it.
+- Rolling the bench host's node back to a release before bench labels needs its cards' benches
+  finished first. The node records a card's board and card in its attempt journal when SuperBench
+  takes labels, and an older node cannot read that record. Let those cards finish (or reclaim their
+  benches) before downgrading the node.

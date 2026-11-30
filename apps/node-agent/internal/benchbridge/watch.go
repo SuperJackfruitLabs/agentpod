@@ -5,11 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"regexp"
+	"log"
 	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/benchworkspace"
 )
@@ -82,29 +80,17 @@ type UnwatchReply struct {
 var watchCodes = map[string]bool{"unavailable": true, "unsupported": true, "invalid": true, "forbidden": true,
 	"not_found": true, "conflict": true, "watchers_off": true}
 
-// The principal and public-key rules of the benchd client (benchworkspace), applied before any
-// grant is added so a key the certificate call would refuse never leaves a grant behind.
-// TestWatchInputAgreesWithClient holds the two to the same answers.
-var principalRule = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}$`)
-
-const maxPublicKey = 8192
-
-func validPrincipal(p string) bool { return principalRule.MatchString(p) }
-func validPublicKey(k string) bool {
-	return k != "" && len(k) <= maxPublicKey && utf8.ValidString(k) && !strings.ContainsFunc(k, func(c rune) bool { return c < 0x20 || c == 0x7f })
-}
-
 func validSelector(tenantID, boardID, stationID, cardID string) bool {
 	return tenantID != "" && boardID != "" && stationID != "" && cardPattern.MatchString(cardID)
 }
 
 func (r WatchRequest) valid() bool {
-	return validSelector(r.TenantID, r.BoardID, r.StationID, r.CardID) && validPrincipal(r.Principal) && validPublicKey(r.PublicKey) &&
+	return validSelector(r.TenantID, r.BoardID, r.StationID, r.CardID) && benchworkspace.ValidPrincipal(r.Principal) && benchworkspace.ValidPublicKey(r.PublicKey) &&
 		r.GrantHours >= 1 && r.GrantHours <= 24
 }
 
 func (r UnwatchRequest) valid() bool {
-	return validSelector(r.TenantID, r.BoardID, r.StationID, r.CardID) && validPrincipal(r.Principal)
+	return validSelector(r.TenantID, r.BoardID, r.StationID, r.CardID) && benchworkspace.ValidPrincipal(r.Principal)
 }
 
 var errWatchRequest = errors.New("invalid watch request")
@@ -211,6 +197,7 @@ func (h *Handler) Watch(ctx context.Context, req WatchRequest) (WatchReply, erro
 	}
 	c, err := h.client.WatcherCertificate(ctx, key, req.Principal, req.PublicKey)
 	if err != nil {
+		h.dropGrant(ctx, grant.GrantID)
 		return refused(watchRefusal(err))
 	}
 	expires := c.GrantExpiresAt
@@ -220,6 +207,27 @@ func (h *Handler) Watch(ctx context.Context, req WatchRequest) (WatchReply, erro
 	return WatchReply{State: "issued", GrantExpiresAt: wholeSecond(expires), Credential: &WatchCredentialWire{
 		Certificate: c.Certificate, User: c.User, Address: c.Address, HostKey: c.HostKey, HostKeyFingerprint: c.HostKeyFingerprint,
 		WorkingDirectory: c.WorkingDirectory, ValidBefore: wholeSecond(c.ValidBefore), GrantID: c.GrantID, Principal: c.Principal}}, nil
+}
+
+// dropGrant removes the grant Watch just added when no certificate came of it. benchd's grant_add
+// always inserts a new row, so this never removes an older grant. Best-effort: a removal that
+// fails leaves a grant that expires by itself and gives nothing without a certificate. Only the
+// grant ID is logged; it is public.
+func (h *Handler) dropGrant(ctx context.Context, grantID string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := h.client.RemoteGrantRemove(ctx, grantID); err != nil && !grantGone(err) {
+		log.Printf("bench.watch: no certificate issued; grant %s not removed, it expires by itself", grantID)
+		return
+	}
+	log.Printf("bench.watch: no certificate issued; grant %s removed", grantID)
+}
+
+// grantGone is a removal refused because the grant no longer exists (it expired, or another
+// removal won the race): what the removal wanted.
+func grantGone(err error) bool {
+	var f *benchworkspace.Failure
+	return errors.As(err, &f) && f.Code == "not_found"
 }
 
 // Unwatch removes every grant benchd lists for req.Principal on the card's bench (benchd lists only
@@ -235,7 +243,7 @@ func (h *Handler) Unwatch(ctx context.Context, req UnwatchRequest) (UnwatchReply
 	}
 	removed := 0
 	for _, g := range grants {
-		if err := h.client.RemoteGrantRemove(ctx, g.GrantID); err != nil {
+		if err := h.client.RemoteGrantRemove(ctx, g.GrantID); err != nil && !grantGone(err) {
 			return UnwatchReply{State: "refused", Code: watchRefusal(err), Removed: removed}, nil
 		}
 		removed++
