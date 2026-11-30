@@ -19,8 +19,13 @@ const (
 	PathRemoteStatus      = remoteRoot + "/status"
 	RemoteVersion         = "superbench.remote.v1"
 
-	// MaxRemoteBody bounds both the request and the reply.
+	// MaxRemoteBody bounds a request.
 	MaxRemoteBody = 16 << 10
+	// MaxRemoteReply bounds a reply. remote_status lists up to 50
+	// certificates and 50 sessions beside every live remote row, and
+	// grant_list up to 200 grants: a host with history answers well past
+	// MaxRemoteBody.
+	MaxRemoteReply = 1 << 20
 
 	remoteCertOp       = "writer_certificate"
 	remoteStatusOp     = "remote_status"
@@ -82,7 +87,7 @@ type RemoteCredential struct {
 // client tolerates added fields); a missing or invalid required field is not.
 // A refusal comes back as *Failure with the reply's static code only.
 func remoteEnvelope(raw []byte, status int, operation string) (json.RawMessage, error) {
-	if len(raw) > MaxRemoteBody || !utf8.Valid(raw) || !scalarEscapes(raw) || !strictJSON(raw) {
+	if len(raw) > MaxRemoteReply || !utf8.Valid(raw) || !scalarEscapes(raw) || !strictJSON(raw) {
 		return nil, ErrInvalid
 	}
 	var top map[string]json.RawMessage
@@ -180,7 +185,7 @@ func remoteFailure(err error) error {
 }
 
 func (c *Client) remotePost(ctx context.Context, path string, body []byte) (int, []byte, error) {
-	status, raw, err := c.Post(ctx, path, "application/json", body, MaxRemoteBody)
+	status, raw, err := c.Post(ctx, path, "application/json", body, MaxRemoteReply)
 	if err != nil {
 		return 0, nil, remoteFailure(err)
 	}

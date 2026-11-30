@@ -39,6 +39,13 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ### Fixed
 
+- **A bench host with remote history labels its card benches.** The node read every SuperBench
+  remote reply under the 16 KiB a request may be. A host that had issued some certificates answers
+  `remote_status` with more than that, so the node took the host for one without labels and made
+  card benches unlabelled (no `fleet bench watch` for them), and a remote card that ran about 30
+  commands could no longer find its execution. Replies are now bounded at 1 MiB, above the most
+  `remote_status` (50 certificates, 50 sessions) and `grant_list` (200 grants) send.
+
 - Edits through Hermes's file tools work on a bench that shares the station's host. Hermes's
   edit-approval preview read the bench's file from the gateway's own disk, where it is private to
   the payload user, and denied every `write_file` and V4A patch with permission denied. The
