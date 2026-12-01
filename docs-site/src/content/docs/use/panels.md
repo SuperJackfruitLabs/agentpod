@@ -132,8 +132,8 @@ Every agent session has an address in the console: `/sessions/<session id>` show
 station, with its status, a pending permission you can answer, and links to the agent and its
 node; `/sessions/<session id>/transcript` is the whole conversation, every tool call included, to
 read. The address names only the session. The console works out the station and node after you
-sign in, and only for the session's owner: a session is its owner's, a workspace admin's
-included, so anyone else, like an id that does not exist, is told it is not there. A visit while
+sign in, and only for the session's owner: not even a workspace admin sees another person's
+session. Anyone else, like an id that does not exist, is told it is not there. A visit while
 signed out goes through sign-in and comes back to the same address.
 
 ```

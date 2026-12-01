@@ -6,8 +6,10 @@
  * transcript are their owner's, in the workspace the request acts in (`acp_sessions.user_id` is
  * the caller AND `acp_sessions.tenant_id` is the caller's tenant). Nobody else reads them, a
  * workspace owner/admin included: the history dialog lists other people's sessions for an admin,
- * but those rows never attach (`SessionHistory.svelte`), and the session socket checks ownership
- * the same way (`getSession`). Everything else here starts from a row `ownSession` returned.
+ * but those rows never attach (`SessionHistory.svelte`). The session socket's check (`getSession`)
+ * filters on `user_id` alone; this one also requires the request's workspace, so it is the
+ * stricter of the two (a person in two workspaces reaches a session only from the one it is in).
+ * Everything else here starts from a row `ownSession` returned.
  *
  * Stations and nodes are read by tenant only (they are the workspace's, W4). The station may
  * have been removed since: a transcript outlives its station by design (no FK, see the schema).
@@ -41,6 +43,11 @@ async function ownSession(viewer: SessionViewer, sessionId: string) {
   return row ?? null;
 }
 
+/** Whether `sessionId` is the viewer's own session — the same rule, for a caller that needs only that. */
+export async function isOwnSession(viewer: SessionViewer, sessionId: string): Promise<boolean> {
+  return (await ownSession(viewer, sessionId)) !== null;
+}
+
 /** The viewer's own session with its station and node, or null (not theirs, or no such session). */
 export async function sessionContext(viewer: SessionViewer, sessionId: string): Promise<AcpSessionContext | null> {
   const row = await ownSession(viewer, sessionId);
@@ -58,6 +65,8 @@ export async function sessionContext(viewer: SessionViewer, sessionId: string): 
     .where(tenantScope(stations, viewer.tenantId, eq(stations.id, row.stationId)))
     .limit(1);
 
+  // Tenant-scoped too, though `stations_node_tenant_fk` already makes a station on another
+  // workspace's node unrepresentable: no data can reach this check, so it is defence in depth.
   let node: { id: string; name: string } | null = null;
   if (station) {
     const [n] = await db

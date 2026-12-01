@@ -39,7 +39,7 @@ const session: AcpSessionRow = {
 const context: AcpSessionContext = {
   session,
   station: { id: "st_1", name: "Docs agent", harness: "claude-code", nodeId: "node_1", capabilities: ["acp"] },
-  node: { id: "node_1", name: "Bench box" },
+  node: { id: "node_1", name: "Test node" },
 };
 
 /** What the page handed the (stubbed) chat panel. */
@@ -70,7 +70,7 @@ test("shows the session on its station, with the way to the transcript, the agen
   await waitFor(() => expect(u.getByRole("heading", { name: "Tidy the README" })).toBeTruthy());
   expect(u.getByRole("link", { name: "Read the transcript" }).getAttribute("href")).toBe("/sessions/acps_1/transcript");
   expect(u.getByRole("link", { name: "Docs agent" }).getAttribute("href")).toBe("/nodes/node_1/stations/st_1");
-  expect(u.getByRole("link", { name: "Bench box" }).getAttribute("href")).toBe("/nodes/node_1");
+  expect(u.getByRole("link", { name: "Test node" }).getAttribute("href")).toBe("/nodes/node_1");
 });
 
 test("the station's chat panel is attached to THIS session (its status, permission and answers)", async () => {

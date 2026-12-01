@@ -12,11 +12,19 @@
    * the live status, a pending permission with its answer buttons, the composer and the switcher.
    * When the panel moves to another session (the switcher, a new session, a resume), the address
    * follows it, replacing the entry rather than adding one.
+   *
+   * So the address changes two ways while this page stays mounted, and they are told apart:
+   *  - The PANEL moved (`followPanel`). It is already on the new session, with its socket and the
+   *    draft, so it is never torn down here: a lookup of the new session that fails keeps the
+   *    previous details on screen with a warning, rather than replacing the panel with a 404.
+   *  - Anything else moved it (a link, back/forward). The panel is still on the old session, so it
+   *    is re-mounted on the new one (`panelSession` keys it): the header and the composer must
+   *    never point at two different sessions.
    */
   import { untrack } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import type { AcpSessionContext } from "@agentpod/contract";
+  import type { AcpSessionContext, AcpSessionRow } from "@agentpod/contract";
   import { getAcpSessionContext } from "$lib/api/acp";
   import { ApiError } from "$lib/api/http-error";
   import ChatPanel from "$lib/components/stations/chat/ChatPanel.svelte";
@@ -35,21 +43,51 @@
   /** Bumped by Retry, so the same id can be asked for again. */
   let attempt = $state(0);
 
+  /** The session the panel is mounted with (it reads it once, at mount). */
+  let panelSession = $state<AcpSessionRow | null>(null);
+
+  /** Bumped to re-mount the panel on `panelSession` (the `{#key}` below). */
+  let panelMount = $state(0);
+
+  /** The session the panel says it is on — its own word, from `onSessionChange`. */
+  let panelOn: string | null = null;
+
+  /** The id the panel itself moved to, set by `followPanel` just before it navigates there. */
+  let followedId: string | null = null;
+
+  /** Couldn't resolve the session the panel moved to: shown above the panel, which stays. */
+  let followWarning = $state<string | null>(null);
+
   /** Resolve `id`, unless the page has moved on (`stale`) by the time the hub answers. */
-  async function resolve(id: string, stale: () => boolean) {
+  async function resolve(id: string, fromPanel: boolean, stale: () => boolean) {
     try {
       const c = await getAcpSessionContext(id);
       if (stale()) return;
       context = c;
       load = "loaded";
+      followWarning = null;
+      if (panelSession === null) {
+        panelSession = c.session;
+      } else if (!fromPanel && c.session.id !== panelOn) {
+        // The address moved without the panel: put the panel on the session the page now names.
+        panelSession = c.session;
+        panelMount += 1;
+      }
     } catch (e) {
       if (stale()) return;
+      const message = e instanceof Error ? e.message : "Couldn't load this session.";
+      if (fromPanel && context) {
+        // The panel is on the new session already; losing its details is no reason to lose it.
+        followWarning = `Couldn't load this session's details: ${message}`;
+        return;
+      }
       context = null;
+      panelSession = null;
       if (e instanceof ApiError && e.status === 404) {
         load = "notFound";
       } else {
         load = "error";
-        loadError = e instanceof Error ? e.message : "Couldn't load this session.";
+        loadError = message;
       }
     }
   }
@@ -58,12 +96,12 @@
     const id = sessionId;
     void attempt;
     let stale = false;
-    // A session switched in the panel keeps the old one on screen until the new one is resolved:
-    // the panel is keyed on the station, so it is not torn down in between.
+    const fromPanel = id === followedId;
+    if (fromPanel) followedId = null;
     untrack(() => {
       if (!context) load = "loading";
     });
-    void resolve(id, () => stale);
+    void resolve(id, fromPanel, () => stale);
     return () => {
       stale = true;
     };
@@ -77,7 +115,10 @@
 
   /** The panel moved to another session: keep the address on what is on screen. */
   function followPanel(id: string | null) {
-    if (id === null || id === sessionId) return;
+    if (id === null) return;
+    panelOn = id;
+    if (id === sessionId) return;
+    followedId = id;
     void goto(`/sessions/${encodeURIComponent(id)}`, { replaceState: true, noScroll: true, keepFocus: true });
   }
 
@@ -137,12 +178,19 @@
         <a class="ap-link" href={transcriptHref}>Read the transcript</a>
       </nav>
 
-      {#if station && hasChat}
-        <!-- Keyed on the station, not the session: moving between this station's sessions is the
-             panel's own navigation, and remounting would drop its socket and the draft. -->
-        {#key station.id}
+      {#if followWarning}
+        <p class="ap-alert shrink-0 text-sm text-status-degraded" role="status" data-testid="session-follow-warning">
+          {followWarning}
+        </p>
+      {/if}
+
+      {#if station && hasChat && panelSession}
+        <!-- Re-mounted only when something other than the panel moved the address to a session
+             the panel is not on. The panel's own moves keep it mounted: remounting would drop its
+             socket and the draft. -->
+        {#key `${station.id}:${panelMount}`}
           <div class="min-h-0 flex-1">
-            <ChatPanel stationId={station.id} {session} onSessionChange={followPanel} />
+            <ChatPanel stationId={station.id} session={panelSession} onSessionChange={followPanel} />
           </div>
         {/key}
       {:else}

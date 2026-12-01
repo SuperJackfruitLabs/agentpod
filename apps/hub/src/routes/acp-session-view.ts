@@ -18,7 +18,7 @@
 import { Hono } from "hono";
 import type { AcpSessionEventsPage } from "@agentpod/contract";
 import type { AuthUser } from "../auth/middleware";
-import { EVENT_PAGE_DEFAULT, sessionContext, sessionEventPage } from "../services/acp";
+import { EVENT_PAGE_DEFAULT, isOwnSession, sessionContext, sessionEventPage } from "../services/acp";
 
 /** What a session id can look like (`acps_` + a UUID today). Anything else is not a session. */
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -52,11 +52,16 @@ export const acpSessionViewRoutes = new Hono()
     const limitRaw = c.req.query("limit");
     const badAfter = afterRaw !== undefined && afterRaw !== "" && !WHOLE.test(afterRaw);
     const badLimit = limitRaw !== undefined && limitRaw !== "" && (!WHOLE.test(limitRaw) || Number(limitRaw) < 1);
-    const after = afterRaw ? Number(afterRaw) : 0;
-    const limit = limitRaw ? Number(limitRaw) : EVENT_PAGE_DEFAULT;
+    if (badAfter || badLimit) {
+      // Ownership before the range: someone else's session is 404 whatever its query says, and
+      // a bad range is refused without reading a single event.
+      return (await isOwnSession(who, sessionId)) ? c.json({ error: "bad_range" }, 400) : c.json(NOT_FOUND, 404);
+    }
 
-    const page = await sessionEventPage(who, sessionId, { after: badAfter ? 0 : after, limit: badLimit ? 1 : limit });
+    const page = await sessionEventPage(who, sessionId, {
+      after: afterRaw ? Number(afterRaw) : 0,
+      limit: limitRaw ? Number(limitRaw) : EVENT_PAGE_DEFAULT,
+    });
     if (!page) return c.json(NOT_FOUND, 404);
-    if (badAfter || badLimit) return c.json({ error: "bad_range" }, 400);
     return c.json({ sessionId, ...page } satisfies AcpSessionEventsPage);
   });

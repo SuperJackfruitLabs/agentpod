@@ -27,7 +27,7 @@ const context: AcpSessionContext = {
     title: "Tidy the README", createdAt: "2026-12-01T10:00:00.000Z", lastEventAt: "2026-12-01T10:05:00.000Z",
   },
   station: { id: "st_1", name: "Docs agent", harness: "claude-code", nodeId: "node_1", capabilities: ["acp"] },
-  node: { id: "node_1", name: "Bench box" },
+  node: { id: "node_1", name: "Test node" },
 };
 
 const ev = (seq: number, type: AcpEvent["type"], payload: unknown): AcpEvent => ({
