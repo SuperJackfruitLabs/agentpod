@@ -103,23 +103,36 @@ const BOARD_TEXT_MAX = 4000;
 
 const cutText = (v: string): string => (v.length > BOARD_TEXT_MAX ? `${v.slice(0, BOARD_TEXT_MAX - 1)}…` : v);
 
+/** A block within the board's bounds: text cut and marked; a link's url never (see `fitsBoard`). */
 function cutBlock(b: PermissionPreviewBlock): PermissionPreviewBlock {
-  return b.type === "text"
-    ? { type: "text", ...(b.label !== undefined ? { label: cutText(b.label) } : {}), text: cutText(b.text) }
-    : { type: "field", label: cutText(b.label), value: cutText(b.value) };
+  if (b.type === "text") return { type: "text", ...(b.label !== undefined ? { label: cutText(b.label) } : {}), text: cutText(b.text) };
+  if (b.type === "field") return { type: "field", label: cutText(b.label), value: cutText(b.value) };
+  return { type: "link", label: cutText(b.label), url: b.url };
 }
 
 const blockCut = (b: PermissionPreviewBlock): boolean =>
-  b.type === "text" ? b.text.length > BOARD_TEXT_MAX || (b.label?.length ?? 0) > BOARD_TEXT_MAX : b.value.length > BOARD_TEXT_MAX || b.label.length > BOARD_TEXT_MAX;
+  b.type === "text"
+    ? b.text.length > BOARD_TEXT_MAX || (b.label?.length ?? 0) > BOARD_TEXT_MAX
+    : b.type === "field"
+      ? b.value.length > BOARD_TEXT_MAX || b.label.length > BOARD_TEXT_MAX
+      : b.label.length > BOARD_TEXT_MAX;
+
+/** A link longer than a board takes cannot be cut — a shorter URL is a different address — so it is dropped. */
+const fitsBoard = (b: PermissionPreviewBlock): boolean => b.type !== "link" || b.url.length <= BOARD_TEXT_MAX;
 
 /**
  * The `harness-permission/v1` subject a board-dispatched permission is posted with: the same id,
  * digest and expiry as the station room's permission.v2, its preview cut to fit what a board takes
- * (anything cut makes it incomplete, and the board withholds approval on an incomplete preview).
+ * (anything cut or dropped makes it incomplete, and the board withholds approval on an incomplete
+ * preview).
  */
 export function boardPermissionSubject(sessionId: string, requestSeq: number, payload: unknown, createdAt: unknown): HarnessPermissionSubject {
-  const { subject } = harnessPermissionSubject(sessionId, requestSeq, payload, requestedAt(createdAt));
-  const kept = subject.preview.slice(0, BOARD_BLOCKS_MAX);
+  return boardBoundedSubject(harnessPermissionSubject(sessionId, requestSeq, payload, requestedAt(createdAt)).subject);
+}
+
+/** A subject's preview bounded for a board, `preview_complete` false when anything was cut or dropped. */
+export function boardBoundedSubject(subject: HarnessPermissionSubject): HarnessPermissionSubject {
+  const kept = subject.preview.slice(0, BOARD_BLOCKS_MAX).filter(fitsBoard);
   const complete = subject.preview_complete && kept.length === subject.preview.length && !kept.some(blockCut);
   return { ...subject, preview: kept.map(cutBlock), preview_complete: complete };
 }

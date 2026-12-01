@@ -49,6 +49,7 @@ import {
   answerTypedPermission,
   handlePermissionAnswer,
   refuseLatePermissionReply,
+  refusedAsCardOnly,
   typedPermissionGate,
   type PermissionAnswerDeps,
 } from "./permission-answer";
@@ -711,11 +712,12 @@ export async function handleRoomMessage(rawEvent: InboundEvent, deps: InboundDep
     // A recorded request is answered under the same checks as permission.answer.v2 — the preview
     // rule included — and claimed before the agent is answered (`answerTypedPermission`).
     if (gate) {
-      const out = await answerTypedPermission(gate, optionId, { roomId: room.roomId, sessionId: waiting.sessionId, answerer }, permissionDeps);
+      const out = await answerTypedPermission(gate, optionId, { roomId: room.roomId, sessionId: waiting.sessionId, answerer }, permissionDeps, waiting);
       log.info("permission answer from a room", { principalId, room: room.roomId, optionId, status: out.status });
       return;
     }
 
+    if (await refusedAsCardOnly(waiting, optionId, permissionDeps)) return; // no record, same rule
     try {
       // The station's owner, for the same reason `createSession` takes it:
       // `requireLive` scopes on the session's `user_id`, a Better Auth id.
@@ -729,11 +731,7 @@ export async function handleRoomMessage(rawEvent: InboundEvent, deps: InboundDep
       // Only after it was accepted: a cleared question plus a failed answer
       // would leave the agent parked with nothing able to release it.
       clearPendingPermission(room.roomId);
-      log.info("permission answered from a room", {
-        principalId,
-        room: room.roomId,
-        optionId,
-      });
+      log.info("permission answered from a room", { principalId, room: room.roomId, optionId });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       log.error("permission answer from a room was refused", {
