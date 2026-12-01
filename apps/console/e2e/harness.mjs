@@ -201,6 +201,19 @@ function answer(o, path, query = new URLSearchParams()) {
   if (/^\/api\/stations\/[^/]+\/skills\/inventory$/.test(path)) return SKILLS;
   if (/^\/api\/stations\/[^/]+\/mcp-proxy$/.test(path)) return MCP;
   if (/^\/api\/stations\/[^/]+\/acp\/sessions$/.test(path)) return CHAT === "none" ? [] : [session(CHAT)];
+  // The session's own page (/sessions/as_1 and its transcript); any other id is the hub's 404.
+  const own = path.match(/^\/api\/acp\/sessions\/([^/]+)(\/events)?$/);
+  if (own) {
+    if (own[1] !== "as_1" || CHAT === "none") return null;
+    if (own[2]) return { sessionId: "as_1", events: events(CHAT), nextAfter: null };
+    const a = AGENTS.find((x) => x.stationId === session(CHAT).stationId);
+    const st = station(a);
+    return {
+      session: session(CHAT),
+      station: { id: st.id, name: st.displayName, harness: st.harness, nodeId: st.nodeId, capabilities: st.capabilities },
+      node: { id: byId[a.nodeId].id, name: byId[a.nodeId].name },
+    };
+  }
   if (/^\/api\/stations\/[^/]+\/health$/.test(path)) return HEALTHS[HEALTH] ?? HEALTHS.running;
   if (/^\/api\/stations\/[^/]+\/transcription$/.test(path)) return TRANSCRIPTION;
   if (/^\/api\/stations\/[^/]+\/speech$/.test(path)) return SPEECH;

@@ -6,7 +6,7 @@
 
 import { PERMISSION_REQUEST_CONTENT_KEY, type AcpEvent } from "@agentpod/contract";
 import { inlinePermissionOptions, noteHubEvent, permissionDecisionKey } from "../push";
-import { requestedAt } from "../acp";
+import { carriesAttachments, permissionKindMeaning, requestedAt } from "../acp";
 import { foldToolUpdate, noteUnmappedKind, PERMISSION_REQUEST_TYPE, permissionRequestContent } from "./activity";
 import { legacyRequestEvents } from "../board-chat";
 import { PERMISSION_OUTCOME_TYPE, permissionV2Content, type HarnessPermission } from "@superjackfruitlabs/treaty-matrix-events";
@@ -309,6 +309,32 @@ async function onPermissionRequest(ctx: RoomContext, event: AcpEvent): Promise<v
   const request = permissionRequest(event.payload);
   if (!request) return;
 
+  // One event for one question. The structured request rides INSIDE
+  // the prose message, under `dev.agentpod.permission`, the way the
+  // turn error card rides on its notice — so the one push this message
+  // raises is a push the phone can classify, in an encrypted room or
+  // not. The prose is what keeps Element and reply-by-number working;
+  // the key only lets a client that understands it render buttons.
+  // Every answer comes back as an ordinary message through the same
+  // matcher, keyed on the pending request below rather than on any
+  // event id, so nothing downstream has to know which one a reader used.
+  const structured = permissionRequestContent(
+    sessionId,
+    event.seq,
+    request.title,
+    request.options
+  );
+  // permission.v2 (charter: strict decisions and harness permissions bind their subject §5): the
+  // same prose message also carries AgentPod's own envelope — meanings, scopes and the
+  // `harness-permission/v1` subject — recorded first so an answer is judged against it.
+  const v2 = structured ? harnessPermission(sessionId, event.seq, event.payload, requestedAt(event.createdAt)) : null;
+  // An attachment (a resource link, an embedded resource) is shown on the permission.v2 card
+  // alone; the prose names only the tool and the options. So a typed reply, which answers the
+  // prose, may reject such a request but not allow it — and the prose says so.
+  const cardOnly = v2 !== null && carriesAttachments(isRecord(event.payload) ? event.payload.toolCall : null);
+  // Kept by the room itself, not the record: recording can fail, and the typed path still applies it.
+  const approveIds = cardOnly ? approvingOptionIds(isRecord(event.payload) ? event.payload.options : null) : [];
+
   // Remembered BEFORE the message is sent: an answer cannot arrive
   // before the question, but a reply racing a slow homeserver would
   // find nothing pending and be treated as an ordinary prompt.
@@ -321,31 +347,13 @@ async function onPermissionRequest(ctx: RoomContext, event: AcpEvent): Promise<v
       sessionId,
       requestSeq: event.seq,
       options: request.options,
+      ...(cardOnly ? { cardOnly: { approveIds } } : {}),
     });
   }
 
-  // One event for one question. The structured request rides INSIDE
-  // the prose message, under `dev.agentpod.permission`, the way the
-  // turn error card rides on its notice — so the one push this message
-  // raises is a push the phone can classify, in an encrypted room or
-  // not. The prose is what keeps Element and reply-by-number working;
-  // the key only lets a client that understands it render buttons.
-  // Every answer comes back as an ordinary message through the same
-  // matcher, keyed on the pending request above rather than on any
-  // event id, so nothing downstream has to know which one a reader used.
-  const structured = permissionRequestContent(
-    sessionId,
-    event.seq,
-    request.title,
-    request.options
-  );
-  // permission.v2 (charter: strict decisions and harness permissions bind their subject §5): the
-  // same prose message also carries AgentPod's own envelope — meanings, scopes and the
-  // `harness-permission/v1` subject — recorded first so an answer is judged against it.
-  const v2 = structured ? harnessPermission(sessionId, event.seq, event.payload, requestedAt(event.createdAt)) : null;
   if (v2) await recordPermission(ctx, v2);
   const proseId = await say(ctx,
-    permissionPrompt(request.title, request.options),
+    permissionPrompt(request.title, request.options, { cardOnly }),
     structured ? { ...(v2 ? permissionV2Content(v2) : {}), [PERMISSION_REQUEST_CONTENT_KEY]: structured } : undefined
   );
   noteHubEvent(proseId, "permission");
@@ -359,6 +367,13 @@ async function onPermissionRequest(ctx: RoomContext, event: AcpEvent): Promise<v
   if (structured && ctx.deps.client.sendCustomEvent && legacyRequestEvents()) {
     await sendLegacyRequest(ctx, structured, proseId);
   }
+}
+
+/** The ids of the options whose ACP kind allows (allow_once, allow_always). */
+function approvingOptionIds(options: unknown): string[] {
+  return (Array.isArray(options) ? options : []).flatMap((o) =>
+    isRecord(o) && typeof o.optionId === "string" && permissionKindMeaning(o.kind).meaning === "approve" ? [o.optionId] : []
+  );
 }
 
 /** Record the binding; a failure is logged, never a lost question — the room still asks. */

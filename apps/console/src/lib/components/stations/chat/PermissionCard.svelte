@@ -18,10 +18,16 @@
 
   interface Props {
     item: Extract<ChatItem, { kind: "permission" }>;
-    onAnswer: (optionId: string) => void;
+    /**
+     * Absent on a read-only transcript (`/sessions/[id]/transcript`): the card then names the
+     * options instead of offering them, and points at `answerHref` — the session page, whose
+     * socket is what answers.
+     */
+    onAnswer?: (optionId: string) => void;
+    answerHref?: string;
   }
 
-  let { item, onAnswer }: Props = $props();
+  let { item, onAnswer, answerHref }: Props = $props();
 
   const answer = $derived(item.answer);
   const firstAllowId = $derived(
@@ -51,13 +57,21 @@
         <span class="t-label shrink-0">{item.toolKind}</span>
       {/if}
     </div>
-    <div class="ap-perm__opts mt-2 flex flex-wrap gap-2">
-      {#each item.options as option (option.optionId)}
-        <Button size="sm" variant={variantFor(option)} onclick={() => onAnswer(option.optionId)}>
-          {option.name}
-        </Button>
-      {/each}
-    </div>
+    {#if onAnswer}
+      {@const answer = onAnswer}
+      <div class="ap-perm__opts mt-2 flex flex-wrap gap-2">
+        {#each item.options as option (option.optionId)}
+          <Button size="sm" variant={variantFor(option)} onclick={() => answer(option.optionId)}>
+            {option.name}
+          </Button>
+        {/each}
+      </div>
+    {:else}
+      <p class="t-body mt-1 text-muted-foreground">{item.options.map((o) => o.name).join(" · ")}</p>
+      {#if answerHref}
+        <a class="ap-linkbtn mt-1 inline-block text-sm" href={answerHref}>Answer it on the session page</a>
+      {/if}
+    {/if}
   </div>
 {:else}
   <div class="ap-perm ap-perm--done rounded-lg border border-border/60 p-3 text-muted-foreground">

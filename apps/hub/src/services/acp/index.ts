@@ -38,6 +38,7 @@ export {
   HARNESS_PERMISSION_SCHEMA,
   PERMISSION_TTL_MS,
   canonicalJson,
+  carriesAttachments,
   harnessPermissionSubject,
   permissionDigest,
   permissionKindMeaning,
@@ -47,5 +48,7 @@ export {
 } from "./harness-permission";
 export type { HarnessPermissionSubject, PermissionMeaning, PermissionPreviewBlock, PermissionScope } from "./harness-permission";
 export { turnErrorCard } from "./turn-error";
+export { EVENT_PAGE_DEFAULT, EVENT_PAGE_MAX, isOwnSession, sessionContext, sessionEventPage } from "./view";
+export type { SessionViewer } from "./view";
 export { webSocketStream } from "./ws-stream";
 export { withStationOpenLock } from "./timing";

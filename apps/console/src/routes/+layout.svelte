@@ -6,7 +6,7 @@
   import { connection, initConnection, startReachabilityProbe } from "$lib/stores/connection.svelte";
   import { auth, currentPlane, initAuth, signedOutElsewhere } from "$lib/stores/auth.svelte";
   import { autoSignIn, watchSession } from "$lib/auth/org-plane";
-  import { showConnecting } from "$lib/auth/route-gate";
+  import { loginPath, showConnecting } from "$lib/auth/route-gate";
   import { VibeRoot } from "@superjackfruit/vibekit";
   import { appearance } from "$lib/appearance.svelte";
   import AuthFrame from "$lib/components/brand/AuthFrame.svelte";
@@ -103,14 +103,17 @@
       // Under the plane, tokens are memory-only: a new tab, a reload or a 401 leaves none. Go
       // straight to authorize (silent while the plane's session is alive) rather than /login,
       // which is for after an explicit sign-out and for a sign-in that failed (autoSignIn says).
-      const started = autoSignIn(currentPlane(), `${page.url.pathname}${page.url.search}`, {
+      // Both ways in come back to this address: a link into the console (a session from a chat
+      // room) must land on that session after sign-in, not on the home page.
+      const returnTo = `${page.url.pathname}${page.url.search}`;
+      const started = autoSignIn(currentPlane(), returnTo, {
         onError: () => {
           autoSigningIn = false;
-          goto("/login");
+          goto(loginPath(returnTo));
         },
       });
       autoSigningIn = started;
-      if (!started) goto("/login");
+      if (!started) goto(loginPath(returnTo));
     } else {
       autoSigningIn = false;
     }

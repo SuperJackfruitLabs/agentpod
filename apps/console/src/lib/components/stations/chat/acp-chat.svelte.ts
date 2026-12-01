@@ -366,17 +366,35 @@ export class AcpChat {
    * down the activity order, and on the hub's default page it wouldn't be in the
    * response at all: the panel would open on "No session" with an empty
    * transcript while the agent is actually running.
+   *
+   * `open` is a session to attach instead — the session page (`/sessions/[id]`)
+   * resolved it already, ended or not, however far down the list it sits. A row
+   * for another station is ignored: this controller's socket and composer are
+   * this station's. The list failing does not stop it attaching; the row is in
+   * hand, and only the switcher is poorer for it.
    */
-  async init(): Promise<void> {
+  async init(open?: AcpSessionRow): Promise<void> {
+    const wanted = open && open.stationId === this.stationId ? open : undefined;
     let rows: AcpSessionRow[];
     try {
       rows = await listAcpSessions(this.stationId, { limit: SESSION_LIST_LIMIT });
     } catch (err) {
+      if (this.destroyed) return;
+      if (wanted) {
+        this.attachRow(wanted);
+        return;
+      }
       this.#error = errMessage(err);
       return;
     }
     if (this.destroyed) return;
     this.#sessions = rows;
+
+    if (wanted) {
+      // The list's copy when it has one (fresher), else the page's; attachRow adds it to the list.
+      this.attachRow(rows.find((r) => r.id === wanted.id) ?? wanted);
+      return;
+    }
 
     // Server order is authoritative (hub SQL: lastEventAt desc, id desc), so
     // the first non-ended row IS the most recently active live session.

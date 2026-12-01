@@ -1074,12 +1074,14 @@ describe("permission.v2 answers in a station room", () => {
     };
   }
 
-  async function project(over: { payload?: unknown; requestedAt?: Date } = {}) {
+  const CARD_ONLY = { approveIds: ["allow_once", "allow_always"] };
+
+  async function project(over: { payload?: unknown; requestedAt?: Date; cardOnly?: typeof CARD_ONLY } = {}) {
     const p = harnessPermission(SESSION, SEQ, over.payload ?? PAYLOAD, over.requestedAt ?? new Date());
     if (!p) throw new Error("the request should be carryable");
     expect(await recordPermissionRequest(ROOM, p)).toBe(true);
     await notePermissionEvent(p.requestId, PROSE);
-    notePendingPermission(ROOM, { sessionId: SESSION, requestSeq: SEQ, options: OPTIONS });
+    notePendingPermission(ROOM, { sessionId: SESSION, requestSeq: SEQ, options: OPTIONS, ...(over.cardOnly ? { cardOnly: over.cardOnly } : {}) });
     digest = p.subject.digest;
     return p;
   }
@@ -1273,6 +1275,46 @@ describe("permission.v2 answers in a station room", () => {
     expect(prompts).toHaveLength(0);
     expect(sent.at(-1)?.body).toMatch(/console/);
     expect((await row()).status).toBe("pending");
+    await handleRoomMessage(message(OWNER_MXID, "3"), permDeps());
+    expect(answered.map((a) => a.optionId)).toEqual(["reject_once"]);
+  });
+
+  test("a typed number cannot allow a request whose attachments only the card shows; a typed reject still goes through, and the card can allow it", async () => {
+    // Review of #964: the prose never shows an attachment, so a typed "1" would approve an address
+    // the person never saw. The card shows it, so permission.answer.v2 may still allow it.
+    const withAttachment = {
+      ...PAYLOAD,
+      toolCall: { ...PAYLOAD.toolCall, content: [{ type: "content", content: { type: "resource_link", uri: "https://library.example/a/1", name: "brief" } }] },
+    };
+    const p = await project({ payload: withAttachment, cardOnly: CARD_ONLY });
+    expect(p.subject.preview_complete).toBe(true);
+    await handleRoomMessage(message(OWNER_MXID, "1"), permDeps());
+    expect(answered).toEqual([]);
+    expect(prompts).toHaveLength(0);
+    expect(sent.at(-1)?.body).toMatch(/only on the card/);
+    expect((await row()).status).toBe("pending");
+    await handleRoomMessage(answerV2(), permDeps());
+    expect(answered.map((a) => a.optionId)).toEqual(["allow_once"]);
+  });
+
+  test("a typed reject of a request with attachments goes through", async () => {
+    const withAttachment = {
+      ...PAYLOAD,
+      toolCall: { ...PAYLOAD.toolCall, content: [{ type: "content", content: { type: "resource_link", uri: "https://library.example/a/1", name: "brief" } }] },
+    };
+    await project({ payload: withAttachment, cardOnly: CARD_ONLY });
+    await handleRoomMessage(message(OWNER_MXID, "3"), permDeps());
+    expect(answered.map((a) => a.optionId)).toEqual(["reject_once"]);
+  });
+
+  test("with no record (recording failed), a typed number still cannot allow a card-only request; a typed reject goes through", async () => {
+    // Review of #964: the unrecorded fallback answers the agent directly, so it carries the rule too.
+    notePendingPermission(ROOM, { sessionId: SESSION, requestSeq: SEQ, options: OPTIONS, cardOnly: CARD_ONLY });
+    await handleRoomMessage(message(OWNER_MXID, "1"), permDeps());
+    await handleRoomMessage(message(OWNER_MXID, "Always allow"), permDeps());
+    expect(answered).toEqual([]);
+    expect(prompts).toHaveLength(0);
+    expect(sent.at(-1)?.body).toMatch(/only on the card/);
     await handleRoomMessage(message(OWNER_MXID, "3"), permDeps());
     expect(answered.map((a) => a.optionId)).toEqual(["reject_once"]);
   });

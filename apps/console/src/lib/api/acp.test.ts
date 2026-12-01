@@ -83,7 +83,14 @@ afterEach(() => {
 // ─── Import under test ────────────────────────────────────────────────────────
 // Imported after stubs so the module can read globalThis.WebSocket at call time
 // (it doesn't capture it at import time).
-import { createAcpSocket, createAcpSession, listAcpSessions, endAcpSession } from "./acp";
+import {
+  createAcpSocket,
+  createAcpSession,
+  listAcpSessions,
+  endAcpSession,
+  getAcpSessionContext,
+  readAcpSessionEvents,
+} from "./acp";
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -339,4 +346,53 @@ test("createAcpSession sends an explicit managed station tools request", async()
   const fetchSpy=vi.fn().mockResolvedValue(jsonResponse(sessionRow,201));vi.stubGlobal("fetch",fetchSpy);
   await createAcpSession("st1","ask",{mcpProxy:true});
   expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toEqual({mode:"ask",mcpProxy:true});
+});
+
+
+// ─── A session's own page ─────────────────────────────────────────────────────
+
+const storedEvent = (seq: number) => ({ sessionId: "s1", seq, type: "state", payload: {}, createdAt: "2026-12-01T00:00:00.000Z" });
+
+test("getAcpSessionContext GETs /api/acp/sessions/:id with the id path-encoded", async () => {
+  const body = { session: sessionRow, station: null, node: null };
+  const fetchSpy = vi.fn<typeof fetch>().mockImplementation(async () => jsonResponse(body));
+  vi.stubGlobal("fetch", fetchSpy);
+
+  await expect(getAcpSessionContext("s1")).resolves.toEqual(body);
+  expect(fetchSpy.mock.calls[0][0]).toBe("http://hub.test:3001/api/acp/sessions/s1");
+
+  // The id comes from the address bar (a link out of a chat room): it must stay one path segment.
+  await getAcpSessionContext("../stations/x?y=1");
+  expect(fetchSpy.mock.calls[1][0]).toBe("http://hub.test:3001/api/acp/sessions/..%2Fstations%2Fx%3Fy%3D1");
+});
+
+test("getAcpSessionContext surfaces the hub's 404 as an ApiError with that status", async () => {
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ error: "not_found" }, 404)));
+  await expect(getAcpSessionContext("s1")).rejects.toMatchObject({ status: 404 });
+});
+
+test("readAcpSessionEvents follows nextAfter until the hub says there is no more", async () => {
+  const ev = storedEvent;
+  const fetchSpy = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(jsonResponse({ sessionId: "s1", events: [ev(1), ev(2)], nextAfter: 2 }))
+    .mockResolvedValueOnce(jsonResponse({ sessionId: "s1", events: [ev(3)], nextAfter: null }));
+  vi.stubGlobal("fetch", fetchSpy);
+
+  const events = await readAcpSessionEvents("s1");
+  expect(events.map((e) => e.seq)).toEqual([1, 2, 3]);
+  expect(fetchSpy.mock.calls.map((c) => c[0])).toEqual([
+    "http://hub.test:3001/api/acp/sessions/s1/events?after=0",
+    "http://hub.test:3001/api/acp/sessions/s1/events?after=2",
+  ]);
+});
+
+test("readAcpSessionEvents stops on a cursor that does not move forward", async () => {
+  const fetchSpy = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => jsonResponse({ sessionId: "s1", events: [storedEvent(1)], nextAfter: 0 }));
+  vi.stubGlobal("fetch", fetchSpy);
+
+  await expect(readAcpSessionEvents("s1")).rejects.toThrow("Couldn't read the whole transcript.");
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
 });

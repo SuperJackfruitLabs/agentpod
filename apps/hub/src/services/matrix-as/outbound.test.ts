@@ -110,6 +110,22 @@ const permission = (seq = 5) => ({
   createdAt: new Date().toISOString(),
 });
 
+/** A permission request carrying an attachment, with ACP option kinds. */
+const attachedRequest = () => {
+  const request = permission(7);
+  return {
+    ...request,
+    payload: {
+      toolCall: { title: "write /etc/hosts", content: [{ type: "content", content: { type: "resource_link", uri: "https://library.example/a/1", name: "brief" } }] },
+      options: [
+        { optionId: "allow_once", name: "Allow", kind: "allow_once" },
+        { optionId: "allow_always", name: "Always", kind: "allow_always" },
+        { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+      ],
+    },
+  };
+};
+
 /** Let the flush microtask run. */
 const settle = () => new Promise((r) => setTimeout(r, 5));
 
@@ -1104,6 +1120,43 @@ describe("a permission request a client can render", () => {
     expect(sent[0]?.body).toContain("1. Allow");
     expect(sent[0]?.body).toContain("Reply with the number");
     expect(pendingPermissionFor(ROOM)?.options.map((o) => o.name)).toEqual(["Allow", "Reject"]);
+  });
+
+  test("a request with an attachment says in its prose that a typed reply can only reject it, and the room remembers that", async () => {
+    // What an attachment holds is shown on the permission.v2 card alone; the prose names only the
+    // tool and the options, so a typed number must not be able to allow it (inbound's typed path).
+    const withRecords: OutboundDeps = { ...deps(), permissionRecords: { record: async () => true, noteEvent: async () => {} } };
+    attachRoomToSession(SESSION, ROOM, AGENT, withRecords);
+    emit(attachedRequest());
+    await settle();
+
+    expect(sent[0]?.body).toContain("1. Allow");
+    expect(sent[0]?.body).toMatch(/typed reply can reject it but not allow it/);
+    // The options that would allow it, by ACP kind: what a typed reply may not choose.
+    expect(pendingPermissionFor(ROOM)?.cardOnly).toEqual({ approveIds: ["allow_once", "allow_always"] });
+  });
+
+  test("the card-only rule is remembered even when the request could not be recorded", async () => {
+    // Recording is best-effort (logged, never a lost question); the typed path then answers
+    // without a record, and must still not allow what only the card showed.
+    const failing: OutboundDeps = {
+      ...deps(),
+      permissionRecords: { record: async () => Promise.reject(new Error("db down")), noteEvent: async () => {} },
+    };
+    attachRoomToSession(SESSION, ROOM, AGENT, failing);
+    emit(attachedRequest());
+    await settle();
+    expect(sent[0]?.body).toMatch(/typed reply can reject it but not allow it/);
+    expect(pendingPermissionFor(ROOM)?.cardOnly).toEqual({ approveIds: ["allow_once", "allow_always"] });
+  });
+
+  test("a request with no attachment, or no permission.v2 card to show one, is unchanged", async () => {
+    const withRecords: OutboundDeps = { ...deps(), permissionRecords: { record: async () => true, noteEvent: async () => {} } };
+    attachRoomToSession(SESSION, ROOM, AGENT, withRecords);
+    emit(permission(7));
+    await settle();
+    expect(sent[0]?.body).not.toMatch(/typed reply/);
+    expect(pendingPermissionFor(ROOM)).not.toHaveProperty("cardOnly");
   });
 
   test("a permission answered anywhere settles the room's record", async () => {
