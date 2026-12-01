@@ -180,7 +180,7 @@
           <span class="font-medium">Name</span>
           <input
             bind:value={fKey}
-            placeholder="coder-kai"
+            placeholder="coder-elm"
             class="ap-in border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
           />
           <span class="text-muted-foreground block text-xs">
@@ -192,7 +192,7 @@
           <span class="font-medium">Board</span>
           <input
             bind:value={fBoardId}
-            placeholder="brd_6a899b0f0d054046"
+            placeholder="brd_0a1b2c3d4e5f6a7b"
             class="ap-in border-input bg-background w-full rounded-md border px-3 py-2 font-mono text-sm"
           />
         </label>

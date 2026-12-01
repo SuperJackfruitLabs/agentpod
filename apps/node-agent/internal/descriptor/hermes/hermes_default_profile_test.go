@@ -19,7 +19,7 @@ import (
 // modelled that one agent as TWO startable stations ("hermes" and
 // "hermes:<name>"). Starting the profile station spawned a SECOND gateway on
 // the same Matrix identity, so the agent answered every message twice. It ran
-// for six weeks on molt-bot.
+// for six weeks on golf.
 //
 // How the default profile is identified (see hermesDescriptor.servesRootGateway):
 // the Hermes home root and the profile directory resolve to the SAME Matrix
@@ -30,9 +30,9 @@ import (
 
 // defaultProfileHome builds a Hermes home shaped like the affected host:
 //
-//	<home>/.env                          MATRIX_USER_ID=@buddhimaan:…   (root)
-//	<home>/profiles/buddhimaan/.env      MATRIX_USER_ID=@buddhimaan:…   (the default profile)
-//	<home>/profiles/analyst-echo/.env    MATRIX_USER_ID=@analyst-echo:… (an ordinary profile)
+//	<home>/.env                          MATRIX_USER_ID=@birch:…   (root)
+//	<home>/profiles/birch/.env      MATRIX_USER_ID=@birch:…   (the default profile)
+//	<home>/profiles/analyst-hazel/.env    MATRIX_USER_ID=@analyst-hazel:… (an ordinary profile)
 //
 // Both .env files also carry an access token, which must never be read.
 func defaultProfileHome(t *testing.T) string {
@@ -48,9 +48,9 @@ func defaultProfileHome(t *testing.T) string {
 			t.Fatalf("write .env in %s: %v", dir, err)
 		}
 	}
-	writeEnv(home, "@buddhimaan:id.agentpod.dev")
-	writeEnv(filepath.Join(home, "profiles", "buddhimaan"), "@buddhimaan:id.agentpod.dev")
-	writeEnv(filepath.Join(home, "profiles", "analyst-echo"), "@analyst-echo:id.agentpod.dev")
+	writeEnv(home, "@birch:id.agentpod.dev")
+	writeEnv(filepath.Join(home, "profiles", "birch"), "@birch:id.agentpod.dev")
+	writeEnv(filepath.Join(home, "profiles", "analyst-hazel"), "@analyst-hazel:id.agentpod.dev")
 	return home
 }
 
@@ -86,11 +86,11 @@ func TestHermesDetect_DefaultProfileStationDropsLifecycleCap(t *testing.T) {
 	if !slices.Contains(root.Capabilities, "lifecycle") {
 		t.Errorf("root station must keep lifecycle; caps = %v", root.Capabilities)
 	}
-	if root.MatrixId == nil || *root.MatrixId != "@buddhimaan:id.agentpod.dev" {
+	if root.MatrixId == nil || *root.MatrixId != "@birch:id.agentpod.dev" {
 		t.Errorf("root station must publish the home's matrix identity, got %v", root.MatrixId)
 	}
 
-	def := findStation(t, stations, "hermes:buddhimaan")
+	def := findStation(t, stations, "hermes:birch")
 	if slices.Contains(def.Capabilities, "lifecycle") {
 		t.Errorf("the default-gateway profile must NOT advertise lifecycle; caps = %v", def.Capabilities)
 	}
@@ -101,7 +101,7 @@ func TestHermesDetect_DefaultProfileStationDropsLifecycleCap(t *testing.T) {
 		}
 	}
 
-	other := findStation(t, stations, "hermes:analyst-echo")
+	other := findStation(t, stations, "hermes:analyst-hazel")
 	if !slices.Contains(other.Capabilities, "lifecycle") {
 		t.Errorf("an ordinary profile must KEEP lifecycle; caps = %v", other.Capabilities)
 	}
@@ -124,7 +124,7 @@ func TestHermesStart_DefaultProfileRefusesToSpawnSecondGateway(t *testing.T) {
 		t.Setenv("PATH", dir) // no systemctl → unit unknown → native fallback would fire
 
 		lc := NewHermes(home).(descriptor.Lifecycle)
-		err := lc.Start("hermes:buddhimaan")
+		err := lc.Start("hermes:birch")
 		if err == nil {
 			t.Fatal("Start on the default-gateway profile must return an error, got nil")
 		}
@@ -141,7 +141,7 @@ func TestHermesStart_DefaultProfileRefusesToSpawnSecondGateway(t *testing.T) {
 		prependPath(t, dir)
 
 		h := &Descriptor{home: home, startCmd: "touch " + marker}
-		if err := h.Start("hermes:buddhimaan"); err == nil {
+		if err := h.Start("hermes:birch"); err == nil {
 			t.Fatal("Start must refuse even with a startCmd configured")
 		}
 		assertNoStubRan(t, marker)
@@ -153,7 +153,7 @@ func TestHermesStart_DefaultProfileRefusesToSpawnSecondGateway(t *testing.T) {
 		prependPath(t, dir)
 
 		h := &Descriptor{home: home}
-		if err := h.Start("hermes:buddhimaan"); err == nil {
+		if err := h.Start("hermes:birch"); err == nil {
 			t.Fatal("Start must refuse even when a per-profile unit exists")
 		}
 		if strings.Contains(readLog(t, sysLog), " start ") {
@@ -165,7 +165,7 @@ func TestHermesStart_DefaultProfileRefusesToSpawnSecondGateway(t *testing.T) {
 // TestHermesStart_OrdinaryProfileStillStarts is the regression guarding the
 // OTHER direction: a profile that is NOT the default gateway must start exactly
 // as it did before — this is the behaviour real fleet hosts depend on (13
-// per-profile gateways on molt-bot alone).
+// per-profile gateways on golf alone).
 func TestHermesStart_OrdinaryProfileStillStarts(t *testing.T) {
 	home := defaultProfileHome(t)
 
@@ -175,12 +175,12 @@ func TestHermesStart_OrdinaryProfileStillStarts(t *testing.T) {
 	t.Setenv("PATH", dir) // no systemd-run, no systemctl → plain detached fallback
 
 	lc := NewHermes(home).(descriptor.Lifecycle)
-	if err := lc.Start("hermes:analyst-echo"); err != nil {
+	if err := lc.Start("hermes:analyst-hazel"); err != nil {
 		t.Fatalf("Start on an ordinary profile: %v", err)
 	}
 
 	got := waitForStubArgs(t, argsFile)
-	want := "-p analyst-echo gateway run --replace"
+	want := "-p analyst-hazel gateway run --replace"
 	if got != want {
 		t.Errorf("ordinary profile start args:\n got %q\nwant %q", got, want)
 	}
@@ -193,7 +193,7 @@ func TestHermesStart_OrdinaryProfileStillStarts(t *testing.T) {
 // would silently lose the ability to start its profiles.
 func TestHermesStart_UnknownRootIdentityLeavesProfilesStartable(t *testing.T) {
 	home := t.TempDir() // no .env / auth.json / config.yaml anywhere
-	profile := filepath.Join(home, "profiles", "buddhimaan")
+	profile := filepath.Join(home, "profiles", "birch")
 	if err := os.MkdirAll(profile, 0o755); err != nil {
 		t.Fatalf("mkdir profile: %v", err)
 	}
@@ -204,10 +204,10 @@ func TestHermesStart_UnknownRootIdentityLeavesProfilesStartable(t *testing.T) {
 	t.Setenv("PATH", dir)
 
 	lc := NewHermes(home).(descriptor.Lifecycle)
-	if err := lc.Start("hermes:buddhimaan"); err != nil {
+	if err := lc.Start("hermes:birch"); err != nil {
 		t.Fatalf("Start with unresolvable identities must behave as before: %v", err)
 	}
-	if got := waitForStubArgs(t, argsFile); got != "-p buddhimaan gateway run --replace" {
+	if got := waitForStubArgs(t, argsFile); got != "-p birch gateway run --replace" {
 		t.Errorf("unexpected start args %q", got)
 	}
 }
@@ -259,7 +259,7 @@ exec /bin/ps "$@"
 
 	d := NewHermes(home)
 
-	def, err := d.Health("hermes:buddhimaan")
+	def, err := d.Health("hermes:birch")
 	if err != nil {
 		t.Fatalf("Health(default profile): %v", err)
 	}
@@ -273,7 +273,7 @@ exec /bin/ps "$@"
 		t.Errorf("default-gateway profile must carry an explanatory note, got %v", def.Note)
 	}
 
-	other, err := d.Health("hermes:analyst-echo")
+	other, err := d.Health("hermes:analyst-hazel")
 	if err != nil {
 		t.Fatalf("Health(ordinary profile): %v", err)
 	}
@@ -290,12 +290,12 @@ exec /bin/ps "$@"
 // reads ONLY MATRIX_USER_ID — never MATRIX_ACCESS_TOKEN.
 func TestMatrixIDFromProfile_ReadsEnvUserIDOnly(t *testing.T) {
 	dir := t.TempDir()
-	body := "# comment\nMATRIX_ACCESS_TOKEN=syt_SECRET_TOKEN\nexport MATRIX_USER_ID=\"@buddhimaan:id.agentpod.dev\"\n"
+	body := "# comment\nMATRIX_ACCESS_TOKEN=syt_SECRET_TOKEN\nexport MATRIX_USER_ID=\"@birch:id.agentpod.dev\"\n"
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(body), 0o600); err != nil {
 		t.Fatalf("write .env: %v", err)
 	}
 	got := descriptor.MatrixIDFromProfile(dir, "id.agentpod.dev")
-	if got == nil || *got != "@buddhimaan:id.agentpod.dev" {
+	if got == nil || *got != "@birch:id.agentpod.dev" {
 		t.Fatalf("want mxid from .env, got %v", got)
 	}
 	if strings.Contains(*got, "SECRET") {
@@ -336,7 +336,7 @@ func assertNoStubRan(t *testing.T, markers ...string) {
 func TestRootStationTakesDisplayNameFromProfileYAML(t *testing.T) {
 	home := defaultProfileHome(t)
 	if err := os.WriteFile(filepath.Join(home, "profile.yaml"),
-		[]byte("display_name: Super Chotu\n"), 0o644); err != nil {
+		[]byte("display_name: Super Cedar\n"), 0o644); err != nil {
 		t.Fatalf("write profile.yaml: %v", err)
 	}
 
@@ -346,15 +346,15 @@ func TestRootStationTakesDisplayNameFromProfileYAML(t *testing.T) {
 	}
 
 	root := findStation(t, stations, "hermes")
-	if root.DisplayName != "Super Chotu" {
-		t.Errorf("root display name = %q, want %q", root.DisplayName, "Super Chotu")
+	if root.DisplayName != "Super Cedar" {
+		t.Errorf("root display name = %q, want %q", root.DisplayName, "Super Cedar")
 	}
 
 	// Profiles keep taking their name from their directory — this changes the
 	// root only.
-	profile := findStation(t, stations, "hermes:analyst-echo")
-	if profile.DisplayName != "analyst-echo" {
-		t.Errorf("profile display name = %q, want %q", profile.DisplayName, "analyst-echo")
+	profile := findStation(t, stations, "hermes:analyst-hazel")
+	if profile.DisplayName != "analyst-hazel" {
+		t.Errorf("profile display name = %q, want %q", profile.DisplayName, "analyst-hazel")
 	}
 }
 
@@ -391,10 +391,10 @@ func TestRootStationFallsBackToHermes(t *testing.T) {
 // Quoted values and trailing whitespace are written by hand often enough to test.
 func TestRootStationDisplayNameIsTrimmedAndUnquoted(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
-		{"display_name: \"Super Chotu\"\n", "Super Chotu"},
-		{"display_name: 'Super Chotu'\n", "Super Chotu"},
-		{"display_name:    Super Chotu   \n", "Super Chotu"},
-		{"# a comment\ndisplay_name: Super Chotu\n", "Super Chotu"},
+		{"display_name: \"Super Cedar\"\n", "Super Cedar"},
+		{"display_name: 'Super Cedar'\n", "Super Cedar"},
+		{"display_name:    Super Cedar   \n", "Super Cedar"},
+		{"# a comment\ndisplay_name: Super Cedar\n", "Super Cedar"},
 	} {
 		home := defaultProfileHome(t)
 		if err := os.WriteFile(filepath.Join(home, "profile.yaml"), []byte(tc.body), 0o644); err != nil {

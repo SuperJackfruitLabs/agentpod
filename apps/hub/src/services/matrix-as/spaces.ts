@@ -58,7 +58,7 @@ export interface SpaceFileDeps {
 /**
  * How a node reads as a space name.
  *
- * Its own name, unchanged. A machine called `molt-bot` is called that
+ * Its own name, unchanged. A machine called `golf` is called that
  * everywhere else an operator looks — the console, `apn`, their ssh config —
  * and prettifying it here would make the space the one place it is spelled
  * differently.

@@ -63,7 +63,7 @@ const overridden = (over: Partial<CheckOverriddenDelivery> = {}): CheckOverridde
   arrivalId: ARRIVAL,
   stageKey: "review",
   check: { name: "quality", provider: "verdict", status: "overridden" },
-  by: "prn_rakesh",
+  by: "prn_robin",
   comment: "the grader is down",
   at: "2026-11-09T12:10:00.000Z",
   ...over,
@@ -114,7 +114,7 @@ function rig(over: Partial<CheckNoticeDeps & DecisionNoticeDeps> = {}) {
       events.push({ type, content });
       return `$event${events.length}`;
     },
-    displayNameFor: async (id) => (id === "prn_rakesh" ? "rakesh" : null),
+    displayNameFor: async (id) => (id === "prn_robin" ? "robin" : null),
     tenantsForBoard: async () => [BOOTSTRAP_TENANT_ID],
     invite: async (_as, _room, who) => {
       invited.push(who);
@@ -301,7 +301,7 @@ describe("an overridden check", () => {
     await waitingCard();
     const { deps, texts, events } = rig();
     expect(await handleCheckOverridden(overridden(), deps)).toEqual({ status: "sent" });
-    expect(texts[0]?.body).toBe("Verdict check “quality” on “Ship the release” overridden by rakesh: the grader is down");
+    expect(texts[0]?.body).toBe("Verdict check “quality” on “Ship the release” overridden by robin: the grader is down");
     expect(texts[0]?.extra?.["m.relates_to"]).toEqual({ "m.in_reply_to": { event_id: "$waiting" } });
     expect(events[0]).toEqual({
       type: CHECK_OVERRIDDEN_TYPE,
@@ -313,13 +313,13 @@ describe("an overridden check", () => {
         card_title: "Ship the release",
         stage_key: "review",
         check: { name: "quality", provider: "verdict", status: "overridden" },
-        overridden_by: "rakesh",
+        overridden_by: "robin",
         comment: "the grader is down",
         at: "2026-11-09T12:10:00.000Z",
         "m.relates_to": { rel_type: "m.reference", event_id: "$waiting" },
       },
     });
-    expect(JSON.stringify(events)).not.toContain("prn_rakesh");
+    expect(JSON.stringify(events)).not.toContain("prn_robin");
     // An override does not close the card: the rest of its checks may still be pending.
     const [row] = await db.select().from(matrixChecksWaiting).where(eq(matrixChecksWaiting.boardId, BOARD));
     expect(row?.closedAt).toBeNull();
@@ -491,7 +491,7 @@ describe("an override from chat references the card's current copy", () => {
     await waitingCard({ eventId: "$current" });
     const calls: unknown[] = [];
     const deps = {
-      principalForMatrixId: async () => ({ id: "prn_rakesh", kind: "human" as const }),
+      principalForMatrixId: async () => ({ id: "prn_robin", kind: "human" as const }),
       recordedChecksCard,
       override: async (input: unknown) => {
         calls.push(input);
@@ -499,11 +499,11 @@ describe("an override from chat references the card's current copy", () => {
       },
       reply: async () => null,
     };
-    expect(await handleCheckOverride({ sender: "@rakesh:test", content: overrideMessage("$current") }, ROOM, deps)).toEqual({ status: "overridden" });
+    expect(await handleCheckOverride({ sender: "@robin:test", content: overrideMessage("$current") }, ROOM, deps)).toEqual({ status: "overridden" });
     expect(calls).toEqual([
-      { tenantId: BOOTSTRAP_TENANT_ID, boardId: BOARD, cardId: CARD, checkName: "quality", comment: "the grader is down", principalId: "prn_rakesh", senderMxid: "@rakesh:test" },
+      { tenantId: BOOTSTRAP_TENANT_ID, boardId: BOARD, cardId: CARD, checkName: "quality", comment: "the grader is down", principalId: "prn_robin", senderMxid: "@robin:test" },
     ]);
-    expect(await handleCheckOverride({ sender: "@rakesh:test", content: overrideMessage("$moved-away") }, ROOM, deps)).toEqual({
+    expect(await handleCheckOverride({ sender: "@robin:test", content: overrideMessage("$moved-away") }, ROOM, deps)).toEqual({
       status: "refused",
       reason: "unknown-card",
     });

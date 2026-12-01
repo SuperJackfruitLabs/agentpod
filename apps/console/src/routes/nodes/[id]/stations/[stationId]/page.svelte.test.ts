@@ -792,8 +792,8 @@ function resizeTo(width: number) {
 function occupied(capabilities: StationRow["capabilities"]): StationRow {
   return {
     ...station(capabilities),
-    principalId: "prn_annapurna",
-    bridgeMatrixId: "@agent_annapurna:id.agentpod.dev",
+    principalId: "prn_aster",
+    bridgeMatrixId: "@agent_aster:id.agentpod.dev",
     purpose: "Writes the release notes",
   };
 }
@@ -809,7 +809,7 @@ test("on a phone there is no Identity tab; About {agent} opens a sheet with the 
   asAdmin();
   vi.mocked(grantsApi.listGrants).mockResolvedValue({
     enforced: true,
-    grants: [{ principalId: "prn_op", mayDispatch: ["prn_annapurna"] }],
+    grants: [{ principalId: "prn_op", mayDispatch: ["prn_aster"] }],
   } as never);
   vi.mocked(grantsApi.listPrincipals).mockResolvedValue([{ id: "prn_op", handle: "operator" }] as never);
   vi.spyOn(api, "listStations").mockResolvedValue([occupied(["health", "acp", "lifecycle"])]);
@@ -824,8 +824,8 @@ test("on a phone there is no Identity tab; About {agent} opens a sheet with the 
   const q = within(sheet);
   // Identity
   expect(q.getByTestId("rail-handle").textContent).toBe("Workspace");
-  expect(q.getByTestId("rail-mxid").textContent?.trim()).toBe("@agent_annapurna:id.agentpod.dev");
-  expect(q.getByTestId("rail-principal").textContent?.trim()).toBe("prn_annapurna");
+  expect(q.getByTestId("rail-mxid").textContent?.trim()).toBe("@agent_aster:id.agentpod.dev");
+  expect(q.getByTestId("rail-principal").textContent?.trim()).toBe("prn_aster");
   expect(q.getByTestId("rail-credential-mode").textContent).toBe("The bridge speaks for it");
   // Placement
   expect(q.getByTestId("rail-station-key").textContent).toBe("claude://workspace");

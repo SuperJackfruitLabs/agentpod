@@ -17,11 +17,11 @@ I read [the Kokoro voice list](https://huggingface.co/hexgrad/Kokoro-82M/blob/ma
 Two options:\n- **Kokoro**: 3.9x realtime, 1.45 GB of RAM\n- **Supertonic**: 5.5x realtime, 0.64 GB	Two options:\nKokoro: three point nine times realtime, one point four five gigabytes of RAM.\nSupertonic: five point five times realtime, zero point six four gigabytes.
 | Model | RTF | Memory |\n|---|---|---|\n| Kokoro | 3.9 | 1.45 GB |\n| MOSS | 1.8 | 4.6 GB |	Model, RTF, Memory.\nKokoro, three point nine, one point four five gigabytes.\nMOSS, one point eight, four point six gigabytes.
 > The deploy failed with HTTP 502.\n\nI restarted nginx and it's back up. 🎉	The deploy failed with HTTP five hundred and two.\nI restarted nginx and it's back up.
-The disk on foundry is 91% full (377 GB free of 436 GB).	The disk on foundry is ninety one percent full, three hundred and seventy seven gigabytes free of four hundred and thirty six gigabytes.
+The disk on delta is 91% full (377 GB free of 436 GB).	The disk on delta is ninety one percent full, three hundred and seventy seven gigabytes free of four hundred and thirty six gigabytes.
 Your meeting is on 30/09/2026 at 10:30 a.m. with Dr. Rao.	Your meeting is on the thirtieth of september twenty twenty six at ten thirty AM with doctor Rao.
 The invoice total is $12,480.50, i.e. roughly $1,040 a month.	The invoice total is twelve thousand four hundred and eighty dollars and fifty cents, that is roughly one thousand and forty dollars a month.
 Tests: 1,284 passed, 3 failed, 12 skipped.	Tests: one thousand two hundred and eighty four passed, three failed, twelve skipped.
-The config lives in ~/.hermes/profiles/analyst-echo/config.yaml.	The config lives in config dot yaml.
+The config lives in ~/.hermes/profiles/analyst-hazel/config.yaml.	The config lives in config dot yaml.
 It's fixed!!! The bug was an off-by-one in the loop 😅	It's fixed! The bug was an off-by-one in the loop.
 Use `git rebase -i` sparingly, e.g. only on your own branch.	Use git rebase -i sparingly, for example only on your own branch.
 The queue holds up to 8 requests; a 9th gets a 503 with Retry-After.	The queue holds up to eight requests; a ninth gets a five hundred and three with Retry-After.
@@ -53,11 +53,11 @@ The file README.md mentions Node.js 22 and Bun 1.4.2.	The file README dot md men
 I'd say ~50/50 whether it lands today.	I'd say about fifty fifty whether it lands today.
 Priorities, in order:\n1) security fix\n2) the flaky test\n3) the docs	Priorities, in order:\nsecurity fix.\nthe flaky test.\nthe docs.
 ---\nThat's all for today. Talk tomorrow! 👋	That's all for today. Talk tomorrow!
-The station `hermes:analyst-echo` is online again.	The station hermes:analyst-echo is online again.
+The station `hermes:analyst-hazel` is online again.	The station hermes:analyst-hazel is online again.
 The PR is +250/-80 lines across 7 files.	The PR is plus two hundred and fifty, minus eighty lines across seven files.
 Headcount is 1.2k; we hired 30 people in the 1990s-style job fair.	Headcount is one point two thousand; we hired thirty people in the nineteen nineties-style job fair.
 Merge conflicts in `package.json` and `pnpm-lock.yaml` — I resolved both.	Merge conflicts in package dot json and pnpm-lock dot yaml — I resolved both.
-Ports 8840-8849 are free on the Tailscale IP 100.78.52.87.	Ports eight thousand eight hundred and forty to eight thousand eight hundred and forty nine are free on the Tailscale IP one zero zero dot seven eight dot five two dot eight seven.
+Ports 8840-8849 are free on the Tailscale IP 192.0.2.87.	Ports eight thousand eight hundred and forty to eight thousand eight hundred and forty nine are free on the Tailscale IP one nine two dot zero dot two dot eight seven.
 Memory usage went from 1.4 GB → 1.45 GB, i.e. +3.6%.	Memory usage went from one point four gigabytes to one point four five gigabytes, that is plus three point six percent.
 The meeting moved from Mon. to Wed. at 9am.	The meeting moved from Monday to Wednesday at nine AM.
 A 10-minute timeout and 3 retries (each <5 s) should be enough.	A ten-minute timeout and three retries, each under five seconds, should be enough.
@@ -68,6 +68,6 @@ Thanks! I'll get on it.	Thanks! I'll get on it.
 Okay — pausing the deploy until 14:00.	Okay — pausing the deploy until fourteen o'clock.
 Here's what I changed in `server.py`:\n\n```python\nprint(1)\n```\n\nand in `speech_text.py`:\n\n```python\nprint(2)\n```	Here's what I changed in server dot py:\nI've included a code snippet in the message.\nand in speech text dot py:\nI've included a code snippet in the message.
 ### Status\n\n**Build:** ✅ green\n**Deploy:** ⏳ waiting on approval\n\nI'll ping you when it's live.	Status.\nBuild: green.\nDeploy: waiting on approval.\nI'll ping you when it's live.
-Both hosts are fine: infra at 4% CPU, foundry at 12%. The transcriber's p95 is 13.2 s.	Both hosts are fine: infra at four percent CPU, foundry at twelve percent. The transcriber's p ninety five is thirteen point two seconds.
+Both hosts are fine: infra at 4% CPU, delta at 12%. The transcriber's p95 is 13.2 s.	Both hosts are fine: infra at four percent CPU, delta at twelve percent. The transcriber's p ninety five is thirteen point two seconds.
 The 2 failing tests are in `apps/console/src/lib/voice.test.ts` — see the [CI run](https://github.com/SuperJackfruitLabs/agentpod/actions/runs/123) for logs.	The two failing tests are in voice dot test dot ts — see the CI run for logs.
 I booked the room for 2:30 p.m. tomorrow (Oct. 1) — about 45 min.	I booked the room for two thirty PM tomorrow, the first of october — about forty five minutes.

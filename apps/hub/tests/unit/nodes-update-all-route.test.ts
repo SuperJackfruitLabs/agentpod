@@ -16,7 +16,7 @@ import type { RolloutNode } from "../../src/services/nodes/rollout";
 const fleet: RolloutNode[] = [
   {
     id: "n_behind",
-    name: "molt-bot",
+    name: "golf",
     status: "online",
     agentVersion: "v0.1.22",
     latestVersion: "v0.1.26",
@@ -24,7 +24,7 @@ const fleet: RolloutNode[] = [
   },
   {
     id: "n_current",
-    name: "superchotu",
+    name: "hotel",
     status: "online",
     agentVersion: "v0.1.26",
     latestVersion: "v0.1.26",
@@ -32,7 +32,7 @@ const fleet: RolloutNode[] = [
   },
   {
     id: "n_offline",
-    name: "cloudchamber",
+    name: "charlie",
     status: "offline",
     agentVersion: "v0.1.22",
     latestVersion: "v0.1.26",
@@ -131,9 +131,9 @@ describe("POST /api/nodes/update-all (#295)", () => {
       results: Array<{ name: string }>;
     };
     expect(body.results.map((r) => r.name)).toEqual([
-      "cloudchamber",
-      "molt-bot",
-      "superchotu",
+      "charlie",
+      "golf",
+      "hotel",
     ]);
   });
 

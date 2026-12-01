@@ -82,7 +82,7 @@
    *
    * The id itself is always shown, never replaced by the label: this is the
    * exact string that will be stored and compared by equality, and a row that
-   * showed only "Quill" would hide a typo'd id that grants nothing.
+   * showed only "Jasmine" would hide a typo'd id that grants nothing.
    */
   let labelOf = $derived((id: string) => agentOptions.find((a) => a.id === id)?.label ?? null);
 

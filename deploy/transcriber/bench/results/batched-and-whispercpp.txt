@@ -1,4 +1,4 @@
-# foundry, 2026-09-26, large-v3-turbo. Console output of bench_plain12.py,
+# delta, 2026-09-26, large-v3-turbo. Console output of bench_plain12.py,
 # bench_batched.py (threads, batch) and bench_cpp.py (12 threads), copied from
 # the benchmark session; these scripts printed JSON that was not saved to files.
 # Times are seconds of wall clock per clip.

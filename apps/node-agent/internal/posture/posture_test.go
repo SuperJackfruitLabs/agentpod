@@ -157,12 +157,12 @@ func TestUnknownHarnessIsSkippedNotGuessed(t *testing.T) {
 // ─── listeners ───────────────────────────────────────────────────────────────
 
 const lsofSample = `COMMAND     PID   USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
-openclaw  12345 rakesh   23u  IPv4 0x1234567890abcdef      0t0  TCP *:3000 (LISTEN)
-hermes    23456 rakesh   24u  IPv4 0xabcdefabcdefabcd      0t0  TCP 127.0.0.1:8080 (LISTEN)
-opencode  34567 rakesh   25u  IPv6 0xfedcbafedcbafedc      0t0  TCP [::]:9000 (LISTEN)
-codex     45678 rakesh   26u  IPv6 0x1111111111111111      0t0  TCP [::1]:9100 (LISTEN)
-postgres  56789 rakesh   27u  IPv4 0x2222222222222222      0t0  TCP *:5432 (LISTEN)
-Dropbox   67890 rakesh   28u  IPv4 0x3333333333333333      0t0  TCP 127.0.0.1:17600 (LISTEN)
+openclaw  12345 robin   23u  IPv4 0x1234567890abcdef      0t0  TCP *:3000 (LISTEN)
+hermes    23456 robin   24u  IPv4 0xabcdefabcdefabcd      0t0  TCP 127.0.0.1:8080 (LISTEN)
+opencode  34567 robin   25u  IPv6 0xfedcbafedcbafedc      0t0  TCP [::]:9000 (LISTEN)
+codex     45678 robin   26u  IPv6 0x1111111111111111      0t0  TCP [::1]:9100 (LISTEN)
+postgres  56789 robin   27u  IPv4 0x2222222222222222      0t0  TCP *:5432 (LISTEN)
+Dropbox   67890 robin   28u  IPv4 0x3333333333333333      0t0  TCP 127.0.0.1:17600 (LISTEN)
 `
 
 func TestParseLsofReadsListeningSockets(t *testing.T) {
@@ -218,7 +218,7 @@ func TestOnlyHarnessListenersAreFlagged(t *testing.T) {
 
 func TestNoHarnessListenersPasses(t *testing.T) {
 	only := `COMMAND     PID   USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
-postgres  56789 rakesh   27u  IPv4 0x2222222222222222      0t0  TCP *:5432 (LISTEN)
+postgres  56789 robin   27u  IPv4 0x2222222222222222      0t0  TCP *:5432 (LISTEN)
 `
 	findings := EvaluateListeners(ParseLsof(only))
 	if Grade(findings) != "A" {
@@ -230,7 +230,7 @@ postgres  56789 rakesh   27u  IPv4 0x2222222222222222      0t0  TCP *:5432 (LIST
 
 // The bug this pins: the shipped map named files that do not exist for hermes
 // and openclaw, so `apn scan` graded machines A having opened nothing. Verified
-// against molt-bot and superchotu on 2026-08-11.
+// against golf and hotel on 2026-08-11.
 func TestCredentialPathsMatchRealHarnessLayouts(t *testing.T) {
 	want := map[string][]string{
 		"hermes":   {".hermes/config.yaml", ".hermes/auth.json", ".hermes/.env"},
@@ -314,7 +314,7 @@ func TestCredentialGlobMatchingNothingIsSilent(t *testing.T) {
 }
 
 func TestUnreachableFileIsNotReportedAsExposed(t *testing.T) {
-	// The molt-bot case end-to-end: a 644 credential file under a 700 ancestor
+	// The golf case end-to-end: a 644 credential file under a 700 ancestor
 	// is not exposed and must not be a finding. Without this, correcting the
 	// paths turns a secured box into 15 false criticals.
 	home := t.TempDir()

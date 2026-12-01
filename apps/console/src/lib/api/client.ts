@@ -688,7 +688,7 @@ export type PostureFindingRow = {
   status: "pass" | "fail" | "unknown";
   severity: "critical" | "warning" | "info";
   harness?: string;
-  /** Station key (e.g. `hermes:analyst-echo`) for per-station findings. */
+  /** Station key (e.g. `hermes:analyst-hazel`) for per-station findings. */
   station?: string;
   title: string;
   detail: string;

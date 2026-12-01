@@ -63,7 +63,7 @@ func TestExposedWhenEveryAncestorIsTraversable(t *testing.T) {
 }
 
 func TestNotExposedWhenAnAncestorBlocksTraversal(t *testing.T) {
-	// The molt-bot case: /root is 700, so a 644 config.yaml several levels down
+	// The golf case: /root is 700, so a 644 config.yaml several levels down
 	// is unreachable. Reporting it would be a false critical on a correctly
 	// secured box — 15 of them, one per Hermes profile.
 	file, root := mkChain(t, []os.FileMode{0o700, 0o755}, 0o644)
@@ -131,7 +131,7 @@ func TestEffectiveExposureWalksToTheRealRoot(t *testing.T) {
 	// exposureWalk carries the chain logic; this pins that the exported wrapper
 	// really walks all the way up rather than stopping early. A file under the
 	// macOS per-user TMPDIR (0700) must come back unexposed whatever its own
-	// mode says — which is exactly the molt-bot shape, found in the wild.
+	// mode says — which is exactly the golf shape, found in the wild.
 	file, _ := mkChain(t, []os.FileMode{0o755, 0o755}, 0o644)
 	got, err := EffectiveExposure(file)
 	if err != nil {

@@ -32,20 +32,20 @@ const human = (grant: PlanePrincipal["grant"]): PlanePrincipal => ({
 describe("agent placement under the plane", () => {
   test("creates the agent and links its Matrix id", async () => {
     const { calls, deps } = fakes();
-    expect(await createPlaneAgent({ handle: "cody", displayName: "Cody", matrixDomain: "id.test" }, deps)).toBe("prn_cccccccccccccccccccc");
-    expect(calls).toEqual(["create cody", "link prn_cccccccccccccccccccc matrix @agent_cody:id.test"]);
+    expect(await createPlaneAgent({ handle: "clover", displayName: "Clover", matrixDomain: "id.test" }, deps)).toBe("prn_cccccccccccccccccccc");
+    expect(calls).toEqual(["create clover", "link prn_cccccccccccccccccccc matrix @agent_clover:id.test"]);
   });
 
   test("no Matrix domain, no link", async () => {
     const { calls, deps } = fakes();
-    await createPlaneAgent({ handle: "cody", displayName: "Cody", matrixDomain: null }, deps);
-    expect(calls).toEqual(["create cody"]);
+    await createPlaneAgent({ handle: "clover", displayName: "Clover", matrixDomain: null }, deps);
+    expect(calls).toEqual(["create clover"]);
   });
 
   test("an agent whose Matrix link failed is suspended, and the failure is thrown", async () => {
     const { calls, deps } = fakes({}, { linkFails: true });
-    await expect(createPlaneAgent({ handle: "cody", displayName: "Cody", matrixDomain: "id.test" }, deps)).rejects.toBeInstanceOf(OrgPlaneError);
-    expect(calls).toEqual(["create cody", "link prn_cccccccccccccccccccc matrix @agent_cody:id.test", "suspend prn_cccccccccccccccccccc"]);
+    await expect(createPlaneAgent({ handle: "clover", displayName: "Clover", matrixDomain: "id.test" }, deps)).rejects.toBeInstanceOf(OrgPlaneError);
+    expect(calls).toEqual(["create clover", "link prn_cccccccccccccccccccc matrix @agent_clover:id.test", "suspend prn_cccccccccccccccccccc"]);
   });
 
   test("grantDispatchTo appends once and keeps reach and scopes", async () => {

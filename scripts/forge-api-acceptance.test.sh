@@ -143,23 +143,23 @@ exec "$@"
 EOF
 chmod +x "$BIN/agent-shell"
 : >"$LOG"
-out="$(AGENTPOD_ACCEPT_AGENT_SHELL=agent-shell AGENTPOD_ACCEPT_EXPECT_LOGIN=chotu FORGE_URL=https://forge.example \
-  CURL_BODY='{"number":9,"title":"Typed argument bug","body":"Body text\n","user":{"login":"chotu"}}' \
+out="$(AGENTPOD_ACCEPT_AGENT_SHELL=agent-shell AGENTPOD_ACCEPT_EXPECT_LOGIN=cedar FORGE_URL=https://forge.example \
+  CURL_BODY='{"number":9,"title":"Typed argument bug","body":"Body text\n","user":{"login":"cedar"}}' \
   run --write --yes-i-have-operator-approval file-issue st1 --repo o/r --title-file "$WORK/title" --body-file "$WORK/body" 2>&1)"; rc=$?
 [ "$rc" = 0 ]; check "approved file-issue passes against stubs (read-back matches)" $?
-echo "$out" | "$REAL_GREP" -q 'author: chotu'; check "file-issue checks the author" $?
-out="$(AGENTPOD_ACCEPT_AGENT_SHELL=agent-shell AGENTPOD_ACCEPT_EXPECT_LOGIN=chotu FORGE_URL=https://forge.example \
+echo "$out" | "$REAL_GREP" -q 'author: cedar'; check "file-issue checks the author" $?
+out="$(AGENTPOD_ACCEPT_AGENT_SHELL=agent-shell AGENTPOD_ACCEPT_EXPECT_LOGIN=cedar FORGE_URL=https://forge.example \
   CURL_BODY='{"number":9,"title":"Typed argument bug","body":"Body text\n","user":{"login":"someone-else"}}' \
   run --write --yes-i-have-operator-approval file-issue st1 --repo o/r --title-file "$WORK/title" --body-file "$WORK/body" 2>&1)"; rc=$?
 [ "$rc" = 1 ]; check "file-issue fails when the author differs" $?
 : >"$LOG"
-out="$(AGENTPOD_ACCEPT_AGENT_SHELL=agent-shell AGENTPOD_ACCEPT_EXPECT_LOGIN=chotu FORGE_URL=https://forge.example \
+out="$(AGENTPOD_ACCEPT_AGENT_SHELL=agent-shell AGENTPOD_ACCEPT_EXPECT_LOGIN=cedar FORGE_URL=https://forge.example \
   run --dry-run --write --yes-i-have-operator-approval file-issue st1 --repo o/r --title-file "$WORK/title" --body-file "$WORK/body" 2>&1)"
 [ ! -s "$LOG" ]; check "dry-run file-issue makes no request" $?
 
 : >"$LOG"
 for bad in "https://forge.example';touch /tmp/pwned;'" 'https://forge.example $(id)' 'https://forge.example"x'; do
-  out="$(AGENTPOD_ACCEPT_AGENT_SHELL=agent-shell AGENTPOD_ACCEPT_EXPECT_LOGIN=chotu FORGE_URL="$bad" \
+  out="$(AGENTPOD_ACCEPT_AGENT_SHELL=agent-shell AGENTPOD_ACCEPT_EXPECT_LOGIN=cedar FORGE_URL="$bad" \
     run --write --yes-i-have-operator-approval file-issue st1 --repo o/r --title-file "$WORK/title" --body-file "$WORK/body" 2>&1)"; rc=$?
   [ "$rc" = 2 ]; check "file-issue refuses a FORGE_URL with shell characters ($bad)" $?
 done

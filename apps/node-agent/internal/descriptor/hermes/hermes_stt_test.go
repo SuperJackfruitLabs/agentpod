@@ -50,7 +50,7 @@ func sttOf(t *testing.T, dir string) map[string]any {
 }
 
 func onSetting() HermesSTTSetting {
-	return HermesSTTSetting{Enabled: true, URL: "http://100.78.52.87:8840/", APIKey: sttTestKey, Model: "large-v3-turbo"}
+	return HermesSTTSetting{Enabled: true, URL: "http://192.0.2.87:8840/", APIKey: sttTestKey, Model: "large-v3-turbo"}
 }
 
 func TestHermesSTTConfigYAML(t *testing.T) {
@@ -173,19 +173,19 @@ func TestHermesSTTEnv(t *testing.T) {
 			name:    "replaces existing lines and leaves others byte-identical",
 			env:     "# comment\nOPENAI_API_KEY=abc\nSTT_OPENAI_BASE_URL=http://old:1/v1\nexport VOICE_TOOLS_OPENAI_KEY=old\n  SPACED = kept as is \n",
 			setting: onSetting(),
-			want:    "# comment\nOPENAI_API_KEY=abc\nSTT_OPENAI_BASE_URL=http://100.78.52.87:8840/v1\nexport VOICE_TOOLS_OPENAI_KEY=" + sttTestKey + "\n  SPACED = kept as is \n",
+			want:    "# comment\nOPENAI_API_KEY=abc\nSTT_OPENAI_BASE_URL=http://192.0.2.87:8840/v1\nexport VOICE_TOOLS_OPENAI_KEY=" + sttTestKey + "\n  SPACED = kept as is \n",
 		},
 		{
 			name:    "appends absent lines",
 			env:     "OPENAI_API_KEY=abc\n",
 			setting: onSetting(),
-			want:    "OPENAI_API_KEY=abc\nSTT_OPENAI_BASE_URL=http://100.78.52.87:8840/v1\nVOICE_TOOLS_OPENAI_KEY=" + sttTestKey + "\n",
+			want:    "OPENAI_API_KEY=abc\nSTT_OPENAI_BASE_URL=http://192.0.2.87:8840/v1\nVOICE_TOOLS_OPENAI_KEY=" + sttTestKey + "\n",
 		},
 		{
 			name:    "appends after a file with no trailing newline",
 			env:     "OPENAI_API_KEY=abc",
 			setting: onSetting(),
-			want:    "OPENAI_API_KEY=abc\nSTT_OPENAI_BASE_URL=http://100.78.52.87:8840/v1\nVOICE_TOOLS_OPENAI_KEY=" + sttTestKey + "\n",
+			want:    "OPENAI_API_KEY=abc\nSTT_OPENAI_BASE_URL=http://192.0.2.87:8840/v1\nVOICE_TOOLS_OPENAI_KEY=" + sttTestKey + "\n",
 		},
 		{
 			name:    "a url already ending in /v1 is not doubled",

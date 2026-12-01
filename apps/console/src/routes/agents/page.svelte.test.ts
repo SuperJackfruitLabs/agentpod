@@ -136,7 +136,7 @@ const mockAgents = [
     stationId: "s1",
     nodeId: "n1",
     nodeName: "vps1",
-    agentName: "hanuman",
+    agentName: "dahlia",
     harness: "openclaw",
     kind: "agent" as const,
     nodeStatus: "online" as const,
@@ -155,7 +155,7 @@ const mockAgents = [
     stationId: "s2",
     nodeId: "n1",
     nodeName: "vps1",
-    agentName: "kubera",
+    agentName: "ginkgo",
     harness: "openclaw",
     kind: "agent" as const,
     nodeStatus: "online" as const,
@@ -199,8 +199,8 @@ test("renders agent names after loading", async () => {
   const { getByText } = render(AgentsPage);
 
   await waitFor(() => {
-    expect(getByText("hanuman")).toBeTruthy();
-    expect(getByText("kubera")).toBeTruthy();
+    expect(getByText("dahlia")).toBeTruthy();
+    expect(getByText("ginkgo")).toBeTruthy();
   });
 });
 
@@ -227,30 +227,30 @@ test("calls getFleet on mount", async () => {
 test("an unassigned station renders as unassigned, not merely healthy", async () => {
   vi.spyOn(api, "getFleet").mockResolvedValue({ stats: mockStats, agents: mockAgents });
   vi.spyOn(api, "listStations").mockResolvedValue([
-    stationRow({ id: "s1", stationKey: "hermes:hanuman", displayName: "hanuman", principalId: "prn_abc123" }),
-    stationRow({ id: "s2", stationKey: "hermes:kubera", displayName: "kubera", principalId: null }),
+    stationRow({ id: "s1", stationKey: "hermes:dahlia", displayName: "dahlia", principalId: "prn_abc123" }),
+    stationRow({ id: "s2", stationKey: "hermes:ginkgo", displayName: "ginkgo", principalId: null }),
   ]);
 
   const { getByTestId, getAllByText, queryByText } = render(AgentsPage);
 
   await waitFor(() => {
-    // kubera's FleetAgent row already says "stopped" (a health status) —
+    // ginkgo's FleetAgent row already says "stopped" (a health status) —
     // that alone must not be the only signal. A dedicated, explained section
     // says it has no occupying agent.
     expect(getByTestId("unassigned-stations")).toBeTruthy();
     expect(getAllByText(/no agent/i).length).toBeGreaterThan(0);
   });
   const section = getByTestId("unassigned-stations");
-  expect(section.textContent).toContain("kubera");
-  // hanuman IS assigned — it must not appear as if it needs one too.
-  expect(queryByText(/hanuman/, { selector: '[data-testid="unassigned-stations"] *' })).toBeNull();
+  expect(section.textContent).toContain("ginkgo");
+  // dahlia IS assigned — it must not appear as if it needs one too.
+  expect(queryByText(/dahlia/, { selector: '[data-testid="unassigned-stations"] *' })).toBeNull();
 });
 
 test("when every station has an agent, the page says so instead of staying silent", async () => {
   vi.spyOn(api, "getFleet").mockResolvedValue({ stats: mockStats, agents: mockAgents });
   vi.spyOn(api, "listStations").mockResolvedValue([
-    stationRow({ id: "s1", stationKey: "hermes:hanuman", principalId: "prn_a" }),
-    stationRow({ id: "s2", stationKey: "hermes:kubera", principalId: "prn_b" }),
+    stationRow({ id: "s1", stationKey: "hermes:dahlia", principalId: "prn_a" }),
+    stationRow({ id: "s2", stationKey: "hermes:ginkgo", principalId: "prn_b" }),
   ]);
 
   const { getByTestId, queryByTestId } = render(AgentsPage);
@@ -264,15 +264,15 @@ test("when every station has an agent, the page says so instead of staying silen
 test("a suspended agent's station reads as not dispatchable, and says why — not merely healthy", async () => {
   vi.spyOn(api, "getFleet").mockResolvedValue({ stats: mockStats, agents: mockAgents });
   vi.spyOn(api, "listStations").mockResolvedValue([
-    stationRow({ id: "s1", stationKey: "hermes:hanuman", principalId: "prn_active" }),
-    stationRow({ id: "s2", stationKey: "hermes:kubera", principalId: "prn_suspended" }),
+    stationRow({ id: "s1", stationKey: "hermes:dahlia", principalId: "prn_active" }),
+    stationRow({ id: "s2", stationKey: "hermes:ginkgo", principalId: "prn_suspended" }),
   ]);
   vi.spyOn(grantsApi, "listPrincipals").mockResolvedValue([
-    { id: "prn_active", kind: "agent", handle: "hanuman", displayName: null, userId: null, suspendedAt: null },
+    { id: "prn_active", kind: "agent", handle: "dahlia", displayName: null, userId: null, suspendedAt: null },
     {
       id: "prn_suspended",
       kind: "agent",
-      handle: "kubera-agent",
+      handle: "ginkgo-agent",
       displayName: null,
       userId: null,
       suspendedAt: "2026-08-30T00:00:00Z",
@@ -282,28 +282,28 @@ test("a suspended agent's station reads as not dispatchable, and says why — no
   const { getByTestId, queryByTestId } = render(AgentsPage);
 
   await waitFor(() => {
-    // A principalId being present is not enough — kubera's row would have
+    // A principalId being present is not enough — ginkgo's row would have
     // read as "assigned" (i.e. healthy) under the old, principalId-only check.
     const panel = getByTestId("unassigned-stations");
     expect(panel.textContent).toMatch(/suspended/i);
-    expect(panel.textContent).toContain("kubera-agent");
+    expect(panel.textContent).toContain("ginkgo-agent");
   });
-  // hanuman's agent is active — it must not appear as blocked.
+  // dahlia's agent is active — it must not appear as blocked.
   expect(queryByTestId("all-assigned")).toBeNull();
 });
 
 test("unassigning a suspended station's agent asks first, calls the endpoint, then reloads", async () => {
   vi.spyOn(api, "getFleet").mockResolvedValue({ stats: mockStats, agents: mockAgents });
   const listStationsSpy = vi.spyOn(api, "listStations").mockResolvedValue([
-    stationRow({ id: "s1", stationKey: "hermes:hanuman", principalId: "prn_active" }),
-    stationRow({ id: "s2", stationKey: "hermes:kubera", principalId: "prn_suspended" }),
+    stationRow({ id: "s1", stationKey: "hermes:dahlia", principalId: "prn_active" }),
+    stationRow({ id: "s2", stationKey: "hermes:ginkgo", principalId: "prn_suspended" }),
   ]);
   vi.spyOn(grantsApi, "listPrincipals").mockResolvedValue([
-    { id: "prn_active", kind: "agent", handle: "hanuman", displayName: null, userId: null, suspendedAt: null },
+    { id: "prn_active", kind: "agent", handle: "dahlia", displayName: null, userId: null, suspendedAt: null },
     {
       id: "prn_suspended",
       kind: "agent",
-      handle: "kubera-agent",
+      handle: "ginkgo-agent",
       displayName: null,
       userId: null,
       suspendedAt: "2026-08-30T00:00:00Z",
@@ -313,7 +313,7 @@ test("unassigning a suspended station's agent asks first, calls the endpoint, th
 
   const { findByRole, getByRole } = render(AgentsPage);
 
-  await fireEvent.click(await findByRole("button", { name: /unassign kubera/i }));
+  await fireEvent.click(await findByRole("button", { name: /unassign ginkgo/i }));
   await fireEvent.click(getByRole("button", { name: /^unassign$/i }));
 
   await waitFor(() => expect(agentsApi.unassignStationAgent).toHaveBeenCalledWith("s2"));
@@ -324,12 +324,12 @@ test("unassigning a suspended station's agent asks first, calls the endpoint, th
 test("an actively-assigned station offers a real Unassign control — not SQL", async () => {
   vi.spyOn(api, "getFleet").mockResolvedValue({ stats: mockStats, agents: mockAgents });
   vi.spyOn(api, "listStations").mockResolvedValue([
-    stationRow({ id: "s1", stationKey: "hermes:hanuman", principalId: "prn_a" }),
-    stationRow({ id: "s2", stationKey: "hermes:kubera", principalId: "prn_b" }),
+    stationRow({ id: "s1", stationKey: "hermes:dahlia", principalId: "prn_a" }),
+    stationRow({ id: "s2", stationKey: "hermes:ginkgo", principalId: "prn_b" }),
   ]);
   vi.spyOn(grantsApi, "listPrincipals").mockResolvedValue([
-    { id: "prn_a", kind: "agent", handle: "hanuman", displayName: null, userId: null, suspendedAt: null },
-    { id: "prn_b", kind: "agent", handle: "kubera", displayName: null, userId: null, suspendedAt: null },
+    { id: "prn_a", kind: "agent", handle: "dahlia", displayName: null, userId: null, suspendedAt: null },
+    { id: "prn_b", kind: "agent", handle: "ginkgo", displayName: null, userId: null, suspendedAt: null },
   ]);
   vi.spyOn(agentsApi, "unassignStationAgent").mockResolvedValue({ stationId: "s1", principalId: null });
 
@@ -337,7 +337,7 @@ test("an actively-assigned station offers a real Unassign control — not SQL", 
 
   await waitFor(() => expect(getByTestId("assigned-stations")).toBeTruthy());
 
-  await fireEvent.click(await findByRole("button", { name: /unassign hanuman/i }));
+  await fireEvent.click(await findByRole("button", { name: /unassign dahlia/i }));
   await fireEvent.click(getByRole("button", { name: /^unassign$/i }));
 
   await waitFor(() => expect(agentsApi.unassignStationAgent).toHaveBeenCalledWith("s1"));
@@ -350,12 +350,12 @@ test("Ruling 6: assigning an existing agent to an unassigned station leaves it o
   // unassigned above — with no database client required.
   vi.spyOn(api, "getFleet").mockResolvedValue({ stats: mockStats, agents: mockAgents });
   const rows = [
-    stationRow({ id: "s1", stationKey: "hermes:hanuman", displayName: "hanuman", principalId: "prn_a" }),
-    stationRow({ id: "s2", stationKey: "hermes:kubera", displayName: "kubera", principalId: null }),
+    stationRow({ id: "s1", stationKey: "hermes:dahlia", displayName: "dahlia", principalId: "prn_a" }),
+    stationRow({ id: "s2", stationKey: "hermes:ginkgo", displayName: "ginkgo", principalId: null }),
   ];
   const listStationsSpy = vi.spyOn(api, "listStations").mockImplementation(async () => rows.map((r) => ({ ...r })));
   vi.spyOn(grantsApi, "listPrincipals").mockResolvedValue([
-    { id: "prn_a", kind: "agent", handle: "hanuman", displayName: null, userId: null, suspendedAt: null },
+    { id: "prn_a", kind: "agent", handle: "dahlia", displayName: null, userId: null, suspendedAt: null },
     { id: "prn_stranded", kind: "agent", handle: "stranded-writer", displayName: null, userId: null, suspendedAt: null },
   ]);
   vi.spyOn(agentsApi, "assignStationAgent").mockImplementation(async (stationId, principalId) => {
@@ -368,7 +368,7 @@ test("Ruling 6: assigning an existing agent to an unassigned station leaves it o
 
   await waitFor(() => expect(getByTestId("unassigned-stations")).toBeTruthy());
 
-  await fireEvent.click(await findByRole("button", { name: /assign an existing agent to kubera/i }));
+  await fireEvent.click(await findByRole("button", { name: /assign an existing agent to ginkgo/i }));
   const trigger = await findByRole("button", { name: /^agent to assign$/i });
   await fireEvent.pointerDown(trigger, { pointerId: 1, button: 0, pointerType: "mouse" });
   const option = await waitFor(() => getByRole("option", { name: /stranded-writer/i }));
@@ -388,18 +388,18 @@ test("Ruling 6: assigning an existing agent to an unassigned station leaves it o
 });
 
 test("Ruling 6, fix round: an already-occupied station can be given a DIFFERENT existing agent — the room follows the move", async () => {
-  // Occupancy is exclusive now, so this is safe: assigning hanuman's agent
-  // to kubera's station moves it there and leaves hanuman's station empty,
+  // Occupancy is exclusive now, so this is safe: assigning dahlia's agent
+  // to ginkgo's station moves it there and leaves dahlia's station empty,
   // rather than the hub refusing or silently double-occupying.
   vi.spyOn(api, "getFleet").mockResolvedValue({ stats: mockStats, agents: mockAgents });
   const rows = [
-    stationRow({ id: "s1", stationKey: "hermes:hanuman", displayName: "hanuman", principalId: "prn_mover" }),
-    stationRow({ id: "s2", stationKey: "hermes:kubera", displayName: "kubera", principalId: "prn_b" }),
+    stationRow({ id: "s1", stationKey: "hermes:dahlia", displayName: "dahlia", principalId: "prn_mover" }),
+    stationRow({ id: "s2", stationKey: "hermes:ginkgo", displayName: "ginkgo", principalId: "prn_b" }),
   ];
   const listStationsSpy = vi.spyOn(api, "listStations").mockImplementation(async () => rows.map((r) => ({ ...r })));
   vi.spyOn(grantsApi, "listPrincipals").mockResolvedValue([
     { id: "prn_mover", kind: "agent", handle: "mover-writer", displayName: null, userId: null, suspendedAt: null },
-    { id: "prn_b", kind: "agent", handle: "kubera-agent", displayName: null, userId: null, suspendedAt: null },
+    { id: "prn_b", kind: "agent", handle: "ginkgo-agent", displayName: null, userId: null, suspendedAt: null },
   ]);
   vi.spyOn(agentsApi, "assignStationAgent").mockImplementation(async (stationId, principalId) => {
     // What the hub's transaction actually does: vacate the principal's old
@@ -415,19 +415,19 @@ test("Ruling 6, fix round: an already-occupied station can be given a DIFFERENT 
 
   await waitFor(() => expect(getByTestId("assigned-stations")).toBeTruthy());
 
-  await fireEvent.click(await findByRole("button", { name: /assign a different agent to kubera/i }));
+  await fireEvent.click(await findByRole("button", { name: /assign a different agent to ginkgo/i }));
   const trigger = await findByRole("button", { name: /^agent to assign$/i });
   await fireEvent.pointerDown(trigger, { pointerId: 1, button: 0, pointerType: "mouse" });
   // Labelled with where it is moving FROM — an operator picking this sees a
   // move, not a spare agent conjured from nowhere.
-  const option = await waitFor(() => getByRole("option", { name: /mover-writer — moving from hanuman/i }));
+  const option = await waitFor(() => getByRole("option", { name: /mover-writer — moving from dahlia/i }));
   await fireEvent.pointerUp(option, { pointerId: 1, button: 0, pointerType: "mouse" });
   await fireEvent.click(getByRole("button", { name: /^assign$/i }));
 
   await waitFor(() => {
     expect(agentsApi.assignStationAgent).toHaveBeenCalledWith("s2", "prn_mover");
   });
-  // Reloaded, and hanuman's OWN station now reads as unassigned — the agent
+  // Reloaded, and dahlia's OWN station now reads as unassigned — the agent
   // actually moved, it was not merely handed a second station.
   await waitFor(() => {
     expect(listStationsSpy).toHaveBeenCalledTimes(2);
@@ -450,8 +450,8 @@ test("?updates=1 seeds the updates-only pill pressed and shows only update-avail
   await waitFor(() => {
     const pill = getByRole("button", { name: /updates only/i });
     expect(pill.getAttribute("aria-pressed")).toBe("true");
-    expect(getByText("hanuman")).toBeTruthy();
-    expect(queryByText("kubera")).toBeNull();
+    expect(getByText("dahlia")).toBeTruthy();
+    expect(queryByText("ginkgo")).toBeNull();
   });
 });
 

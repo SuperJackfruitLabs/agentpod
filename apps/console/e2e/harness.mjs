@@ -26,9 +26,9 @@ const node = (id, name, os, arch, status, agentVersion, latestVersion, lastSeen)
   capabilities: status === "online" ? ["posture"] : null, purpose: null, provisioned: null,
 });
 const NODES = [
-  node("n_ashram", "ashram", "linux", "amd64", "online", "v0.1.96", "v0.1.97", ago(0)),
-  node("n_guild", "guild", "linux", "amd64", "online", "v0.1.97", "v0.1.97", ago(0)),
-  node("n_mbp", "MacBook Pro", "darwin", "arm64", "offline", "v0.1.95", null, ago(60 * 48)),
+  node("n_alpha", "alpha", "linux", "amd64", "online", "v0.1.96", "v0.1.97", ago(0)),
+  node("n_foxtrot", "foxtrot", "linux", "amd64", "online", "v0.1.97", "v0.1.97", ago(0)),
+  node("n_laptop", "laptop", "darwin", "arm64", "offline", "v0.1.95", null, ago(60 * 48)),
 ];
 const byId = Object.fromEntries(NODES.map((n) => [n.id, n]));
 const agent = (stationId, agentName, harness, nodeId, status) => {
@@ -42,50 +42,50 @@ const agent = (stationId, agentName, harness, nodeId, status) => {
   };
 };
 const AGENTS = [
-  agent("st_annapurna", "annapurna", "openclaw", "n_ashram", "running"),
-  agent("st_chotu", "chotu", "hermes", "n_guild", "running"),
-  agent("st_quill", "quill", "claude-code", "n_guild", "running"),
-  agent("st_echo", "echo", "opencode", "n_mbp", "unknown"),
-  agent("st_kai", "kai", "pi", "n_guild", "error"),
+  agent("st_aster", "aster", "openclaw", "n_alpha", "running"),
+  agent("st_cedar", "cedar", "hermes", "n_foxtrot", "running"),
+  agent("st_jasmine", "jasmine", "claude-code", "n_foxtrot", "running"),
+  agent("st_cypress", "cypress", "opencode", "n_laptop", "unknown"),
+  agent("st_elm", "elm", "pi", "n_foxtrot", "error"),
 ];
 const STATS = { nodes: { total: 3, online: 2 }, agents: { total: 5 }, updatesAvailable: 1, running: 3 };
-// annapurna advertises every station tab (Files with write, Changes, Cleanup, the skill inventory).
+// aster advertises every station tab (Files with write, Changes, Cleanup, the skill inventory).
 const TAB_CAPS = ["fs.write", "changeset", "cleanup", "skills.inventory"];
 const station = (a) => ({
-  id: a.stationId, userId: "u_rakesh", nodeId: a.nodeId, harness: a.harness, stationKey: `${a.harness}:${a.agentName}`,
+  id: a.stationId, userId: "u_robin", nodeId: a.nodeId, harness: a.harness, stationKey: `${a.harness}:${a.agentName}`,
   kind: "harness", parentStationId: null, displayName: a.agentName, workspacePath: a.workspacePath,
-  capabilities: a.agentName === "annapurna" ? [...a.capabilities, ...TAB_CAPS] : a.capabilities, matrixId: null, bridgeMatrixId: `@agent_${a.agentName}:id.agentpod.dev`, matrixIdentityMode: "bridge",
-  purpose: a.agentName === "annapurna" ? "personal" : null,
+  capabilities: a.agentName === "aster" ? [...a.capabilities, ...TAB_CAPS] : a.capabilities, matrixId: null, bridgeMatrixId: `@agent_${a.agentName}:id.agentpod.dev`, matrixIdentityMode: "bridge",
+  purpose: a.agentName === "aster" ? "personal" : null,
   principalId: `p_${a.agentName}`, adoptedAt: ago(60 * 24 * 10), createdAt: ago(60 * 24 * 10),
 });
 const ACTIVITY = [
-  { id: "a1", verb: "station.restart", stationKey: "claude-code:quill", nodeId: "n_guild", result: "ok", createdAt: ago(0) },
-  { id: "a2", verb: "station.restart", stationKey: "pi:kai", nodeId: "n_guild", result: "error", createdAt: ago(5) },
-  { id: "a3", verb: "station.restart", stationKey: "pi:kai", nodeId: "n_guild", result: "error", createdAt: ago(6) },
-  { id: "a4", verb: "node.update", nodeId: "n_guild", result: "ok", createdAt: ago(180) },
-  { id: "a5", verb: "fs.write", stationKey: "openclaw:annapurna", nodeId: "n_ashram", result: "ok", createdAt: ago(60 * 48) },
+  { id: "a1", verb: "station.restart", stationKey: "claude-code:jasmine", nodeId: "n_foxtrot", result: "ok", createdAt: ago(0) },
+  { id: "a2", verb: "station.restart", stationKey: "pi:elm", nodeId: "n_foxtrot", result: "error", createdAt: ago(5) },
+  { id: "a3", verb: "station.restart", stationKey: "pi:elm", nodeId: "n_foxtrot", result: "error", createdAt: ago(6) },
+  { id: "a4", verb: "node.update", nodeId: "n_foxtrot", result: "ok", createdAt: ago(180) },
+  { id: "a5", verb: "fs.write", stationKey: "openclaw:aster", nodeId: "n_alpha", result: "ok", createdAt: ago(60 * 48) },
 ];
 const RUNTIMES = [
-  { id: "rt_sandbox", ownerId: "u_rakesh", provider: "docker", externalId: "c1", status: "online", nodeId: "n_guild", name: "sandbox-pi", resourceTier: "small", harness: "pi", runtime: "runsc", statusReason: null, createdAt: ago(60 * 48), updatedAt: ago(60) },
-  { id: "rt_edge", ownerId: "u_rakesh", provider: "cloudflare", externalId: "c2", status: "asleep", nodeId: null, name: "edge-opencode", resourceTier: "medium", harness: "opencode", runtime: null, statusReason: null, createdAt: ago(60 * 24 * 5), updatedAt: ago(60) },
-  { id: "rt_scratch", ownerId: "u_rakesh", provider: "docker", externalId: "c3", status: "error", nodeId: null, name: "scratch-1", resourceTier: "small", harness: "none", runtime: "runc", statusReason: "no node enrolled within 2m of the start request", createdAt: ago(1), updatedAt: ago(1) },
+  { id: "rt_sandbox", ownerId: "u_robin", provider: "docker", externalId: "c1", status: "online", nodeId: "n_foxtrot", name: "sandbox-pi", resourceTier: "small", harness: "pi", runtime: "runsc", statusReason: null, createdAt: ago(60 * 48), updatedAt: ago(60) },
+  { id: "rt_edge", ownerId: "u_robin", provider: "cloudflare", externalId: "c2", status: "asleep", nodeId: null, name: "edge-opencode", resourceTier: "medium", harness: "opencode", runtime: null, statusReason: null, createdAt: ago(60 * 24 * 5), updatedAt: ago(60) },
+  { id: "rt_scratch", ownerId: "u_robin", provider: "docker", externalId: "c3", status: "error", nodeId: null, name: "scratch-1", resourceTier: "small", harness: "none", runtime: "runc", statusReason: "no node enrolled within 2m of the start request", createdAt: ago(1), updatedAt: ago(1) },
 ];
 const detected = (nodeId) =>
   AGENTS.filter((a) => a.nodeId === nodeId)
     .map((a) => ({ key: `${a.harness}:${a.agentName}`, harness: a.harness, kind: "leaf", displayName: a.agentName, parentKey: null, workspacePath: a.workspacePath, capabilities: a.capabilities, adopted: true }))
-    .concat(nodeId === "n_ashram" ? [{ key: "codex:scratch", harness: "codex", kind: "leaf", displayName: "scratch", parentKey: null, workspacePath: "/home/rakesh/code/scratch", capabilities: [], adopted: false }] : []);
-// ---- the station page: annapurna (openclaw on ashram), its session and its log ----
+    .concat(nodeId === "n_alpha" ? [{ key: "codex:scratch", harness: "codex", kind: "leaf", displayName: "scratch", parentKey: null, workspacePath: "/home/robin/code/scratch", capabilities: [], adopted: false }] : []);
+// ---- the station page: aster (openclaw on alpha), its session and its log ----
 const session = (CHAT) => ({
-  id: "as_1", stationId: "st_annapurna", userId: "u_rakesh", mode: "ask", status: CHAT === "ended" ? "ended" : "waiting",
+  id: "as_1", stationId: "st_aster", userId: "u_robin", mode: "ask", status: CHAT === "ended" ? "ended" : "waiting",
   endedReason: CHAT === "ended" ? "ended by you" : null, createdAt: ago(3), lastEventAt: ago(0),
-  title: "Your IDENTITY.md still says you live on superchotu", lastSeq: 6,
+  title: "Your IDENTITY.md still says you live on hotel", lastSeq: 6,
 });
 const ev = (seq, type, payload) => ({ sessionId: "as_1", seq, type, payload, createdAt: ago(3 - seq * 0.3) });
 const events = (CHAT) => [
-  ev(1, "user-prompt", { text: "Your IDENTITY.md still says you live on superchotu. The node is called ashram now. Can you fix that?" }),
+  ev(1, "user-prompt", { text: "Your IDENTITY.md still says you live on hotel. The node is called alpha now. Can you fix that?" }),
   ev(2, "agent-update", { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "The file is in the workspace root; read it, then edit the host line." } }),
   ev(3, "agent-update", { sessionUpdate: "tool_call", toolCallId: "tc_read", title: "Read IDENTITY.md", kind: "read", status: "completed" }),
-  ev(4, "agent-update", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "It says `host: superchotu`. I'll change it to **ashram**." } }),
+  ev(4, "agent-update", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "It says `host: hotel`. I'll change it to **alpha**." } }),
   ev(5, "permission-request", {
     toolCall: { toolCallId: "tc_edit", title: "Edit IDENTITY.md", kind: "edit" },
     options: [
@@ -111,7 +111,7 @@ const LOG_LINES = [
   "INFO gateway session attached (ask)",
   "WARN gateway slow upstream response: 4120 ms",
   "INFO tool read IDENTITY.md via gateway",
-  "INFO matrix synced @agent_annapurna:id.agentpod.dev",
+  "INFO matrix synced @agent_aster:id.agentpod.dev",
 ];
 // ---- the station tabs (contract shapes: FsEntry, ChangesetStatusResult, CleanupItem, StationAuditRow) ----
 const fsEntry = (path, type, size, min) => ({ name: path.split("/").pop(), path, type, size: type === "dir" ? null : size, modified: min == null ? null : ago(min) });
@@ -121,7 +121,7 @@ const FILES = {
   skills: [],
 };
 const FILE_TEXT = {
-  "IDENTITY.md": "# IDENTITY\n\nname: annapurna\nhome: superchotu\npurpose: personal\n\nI keep Rakesh's notes, reminders and day plans.\n",
+  "IDENTITY.md": "# IDENTITY\n\nname: aster\nhome: hotel\npurpose: personal\n\nI keep Robin's notes, reminders and day plans.\n",
   "AGENTS.md": "# AGENTS\n\nRead SOUL.md first.\n",
   "openclaw.json": '{\n  "gateway": { "port": 18789 },\n  "mode": "ask"\n}\n',
 };
@@ -135,31 +135,31 @@ const CHANGESETS = {
     ], insertions: 6, deletions: 3 },
     committed: { files: [{ path: "docs/setup.md", oldPath: "SETUP.md", status: "renamed", insertions: 2, deletions: 1, binary: false }],
       insertions: 2, deletions: 1, commits: [
-        { sha: "a41c9e2", shortSha: "a41c9e2", subject: "Add setup notes", author: "annapurna", committedAt: ago(60) },
-        { sha: "7be0d13", shortSha: "7be0d13", subject: "Fix typo in README", author: "annapurna", committedAt: ago(90) },
+        { sha: "a41c9e2", shortSha: "a41c9e2", subject: "Add setup notes", author: "aster", committedAt: ago(60) },
+        { sha: "7be0d13", shortSha: "7be0d13", subject: "Fix typo in README", author: "aster", committedAt: ago(90) },
       ] },
     truncatedFiles: false,
   },
 };
 CHANGESETS.clean = { ...CHANGESETS.dirty, uncommitted: { files: [], insertions: 0, deletions: 0 }, committed: { files: [], insertions: 0, deletions: 0, commits: [] } };
-const PATCH = "@@ -1,5 +1,8 @@\n # annapurna\n-Notes for the guild.\n+Notes for the guild, kept by annapurna.\n+\n+See docs/setup.md to get started.\n";
+const PATCH = "@@ -1,5 +1,8 @@\n # aster\n-Notes for the foxtrot.\n+Notes for the foxtrot, kept by aster.\n+\n+See docs/setup.md to get started.\n";
 const CLEANUP = { items: [
-  { path: "/home/agents/annapurna/node_modules/.cache", size: 640_000_000, kind: "cache" },
-  { path: "/home/agents/annapurna/.claude/todos", size: 12_000_000, kind: "session" },
-  { path: "/home/agents/annapurna/dist", size: 48_000_000, kind: "build" },
+  { path: "/home/agents/aster/node_modules/.cache", size: 640_000_000, kind: "cache" },
+  { path: "/home/agents/aster/.claude/todos", size: 12_000_000, kind: "session" },
+  { path: "/home/agents/aster/dist", size: 48_000_000, kind: "build" },
 ], totalBytes: 700_000_000 };
 const STATION_ACTIVITY = [
-  { id: "sa1", userId: "u_rakesh", stationId: "st_annapurna", verb: "fs.write", paramsSummary: { path: "README.md" }, result: "ok", error: null, createdAt: ago(0.2) },
-  { id: "sa2", userId: "u_rakesh", stationId: "st_annapurna", verb: "terminal.open", paramsSummary: { cols: 120, rows: 32 }, result: "ok", error: null, createdAt: ago(3) },
-  { id: "sa3", userId: "u_rakesh", stationId: "st_annapurna", verb: "lifecycle", paramsSummary: { action: "restart" }, result: "error", error: "the gateway did not come back within 30s", createdAt: ago(120) },
+  { id: "sa1", userId: "u_robin", stationId: "st_aster", verb: "fs.write", paramsSummary: { path: "README.md" }, result: "ok", error: null, createdAt: ago(0.2) },
+  { id: "sa2", userId: "u_robin", stationId: "st_aster", verb: "terminal.open", paramsSummary: { cols: 120, rows: 32 }, result: "ok", error: null, createdAt: ago(3) },
+  { id: "sa3", userId: "u_robin", stationId: "st_aster", verb: "lifecycle", paramsSummary: { action: "restart" }, result: "error", error: "the gateway did not come back within 30s", createdAt: ago(120) },
 ];
-const SKILLS = { stationKey: "openclaw:annapurna", harness: "openclaw", observedAt: ago(1), skills: [], plugins: [],
-  coverage: { complete: true, roots: [{ path: "/home/agents/annapurna/skills", scope: "workspace", status: "scanned" }], limitations: [] }, issues: [] };
-const MCP = { stationId: "st_annapurna", stationKey: "openclaw:annapurna", displayName: "annapurna", harness: "openclaw", eligible: true, declared: true, serving: true, state: "on" };
+const SKILLS = { stationKey: "openclaw:aster", harness: "openclaw", observedAt: ago(1), skills: [], plugins: [],
+  coverage: { complete: true, roots: [{ path: "/home/agents/aster/skills", scope: "workspace", status: "scanned" }], limitations: [] }, issues: [] };
+const MCP = { stationId: "st_aster", stationKey: "openclaw:aster", displayName: "aster", harness: "openclaw", eligible: true, declared: true, serving: true, state: "on" };
 // A short fake PTY stream: a prompt, a command, its output, a fresh prompt (ANSI colours from the vibe).
-const PTY = "\x1b[32mannapurna@ashram\x1b[0m:\x1b[34m~/workspace\x1b[0m$ git status --short\r\n M README.md\r\n?? notes/plan.md\r\n\x1b[32mannapurna@ashram\x1b[0m:\x1b[34m~/workspace\x1b[0m$ ";
+const PTY = "\x1b[32master@alpha\x1b[0m:\x1b[34m~/workspace\x1b[0m$ git status --short\r\n M README.md\r\n?? notes/plan.md\r\n\x1b[32master@alpha\x1b[0m:\x1b[34m~/workspace\x1b[0m$ ";
 
-const USER = { id: "u_rakesh", email: "rakesh@example.com", name: "Rakesh Gangwar", image: null, role: "admin", emailVerified: true, createdAt: ago(1e5), updatedAt: ago(1e5) };
+const USER = { id: "u_robin", email: "robin@example.com", name: "Robin Example", image: null, role: "admin", emailVerified: true, createdAt: ago(1e5), updatedAt: ago(1e5) };
 
 function answer(o, path, query = new URLSearchParams()) {
   const { STATE, SIGNED_OUT, CHANGES, ACTIVITY_STATE, CHAT, HEALTH } = o;
@@ -206,13 +206,13 @@ function answer(o, path, query = new URLSearchParams()) {
   if (/^\/api\/stations\/[^/]+\/speech$/.test(path)) return SPEECH;
   if (path === "/api/speech/voices") return { voices: [], default: null, aliases: {} };
   if (/^\/api\/admin\/stations\/[^/]+\/setup$/.test(path))
-    return { principalId: "p_annapurna", matrix: { status: "provisioned", address: "@agent_annapurna:id.agentpod.dev", roomId: "!room:id.agentpod.dev", mode: "bridge" } };
+    return { principalId: "p_aster", matrix: { status: "provisioned", address: "@agent_aster:id.agentpod.dev", roomId: "!room:id.agentpod.dev", mode: "bridge" } };
   if (path === "/api/admin/grants")
-    return { enforced: true, grants: [{ principalId: "p_rakesh", mayDispatch: ["p_annapurna"], mayGrantReach: [] }] };
+    return { enforced: true, grants: [{ principalId: "p_robin", mayDispatch: ["p_aster"], mayGrantReach: [] }] };
   if (path === "/api/auth/token") return {}; // no minted token: the grant check reads as permitted
   if (path === "/api/auth/devices") return { devices: [] };
   if (/^\/api\/nodes\/[^/]+\/posture\/scan$/.test(path))
-    return { hostname: "ashram", stations: 2, grade: "B", findings: [] };
+    return { hostname: "alpha", stations: 2, grade: "B", findings: [] };
   const det = path.match(/^\/api\/nodes\/([^/]+)\/detected$/);
   if (det) return detected(det[1]);
   const st = path.match(/^\/api\/nodes\/([^/]+)\/stations$/);
@@ -224,12 +224,12 @@ function answer(o, path, query = new URLSearchParams()) {
 
 // ---- the admin area (a hub without the account plane) ----
 const ADMIN_USERS = [
-  { id: "u_rakesh", email: "rakesh@example.com", name: "Rakesh", role: "admin", banned: false, bannedReason: null, bannedAt: null, emailVerified: true, image: null, createdAt: "2026-06-29T00:00:00Z", updatedAt: "2026-06-29T00:00:00Z", sandboxCount: 0, runningSandboxCount: 0 },
+  { id: "u_robin", email: "robin@example.com", name: "Robin", role: "admin", banned: false, bannedReason: null, bannedAt: null, emailVerified: true, image: null, createdAt: "2026-06-29T00:00:00Z", updatedAt: "2026-06-29T00:00:00Z", sandboxCount: 0, runningSandboxCount: 0 },
   { id: "u_one", email: "u1@x.test", name: "User One", role: "user", banned: false, bannedReason: null, bannedAt: null, emailVerified: true, image: null, createdAt: "2026-10-14T00:00:00Z", updatedAt: "2026-10-14T00:00:00Z", sandboxCount: 0, runningSandboxCount: 0 },
 ];
 const BRIDGE = [
-  { key: "coder-kai", boardId: "brd_6a899b0f0d054046", stationId: "st_kai", stationName: "kai", hubUserId: "u_rakesh", mode: "accept-edits", permissionWaitMs: null, maxConcurrency: null, profileKey: null, enabled: true, hasToken: true, hasMcpToken: true, createdAt: "2026-10-01T00:00:00Z" },
-  { key: "writer-quill", boardId: "brd_6a899b0f0d054046", stationId: "st_quill", stationName: "quill", hubUserId: "u_rakesh", mode: "full-auto", permissionWaitMs: null, maxConcurrency: null, profileKey: null, enabled: false, hasToken: true, hasMcpToken: false, createdAt: "2026-10-02T00:00:00Z" },
+  { key: "coder-elm", boardId: "brd_0a1b2c3d4e5f6a7b", stationId: "st_elm", stationName: "elm", hubUserId: "u_robin", mode: "accept-edits", permissionWaitMs: null, maxConcurrency: null, profileKey: null, enabled: true, hasToken: true, hasMcpToken: true, createdAt: "2026-10-01T00:00:00Z" },
+  { key: "writer-jasmine", boardId: "brd_0a1b2c3d4e5f6a7b", stationId: "st_jasmine", stationName: "jasmine", hubUserId: "u_robin", mode: "full-auto", permissionWaitMs: null, maxConcurrency: null, profileKey: null, enabled: false, hasToken: true, hasMcpToken: false, createdAt: "2026-10-02T00:00:00Z" },
 ];
 const PLANE_OWNED = /^\/api\/admin\/(users|grants|settings\/signup)/;
 

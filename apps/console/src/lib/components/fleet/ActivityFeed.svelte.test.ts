@@ -20,7 +20,7 @@ vi.mock("$lib/stores/fleet.svelte", () => ({
   fleet: {
     agents: [],
     stats: null,
-    nodes: [{ id: "n_super3f2a", name: "superchotu" }],
+    nodes: [{ id: "n_super3f2a", name: "hotel" }],
     runtimes: [],
     isLoading: false,
     error: null,
@@ -203,7 +203,7 @@ test("a node-level row names the node instead of showing its id", () => {
     rows: [row(0, { verb: "posture.scan", stationKey: undefined, nodeId: "n_super3f2a" })],
   });
 
-  expect(getByTestId("activity-feed").textContent).toContain("superchotu");
+  expect(getByTestId("activity-feed").textContent).toContain("hotel");
   expect(getByTestId("activity-feed").textContent).not.toContain("n_super3f");
 });
 

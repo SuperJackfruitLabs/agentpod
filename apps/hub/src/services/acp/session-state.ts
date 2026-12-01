@@ -149,7 +149,7 @@ export interface LiveSession {
   graceTimer: ReturnType<typeof setTimeout> | null;
   /**
    * The harness's own name for this session, from `_meta.sessionKey` on its
-   * session updates (OpenClaw: "agent:krishna:main"). How a plugin's report,
+   * session updates (OpenClaw: "agent:fern:main"). How a plugin's report,
    * which knows only that name, finds this session.
    */
   harnessSessionKey: string | null;

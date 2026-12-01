@@ -78,7 +78,7 @@ const FIXTURES: Array<[string, z.ZodTypeAny, unknown]> = [
   ["turn_error_frame", TurnErrorMsg, {
     type: "turn.error",
     report: {
-      harnessSessionKey: "agent:krishna:main",
+      harnessSessionKey: "agent:fern:main",
       error: {
         message: "⚠️ You've reached your weekly (7-day) usage limit.",
         kind: "quota",

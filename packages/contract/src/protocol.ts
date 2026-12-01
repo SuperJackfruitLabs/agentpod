@@ -156,7 +156,7 @@ export const VERB_PARAMS = {
   "mcp.proxy.status": McpProxyStatusParams,
   "mcp.proxy.set": McpProxySetParams,
   "mcp.proxy.rotate": McpProxyRotateParams,
-  // key is the station key (e.g. "hermes:writer-quill") — what the node
+  // key is the station key (e.g. "hermes:writer-jasmine") — what the node
   // uses to resolve the profile directory. stationId is the station's
   // database id — what the hub's redemption endpoint
   // (POST /api/nodes/:nodeId/stations/:stationId/matrix-credential) is

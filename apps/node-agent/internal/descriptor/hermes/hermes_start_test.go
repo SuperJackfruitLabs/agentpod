@@ -36,7 +36,7 @@ func TestHermesStart_NativeFallbackLaunchesGatewayRun(t *testing.T) {
 	if !ok {
 		t.Fatal("hermes descriptor must implement Lifecycle")
 	}
-	if err := lc.Start("hermes:coder-kai"); err != nil {
+	if err := lc.Start("hermes:coder-elm"); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 
@@ -49,7 +49,7 @@ func TestHermesStart_NativeFallbackLaunchesGatewayRun(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	want := "-p coder-kai gateway run --replace"
+	want := "-p coder-elm gateway run --replace"
 	if got != want {
 		t.Errorf("native start args:\n got %q\nwant %q", got, want)
 	}
@@ -72,7 +72,7 @@ func TestHermesStart_UsesSystemdRunWhenAvailable(t *testing.T) {
 	writeRecorderStub(t, filepath.Join(dir, "hermes"), filepath.Join(dir, "hermes.args"))
 	t.Setenv("PATH", dir) // only our stubs — no real systemd-run/hermes
 
-	if err := lc.Start("hermes:coder-kai"); err != nil {
+	if err := lc.Start("hermes:coder-elm"); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 
@@ -80,7 +80,7 @@ func TestHermesStart_UsesSystemdRunWhenAvailable(t *testing.T) {
 	if !strings.Contains(got, "--collect") {
 		t.Errorf("systemd-run should be invoked with --collect; got %q", got)
 	}
-	if !strings.HasSuffix(got, "hermes -p coder-kai gateway run --replace") {
+	if !strings.HasSuffix(got, "hermes -p coder-elm gateway run --replace") {
 		t.Errorf("systemd-run should launch the native gateway command; got %q", got)
 	}
 }

@@ -19,15 +19,15 @@ func TestHermesACPCommand_UsesProfileFlag(t *testing.T) {
 		t.Fatal("hermes descriptor must implement ACPCommander")
 	}
 
-	argv, dir, env, err := c.ACPCommand("hermes:coder-kai")
+	argv, dir, env, err := c.ACPCommand("hermes:coder-elm")
 	if err != nil {
 		t.Fatalf("ACPCommand: %v", err)
 	}
-	want := []string{"hermes", "-p", "coder-kai", "acp", "--accept-hooks"}
+	want := []string{"hermes", "-p", "coder-elm", "acp", "--accept-hooks"}
 	if !reflect.DeepEqual(argv, want) {
 		t.Errorf("argv = %v, want %v", argv, want)
 	}
-	if wantDir := filepath.Join(home, "profiles", "coder-kai"); dir != wantDir {
+	if wantDir := filepath.Join(home, "profiles", "coder-elm"); dir != wantDir {
 		t.Errorf("dir = %q, want profile workspace %q", dir, wantDir)
 	}
 	if env != nil {

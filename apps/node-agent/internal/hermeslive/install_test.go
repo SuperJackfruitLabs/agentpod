@@ -112,7 +112,7 @@ func TestEnableThenDisableRestoresTheProfileExactly(t *testing.T) {
 	}
 }
 
-// strategy-sam: copied by hand, byte-identical, already enabled.
+// strategy-sage: copied by hand, byte-identical, already enabled.
 func TestEnableAdoptsAByteIdenticalManualInstall(t *testing.T) {
 	config := "plugins:\n  enabled:\n    - agentpod-live\n  disabled: []\n  stream_reasoning_deltas: true\n_config_version: 45\n"
 	dir := profile(t, config)

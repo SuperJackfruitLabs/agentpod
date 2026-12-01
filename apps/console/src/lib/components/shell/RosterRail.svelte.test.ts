@@ -28,7 +28,7 @@ vi.mock("$lib/stores/fleet.svelte", () => ({ fleet: mockFleet }));
 vi.mock("$app/state", () => ({ page: mockPage }));
 vi.mock("$app/navigation", () => ({ goto }));
 vi.mock("$lib/stores/auth.svelte", () => ({
-  auth: { initials: "RG", email: "rakesh@example.com", user: { role: "admin" } },
+  auth: { initials: "RE", email: "robin@example.com", user: { role: "admin" } },
   logout: vi.fn(async () => {}),
 }));
 

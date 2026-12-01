@@ -27,7 +27,7 @@ describe("the harness mark", () => {
     expect(MARKED_HARNESSES).toContain("pi");
     // A Salaam station is named by its persona but rarely carries a picture (item 9).
     expect(MARKED_HARNESSES).toContain("salaam");
-    expect(await harnessMark("hermes", "hermes:coder-kai")).toBeNull();
+    expect(await harnessMark("hermes", "hermes:coder-elm")).toBeNull();
   });
 
   test("every marked harness actually has a file to draw", async () => {

@@ -10,7 +10,7 @@
  *
  * The service is anything that speaks OpenAI's `/v1/audio/transcriptions`:
  * AgentPod's own transcriber (`deploy/transcriber`, faster-whisper on
- * foundry), or a hosted provider. Unset, voice notes are named to the agent
+ * delta), or a hosted provider. Unset, voice notes are named to the agent
  * as before. Pure apart from the injected download and fetch.
  */
 

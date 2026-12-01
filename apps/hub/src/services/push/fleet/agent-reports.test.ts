@@ -23,9 +23,9 @@ import type { FleetSink } from "./sink";
 import type { FleetEvent } from "./state";
 import { memoryLiveActivityTokenStore } from "./tokens";
 
-const NODE = "node_guild";
-const AGENT = "@agent_guild_echo:id.agentpod.dev";
-const OWNER = "@rakesh:id.agentpod.dev";
+const NODE = "node_foxtrot";
+const AGENT = "@agent_foxtrot_cypress:id.agentpod.dev";
+const OWNER = "@robin:id.agentpod.dev";
 const ROOM = "!echo:id.agentpod.dev";
 const T0 = 1_790_670_000_000;
 
@@ -318,9 +318,9 @@ describe("on the card — a plugin agent and a bridge agent, one reader", () => 
   });
 
   test("bridge and plugin agents share the reader's one card", async () => {
-    const BRIDGE_ROOM = "!lyra:id.agentpod.dev";
+    const BRIDGE_ROOM = "!iris:id.agentpod.dev";
     // What outbound.ts does for a bridge turn: the same sink, the same reader.
-    fleet.note(OWNER, { type: "turn-started", roomId: BRIDGE_ROOM, name: "Lyra", at: now });
+    fleet.note(OWNER, { type: "turn-started", roomId: BRIDGE_ROOM, name: "Iris", at: now });
     now += 1_000;
     await relay().handle(NODE, report({ type: "turn-started" }));
     await relay().handle(NODE, report({ type: "decision-asked", eventId: "$prompt", question: "Push to main?" }));
@@ -337,7 +337,7 @@ describe("on the card — a plugin agent and a bridge agent, one reader", () => 
     const c = content();
     expect(c.agents.map((a: { name: string; state: string }) => [a.name, a.state])).toEqual([
       ["Echo", "needs_you"],
-      ["Lyra", "working"],
+      ["Iris", "working"],
     ]);
     expect(c.decision).toMatchObject({ roomId: ROOM, eventId: "$prompt", kind: "permission", question: "Push to main?", options: [] });
     expect(c.working).toBe(1);

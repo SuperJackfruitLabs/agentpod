@@ -7,11 +7,11 @@ import { NodeCapabilityList } from "./posture";
  * in. See docs/superpowers/specs/2026-09-25-harness-error-standard-design.md §2.
  */
 describe("TurnErrorReport — what a plugin writes to its node", () => {
-  // What krishna's turn at 2026-09-25 05:47 would have reported: OpenClaw's
+  // What fern's turn at 2026-09-25 05:47 would have reported: OpenClaw's
   // agent_end had success false and the Kimi sentence; model_call_ended saw
   // the fallback chain.
   const openclaw = {
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
     error: {
       message: "⚠️ You've reached your weekly (7-day) usage limit.",
       kind: "quota",
@@ -45,7 +45,7 @@ describe("TurnErrorReport — what a plugin writes to its node", () => {
   it("lets a plugin list attempts without classifying them: the hub does that", () => {
     // OpenClaw's agent_end gives each attempt's words, never a kind.
     const r = {
-      harnessSessionKey: "agent:krishna:main",
+      harnessSessionKey: "agent:fern:main",
       error: { message: "quota", attempts: [{ provider: "kimi-coding", model: "k2p6", message: "quota" }] },
     };
     expect(TurnErrorReport.parse(r)).toEqual(r);
@@ -54,7 +54,7 @@ describe("TurnErrorReport — what a plugin writes to its node", () => {
   it("carries the provider's own error type, on the report and on each attempt", () => {
     // opencode-go's body said MissingSessionID; its sentence never says 400.
     const r = {
-      harnessSessionKey: "agent:krishna:main",
+      harnessSessionKey: "agent:fern:main",
       error: {
         message: "Request is missing x-opencode-session",
         providerErrorType: "MissingSessionID",
@@ -66,24 +66,24 @@ describe("TurnErrorReport — what a plugin writes to its node", () => {
 
   it("carries the HTTP status, on the report and on each attempt", () => {
     const r = {
-      harnessSessionKey: "agent:krishna:main",
+      harnessSessionKey: "agent:fern:main",
       error: { message: "usage limit", httpStatus: 403, attempts: [{ provider: "kimi-coding", model: "k2p6", message: "usage limit", httpStatus: 403 }] },
     };
     expect(TurnErrorReport.parse(r)).toEqual(r);
     expect(TurnErrorReport.safeParse({ ...r, error: { ...r.error, httpStatus: 42 } }).success).toBe(false);
   });
 
-  // krishna, 2026-09-26 08:56: Kimi failed, the plugin reported, and 3.4 s
+  // fern, 2026-09-26 08:56: Kimi failed, the plugin reported, and 3.4 s
   // later the fallback succeeded — with NO_REPLY, OpenClaw's deliberate
   // silence. The room showed Kimi's failure. A plugin must be able to say the
   // run it reported ended well after all.
   it("says a reported run recovered, with no error", () => {
-    const r = { harnessSessionKey: "agent:krishna:main", resolution: "answered" };
+    const r = { harnessSessionKey: "agent:fern:main", resolution: "answered" };
     expect(TurnErrorReport.parse(r)).toEqual(r);
   });
 
   it("says a run ended in deliberate silence", () => {
-    const r = { harnessSessionKey: "agent:krishna:main", resolution: "silent" };
+    const r = { harnessSessionKey: "agent:fern:main", resolution: "silent" };
     expect(TurnErrorReport.parse(r)).toEqual(r);
   });
 
@@ -108,7 +108,7 @@ describe("TurnErrorReport — what a plugin writes to its node", () => {
 
 describe("the turn.error frame", () => {
   it("is a message a node may send", () => {
-    const frame = { type: "turn.error", report: { harnessSessionKey: "agent:krishna:main", error: { message: "boom" } } };
+    const frame = { type: "turn.error", report: { harnessSessionKey: "agent:fern:main", error: { message: "boom" } } };
     expect(TurnErrorMsg.parse(frame)).toEqual(frame);
     expect(GatewayClientMessage.safeParse(frame).success).toBe(true);
   });

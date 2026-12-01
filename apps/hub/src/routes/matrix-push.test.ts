@@ -215,8 +215,8 @@ describe("the payload", () => {
       app(),
       notification({
         type: "m.room.message",
-        sender: "@rakesh:id.agentpod.dev",
-        sender_display_name: `Rakesh ${secret}`,
+        sender: "@robin:id.agentpod.dev",
+        sender_display_name: `Robin ${secret}`,
         room_name: `Room ${secret}`,
         room_alias: "#r:id.agentpod.dev",
         content: { msgtype: "m.text", body: secret },
@@ -224,7 +224,7 @@ describe("the payload", () => {
     );
     const wire = JSON.stringify(sends[0]!.payload);
     expect(wire).not.toContain(secret);
-    expect(wire).not.toContain("@rakesh");
+    expect(wire).not.toContain("@robin");
     expect(wire).not.toContain("#r:");
     expect(ApnsPushPayload.safeParse(sends[0]!.payload).success).toBe(true);
   });

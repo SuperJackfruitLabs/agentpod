@@ -6,13 +6,13 @@ import { withEncryption } from "./crypto-send";
  * room is encrypted. The turn error card (`dev.agentpod.turn_error`, agentpod
  * #573) rides in the message content beside the readable body. This layer
  * rebuilt that content from the body alone, so no agent room ever received a
- * card — supermessage build 23 drew the plain bubble (krishna, 2026-09-26).
+ * card — supermessage build 23 drew the plain bubble (fern, 2026-09-26).
  * Nothing tested this file; the card's tests used the plain client.
  */
 
 const HS = "http://homeserver.test";
 const ROOM = "!room:id.agentpod.dev";
-const AGENT = "@agent_krishna:id.agentpod.dev";
+const AGENT = "@agent_fern:id.agentpod.dev";
 const CARD = { "dev.agentpod.turn_error": { schema_version: 1, kind: "quota", message: "limit", harness: "openclaw" } };
 
 let realFetch: typeof fetch;
@@ -34,7 +34,7 @@ beforeEach(() => {
     }
     if (url.includes("/joined_members")) {
       if (!membersReadable) return new Response(JSON.stringify({ errcode: "M_FORBIDDEN" }), { status: 403 });
-      const members = joined.length ? joined : [AGENT, "@rakesh:id.agentpod.dev"];
+      const members = joined.length ? joined : [AGENT, "@robin:id.agentpod.dev"];
       return new Response(
         JSON.stringify({ joined: Object.fromEntries(members.map((m) => [m, {}])) }),
         { status: 200 },
@@ -151,7 +151,7 @@ describe("a room whose members cannot be read", () => {
     const { sender, encrypted, members } = rig();
     await sender.sendText(AGENT, ROOM, "ordinary");
     expect(encrypted).toHaveLength(1);
-    expect(members[0]).toEqual([AGENT, "@rakesh:id.agentpod.dev"]);
+    expect(members[0]).toEqual([AGENT, "@robin:id.agentpod.dev"]);
   });
 
   /**

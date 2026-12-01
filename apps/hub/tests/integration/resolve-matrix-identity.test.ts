@@ -28,7 +28,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/db/schema/tenants";
  */
 
 const USER = "test-user-mxresolve";
-const AGENT_MXID = "@onboarding-olivia:id.agentpod.dev";
+const AGENT_MXID = "@onboarding-maple:id.agentpod.dev";
 
 /**
  * The principals behind the two humans here.
@@ -62,12 +62,12 @@ beforeAll(async () => {
   });
   nodeId = enrolled.nodeId;
 
-  await adoptStations(USER, nodeId, ["hermes:olivia"], [
+  await adoptStations(USER, nodeId, ["hermes:ivy"], [
     {
-      key: "hermes:olivia",
+      key: "hermes:ivy",
       harness: "hermes",
       kind: "leaf",
-      displayName: "Olivia",
+      displayName: "Ivy",
       parentKey: null,
       workspacePath: "/root/.hermes",
       capabilities: ["health"],
@@ -75,7 +75,7 @@ beforeAll(async () => {
     },
   ]);
 
-  stationId = (await listAdopted({ tenantId: BOOTSTRAP_TENANT_ID }, nodeId)).find((s) => s.stationKey === "hermes:olivia")!.id;
+  stationId = (await listAdopted({ tenantId: BOOTSTRAP_TENANT_ID }, nodeId)).find((s) => s.stationKey === "hermes:ivy")!.id;
 });
 
 afterAll(async () => {
@@ -101,9 +101,9 @@ describe("resolveMatrixId", () => {
   });
 
   test("resolves a person's mxid to their principal", async () => {
-    await linkIdentity(USER_PRINCIPAL, "matrix", "@rakesh:id.agentpod.dev");
+    await linkIdentity(USER_PRINCIPAL, "matrix", "@robin:id.agentpod.dev");
 
-    const found = await resolveMatrixId("@rakesh:id.agentpod.dev");
+    const found = await resolveMatrixId("@robin:id.agentpod.dev");
     expect(found?.kind).toBe("principal");
     if (found?.kind !== "principal") throw new Error("unreachable");
     expect(found.principalId).toBe(USER_PRINCIPAL);

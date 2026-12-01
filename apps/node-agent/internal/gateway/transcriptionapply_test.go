@@ -26,7 +26,7 @@ type applyRecorder struct {
 func applyDeps(t *testing.T, rec *applyRecorder, cfg TranscriptionConfig) TranscriptionApplyDeps {
 	t.Helper()
 	return TranscriptionApplyDeps{
-		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/home/u/.hermes/profiles/analyst-echo", nil }),
+		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/home/u/.hermes/profiles/analyst-hazel", nil }),
 		HarnessFor:      func(string) (string, error) { return "hermes", nil },
 		CapabilitiesFor: func(string) ([]string, error) { return []string{"health", "lifecycle"}, nil },
 		Fetch: func(_ context.Context, stationID string) (TranscriptionConfig, error) {
@@ -45,9 +45,9 @@ func applyDeps(t *testing.T, rec *applyRecorder, cfg TranscriptionConfig) Transc
 	}
 }
 
-var onConfig = TranscriptionConfig{Enabled: true, URL: "http://100.78.52.87:8840", APIKey: applyTestKey, Model: "large-v3-turbo"}
+var onConfig = TranscriptionConfig{Enabled: true, URL: "http://192.0.2.87:8840", APIKey: applyTestKey, Model: "large-v3-turbo"}
 
-const applyParams = `{"key":"hermes:analyst-echo","stationId":"st_db_1"}`
+const applyParams = `{"key":"hermes:analyst-hazel","stationId":"st_db_1"}`
 
 func TestTranscriptionApplyPassesOtherVerbsThrough(t *testing.T) {
 	rec := &applyRecorder{}
@@ -68,11 +68,11 @@ func TestTranscriptionApplyWritesThenRestarts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
-	want := []string{"fetch:st_db_1", "write", "restart:hermes:analyst-echo"}
+	want := []string{"fetch:st_db_1", "write", "restart:hermes:analyst-hazel"}
 	if strings.Join(rec.calls, ",") != strings.Join(want, ",") {
 		t.Errorf("calls = %v, want %v", rec.calls, want)
 	}
-	if rec.dir != "/home/u/.hermes/profiles/analyst-echo" || rec.written != onConfig {
+	if rec.dir != "/home/u/.hermes/profiles/analyst-hazel" || rec.written != onConfig {
 		t.Errorf("wrote %+v into %q", rec.written, rec.dir)
 	}
 	b, _ := json.Marshal(res)

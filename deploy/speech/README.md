@@ -6,7 +6,7 @@ each use the OpenAI speech client they already have. Kokoro-82M on CPU, after
 a normaliser has turned the reply's markdown, numbers and abbreviations into
 words. See `BENCHMARK.md` for why, and `server.py` for the defaults.
 
-Runs on **foundry** next to the transcriber (`deploy/transcriber`), reachable
+Runs on **delta** next to the transcriber (`deploy/transcriber`), reachable
 only over Tailscale, with a bearer token.
 
 ## Install
@@ -158,7 +158,7 @@ at a comma.
 
 - Ambiguous abbreviations are read one way: "5 m" is always five *minutes*,
   never metres; "St." is left for Kokoro (street or saint).
-- Identifiers and code are read literally or not at all: `hermes:analyst-echo`
+- Identifiers and code are read literally or not at all: `hermes:analyst-hazel`
   stays as written, `git rebase -i` is read out, a long flag becomes "some
   code". camelCase is not split.
 - Commit hashes are dropped only in parentheses; elsewhere they are read
@@ -180,7 +180,7 @@ skips the English grammar.
 ## Tests
 
 WeTextProcessing depends on pynini, which has wheels for Linux x86-64 only,
-so the tests run on Linux (CI, or foundry), not on a Mac:
+so the tests run on Linux (CI, or delta), not on a Mac:
 
 ```sh
 uv venv -p 3.12 .venv && VIRTUAL_ENV=.venv uv pip install -r tests/requirements.txt
@@ -198,6 +198,6 @@ Kokoro-82M weights: Apache-2.0. kokoro-onnx: MIT. ONNX Runtime: MIT.
 WeTextProcessing: Apache-2.0. soundfile: BSD-3-Clause, with libsndfile, Opus,
 LAME and mpg123 (LGPL) inside its wheel. kokoro-onnx also brings **phonemizer
 and espeak-ng, both GPL-3.0**, loaded into this service's process. That is one
-reason this is a separate network service on foundry rather than part of the
+reason this is a separate network service on delta rather than part of the
 hub: nothing AgentPod ships links them. Keep it that way, or take advice before
 bundling the service into anything distributed.

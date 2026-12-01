@@ -31,7 +31,7 @@ const RUN = Math.random().toString(36).slice(2, 8);
 const OWNER = `test-user-fleet-reports-${RUN}`;
 const OTHER_OWNER = `test-user-fleet-reports-other-${RUN}`;
 const READER = `@owner_${RUN}:hs.test`;
-const AGENT = `@agent_guild_echo_${RUN}:hs.test`;
+const AGENT = `@agent_foxtrot_cypress_${RUN}:hs.test`;
 const ROOM = `!echo_${RUN}:hs.test`;
 const OTHER_ROOM = `!other_${RUN}:hs.test`;
 
@@ -53,7 +53,7 @@ beforeAll(async () => {
 
   const { token } = await mintEnrollmentToken(OWNER, BOOTSTRAP_TENANT_ID);
   ({ nodeId: NODE, nodeSecret: NODE_SECRET } = await enrollNode(token, {
-    hostname: `guild-${RUN}`,
+    hostname: `foxtrot-${RUN}`,
     os: "linux",
     arch: "amd64",
     cpuCount: 2,
@@ -71,7 +71,7 @@ beforeAll(async () => {
   await rawSql`
     INSERT INTO stations (id, tenant_id, user_id, node_id, harness, station_key, kind, display_name,
                           matrix_id, matrix_identity_mode, created_at)
-    VALUES (${STATION}, ${tenant}, ${OWNER}, ${NODE}, 'hermes', ${"hermes:echo-" + RUN}, 'leaf', 'Analyst Echo',
+    VALUES (${STATION}, ${tenant}, ${OWNER}, ${NODE}, 'hermes', ${"hermes:cypress-" + RUN}, 'leaf', 'Analyst Echo',
             ${AGENT}, 'harness', now())`;
   await rawSql`
     INSERT INTO stations (id, tenant_id, user_id, node_id, harness, station_key, kind, display_name,

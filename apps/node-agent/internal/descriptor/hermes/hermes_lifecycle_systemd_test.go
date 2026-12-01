@@ -52,9 +52,9 @@ func TestHermesUnitName(t *testing.T) {
 		want string
 	}{
 		{"hermes", "hermes-gateway.service"},
-		{"hermes:analyst-echo", "hermes-gateway-analyst-echo.service"},
+		{"hermes:analyst-hazel", "hermes-gateway-analyst-hazel.service"},
 		{"hermes:my-profile", "hermes-gateway-my-profile.service"},
-		{"hermes:coder-kai", "hermes-gateway-coder-kai.service"},
+		{"hermes:coder-elm", "hermes-gateway-coder-elm.service"},
 	}
 	for _, tc := range cases {
 		got := hermesUnitName(tc.key)
@@ -64,8 +64,8 @@ func TestHermesUnitName(t *testing.T) {
 	}
 }
 
-// TestHermesStop_KnownUnit_UsesSystemctl asserts that Stop("hermes:analyst-echo")
-// invokes "systemctl --user stop hermes-gateway-analyst-echo.service" when the
+// TestHermesStop_KnownUnit_UsesSystemctl asserts that Stop("hermes:analyst-hazel")
+// invokes "systemctl --user stop hermes-gateway-analyst-hazel.service" when the
 // unit is present in the user session.
 func TestHermesStop_KnownUnit_UsesSystemctl(t *testing.T) {
 	tmpDir := t.TempDir()
@@ -73,13 +73,13 @@ func TestHermesStop_KnownUnit_UsesSystemctl(t *testing.T) {
 	prependPath(t, tmpDir)
 
 	h := &Descriptor{home: t.TempDir()}
-	if err := h.Stop("hermes:analyst-echo"); err != nil {
+	if err := h.Stop("hermes:analyst-hazel"); err != nil {
 		t.Fatalf("Stop with known unit: unexpected error: %v", err)
 	}
 
 	log := readLog(t, sysLog)
-	if !strings.Contains(log, "--user stop hermes-gateway-analyst-echo.service") {
-		t.Errorf("expected 'systemctl --user stop hermes-gateway-analyst-echo.service' in log, got:\n%s", log)
+	if !strings.Contains(log, "--user stop hermes-gateway-analyst-hazel.service") {
+		t.Errorf("expected 'systemctl --user stop hermes-gateway-analyst-hazel.service' in log, got:\n%s", log)
 	}
 	// Confirm the existence check (cat) was run before the stop.
 	if !strings.Contains(log, "cat") {
@@ -97,7 +97,7 @@ func TestHermesStop_AbsentUnit_FallsBackToPgrep(t *testing.T) {
 	prependPath(t, tmpDir)
 
 	h := &Descriptor{home: t.TempDir()}
-	err := h.Stop("hermes:analyst-echo")
+	err := h.Stop("hermes:analyst-hazel")
 	// Stop must return an error: the unit is absent so we fall back to pgrep,
 	// which finds no running process.
 	if err == nil {
@@ -114,13 +114,13 @@ func TestHermesStop_AbsentUnit_FallsBackToPgrep(t *testing.T) {
 	if pgrepContent == "" {
 		t.Error("expected pgrep to be invoked as fallback, but pgrep.log is empty")
 	}
-	if !strings.Contains(pgrepContent, "analyst-echo") {
-		t.Errorf("pgrep fallback should include 'analyst-echo' in the pattern; log:\n%s", pgrepContent)
+	if !strings.Contains(pgrepContent, "analyst-hazel") {
+		t.Errorf("pgrep fallback should include 'analyst-hazel' in the pattern; log:\n%s", pgrepContent)
 	}
 }
 
-// TestHermesStart_KnownUnit_UsesSystemctl asserts that Start("hermes:analyst-echo")
-// invokes "systemctl --user start hermes-gateway-analyst-echo.service" when the
+// TestHermesStart_KnownUnit_UsesSystemctl asserts that Start("hermes:analyst-hazel")
+// invokes "systemctl --user start hermes-gateway-analyst-hazel.service" when the
 // unit is present in the user session (regardless of startCmd).
 func TestHermesStart_KnownUnit_UsesSystemctl(t *testing.T) {
 	tmpDir := t.TempDir()
@@ -128,13 +128,13 @@ func TestHermesStart_KnownUnit_UsesSystemctl(t *testing.T) {
 	prependPath(t, tmpDir)
 
 	h := &Descriptor{home: t.TempDir()} // no startCmd — unit path takes over
-	if err := h.Start("hermes:analyst-echo"); err != nil {
+	if err := h.Start("hermes:analyst-hazel"); err != nil {
 		t.Fatalf("Start with known unit: unexpected error: %v", err)
 	}
 
 	log := readLog(t, sysLog)
-	if !strings.Contains(log, "--user start hermes-gateway-analyst-echo.service") {
-		t.Errorf("expected 'systemctl --user start hermes-gateway-analyst-echo.service' in log, got:\n%s", log)
+	if !strings.Contains(log, "--user start hermes-gateway-analyst-hazel.service") {
+		t.Errorf("expected 'systemctl --user start hermes-gateway-analyst-hazel.service' in log, got:\n%s", log)
 	}
 }
 
@@ -149,7 +149,7 @@ func TestHermesStart_AbsentUnit_FallsBackToStartCmd(t *testing.T) {
 	// With a startCmd configured, Start must run it (not the native fallback).
 	marker := filepath.Join(tmpDir, "startcmd-ran")
 	h := &Descriptor{home: t.TempDir(), startCmd: "touch " + marker}
-	if err := h.Start("hermes:analyst-echo"); err != nil {
+	if err := h.Start("hermes:analyst-hazel"); err != nil {
 		t.Fatalf("Start with absent unit + startCmd: unexpected error: %v", err)
 	}
 

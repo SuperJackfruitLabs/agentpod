@@ -31,7 +31,7 @@ const clean = (s: string): string => s.toLowerCase().replace(ILLEGAL, "-");
  * which made `a_b` + `c` and `a` + `b_c` distinct in practice but not in
  * principle — two illegal characters in a row still produced `__` inside a half.
  * Excluding `_` from the alphabet is the version that cannot collide, and it
- * reads better: `molt-bot_hermes-analyst-echo`.
+ * reads better: `golf_hermes-analyst-hazel`.
  */
 export function localpartFor(nodeName: string, stationKey: string): string {
   return `${clean(nodeName)}_${clean(stationKey)}`;

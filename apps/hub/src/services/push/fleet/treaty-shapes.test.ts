@@ -49,13 +49,13 @@ const step = (roomId: string, name: string, title: string, completed: number, to
 /** The fleets whose cards differ in shape, by what they show. */
 const FLEETS: Record<string, FleetState> = {
   "a quiet fleet": emptyFleet(),
-  "one agent starting a turn": run([started("!a:hs", "Lyra", T0)]),
-  "one agent mid-turn with tool counts": run([started("!a:hs", "Lyra", T0), step("!a:hs", "Lyra", "Running the tests", 2, 5, T0 + 1_000)]),
-  "a thinking agent with no tools yet": run([{ type: "thinking", roomId: "!a:hs", name: "Lyra", at: T0 }]),
-  "a finished turn": run([started("!a:hs", "Lyra", T0), { type: "turn-finished", roomId: "!a:hs", name: "Lyra", total: 3, failed: 0, at: T0 + 5_000 }]),
+  "one agent starting a turn": run([started("!a:hs", "Iris", T0)]),
+  "one agent mid-turn with tool counts": run([started("!a:hs", "Iris", T0), step("!a:hs", "Iris", "Running the tests", 2, 5, T0 + 1_000)]),
+  "a thinking agent with no tools yet": run([{ type: "thinking", roomId: "!a:hs", name: "Iris", at: T0 }]),
+  "a finished turn": run([started("!a:hs", "Iris", T0), { type: "turn-finished", roomId: "!a:hs", name: "Iris", total: 3, failed: 0, at: T0 + 5_000 }]),
   "a failed turn": run([
-    started("!a:hs", "Lyra", T0),
-    { type: "turn-finished", roomId: "!a:hs", name: "Lyra", total: 3, failed: 1, failedAt: 2, errored: true, at: T0 + 5_000 },
+    started("!a:hs", "Iris", T0),
+    { type: "turn-finished", roomId: "!a:hs", name: "Iris", total: 3, failed: 1, failedAt: 2, errored: true, at: T0 + 5_000 },
   ]),
   "a permission waiting on you": run([
     started("!r:hs", "Ray", T0),

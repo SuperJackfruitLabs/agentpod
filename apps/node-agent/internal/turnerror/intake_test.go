@@ -25,7 +25,7 @@ func shortDir(t *testing.T) string {
 }
 
 func TestFrameWrapsAReportUnchanged(t *testing.T) {
-	line := []byte(`{"harnessSessionKey":"agent:krishna:main","error":{"message":"quota","provider":"kimi-coding"}}`)
+	line := []byte(`{"harnessSessionKey":"agent:fern:main","error":{"message":"quota","provider":"kimi-coding"}}`)
 	frame, err := Frame(line)
 	if err != nil {
 		t.Fatalf("Frame: %v", err)
@@ -46,10 +46,10 @@ func TestFrameWrapsAReportUnchanged(t *testing.T) {
 }
 
 // A plugin says a run it reported ended well after all — the fallback
-// answered, or chose silence (krishna, 2026-09-26 08:56). No error to carry.
+// answered, or chose silence (fern, 2026-09-26 08:56). No error to carry.
 func TestFrameCarriesAResolutionWithoutAnError(t *testing.T) {
 	for _, r := range []string{"answered", "silent"} {
-		line := []byte(`{"harnessSessionKey":"agent:krishna:main","resolution":"` + r + `"}`)
+		line := []byte(`{"harnessSessionKey":"agent:fern:main","resolution":"` + r + `"}`)
 		if _, err := Frame(line); err != nil {
 			t.Errorf("resolution %q refused: %v", r, err)
 		}
@@ -117,7 +117,7 @@ func TestIntakeForwardsAReportAndSaysOK(t *testing.T) {
 	out := make(chan []byte, 4)
 	_, path := startIntake(t, out)
 
-	reply := send(t, path, `{"harnessSessionKey":"agent:krishna:main","error":{"message":"quota"}}`)
+	reply := send(t, path, `{"harnessSessionKey":"agent:fern:main","error":{"message":"quota"}}`)
 	if reply != "ok" {
 		t.Fatalf("reply = %q, want ok", reply)
 	}

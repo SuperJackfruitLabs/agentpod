@@ -69,7 +69,7 @@ beforeAll(async () => {
     VALUES (${NODE}, ${tenant}, ${USER}, 'query-box', 'query-box', 'linux', 'amd64', 2, 'online', 'x', now())`;
   await rawSql`
     INSERT INTO stations (id, tenant_id, user_id, node_id, harness, station_key, kind, display_name, capabilities, principal_id, adopted_at, created_at)
-    VALUES (${STATION}, ${tenant}, ${USER}, ${NODE}, 'openclaw', 'openclaw:krishna', 'leaf', 'krishna',
+    VALUES (${STATION}, ${tenant}, ${USER}, ${NODE}, 'openclaw', 'openclaw:fern', 'leaf', 'fern',
             '["acp"]'::jsonb, ${AGENT_PRINCIPAL}, now(), now())`;
 });
 
@@ -89,7 +89,7 @@ afterAll(async () => {
 // (`names.ts`'s `bridgeUserId`), not from `(nodeName, stationKey)` — only the
 // room ALIAS is still station-derived.
 const REAL_USER = bridgeUserId("matrix-queries-it-agent", DOMAIN);
-const REAL_ALIAS = bridgeAlias("query-box", "openclaw:krishna", DOMAIN);
+const REAL_ALIAS = bridgeAlias("query-box", "openclaw:fern", DOMAIN);
 
 describe("GET /_matrix/app/v1/users/:userId", () => {
   test("claims a user that maps to an adopted station", async () => {
@@ -107,7 +107,7 @@ describe("GET /_matrix/app/v1/users/:userId", () => {
   });
 
   test("disclaims a user outside our namespace entirely", async () => {
-    const res = await get("/users/%40rakesh%3Aid.agentpod.dev");
+    const res = await get("/users/%40robin%3Aid.agentpod.dev");
     expect(res.status).toBe(404);
   });
 
@@ -141,7 +141,7 @@ describe("GET /_matrix/app/v1/rooms/:alias", () => {
   test("a station on a different node is a different room", async () => {
     // The node is in the name because station keys repeat. An alias naming
     // another node must not resolve to this station.
-    const otherNode = bridgeAlias("some-other-box", "openclaw:krishna", DOMAIN);
+    const otherNode = bridgeAlias("some-other-box", "openclaw:fern", DOMAIN);
     const res = await get(`/rooms/${encodeURIComponent(otherNode)}`);
     expect(res.status).toBe(404);
   });

@@ -1,8 +1,8 @@
 import { test, expect } from "bun:test";
 import { Station, StationHealth, FsEntry, Capability } from "../src/index";
 test("Station parses with a capability list", () => {
-  const s = Station.parse({ key:"hermes:coder-kai", harness:"hermes", kind:"composite",
-    displayName:"coder-kai", parentKey:"hermes", workspacePath:"/root/.hermes/profiles/coder-kai",
+  const s = Station.parse({ key:"hermes:coder-elm", harness:"hermes", kind:"composite",
+    displayName:"coder-elm", parentKey:"hermes", workspacePath:"/root/.hermes/profiles/coder-elm",
     capabilities:["health","logs","fs.read"] });
   expect(s.capabilities).toContain("logs");
 });

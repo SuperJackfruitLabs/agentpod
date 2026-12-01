@@ -120,7 +120,7 @@ test("renders a row per node: the name it is known by, its hostname, and its lin
 
   await waitFor(() => {
     // The NAME leads, as it does in the roster rail and on the muster — the
-    // fleet knows a machine as "superchotu", not as its FQDN. The hostname is
+    // fleet knows a machine as "hotel", not as its FQDN. The hostname is
     // still there, under it.
     expect(getByText("vps1")).toBeTruthy();
     expect(getByText("vps2")).toBeTruthy();
@@ -479,8 +479,8 @@ test("?action= the same value re-appearing WITHOUT an intervening action-less st
 const behindNode = {
   ...mockNodes[0],
   id: "node_behind",
-  name: "molt-bot",
-  hostname: "molt-bot.example.com",
+  name: "golf",
+  hostname: "golf.example.com",
   agentVersion: "v0.1.22",
   latestVersion: "v0.1.26",
   updateAvailable: true,
@@ -512,7 +512,7 @@ test("rolling out calls the hub once and reports what happened", async () => {
     ok: true,
     summary: { updated: 1, "no-op": 0, skipped: 2, failed: 0 },
     results: [
-      { nodeId: "node_behind", name: "molt-bot", outcome: "updated", tag: "v0.1.26" },
+      { nodeId: "node_behind", name: "golf", outcome: "updated", tag: "v0.1.26" },
     ],
   });
 
@@ -536,7 +536,7 @@ test("a node that failed is reported as a failure, never as success", async () =
     results: [
       {
         nodeId: "node_behind",
-        name: "molt-bot",
+        name: "golf",
         outcome: "failed",
         error: "checksum mismatch",
       },

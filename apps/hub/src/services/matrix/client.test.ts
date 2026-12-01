@@ -114,7 +114,7 @@ describe("acting as a station", () => {
     // Every PUT to /displayname makes the homeserver write a fresh
     // m.room.member event into every room the agent is in — tuwunel does so
     // even when the name is identical. Provisioning runs on every node
-    // reconnect, so krishna's room collected eight "updated their membership"
+    // reconnect, so fern's room collected eight "updated their membership"
     // lines on 2026-09-24 whose displayname equalled prev_content's.
     replies = [
       { status: 400, body: { errcode: "M_USER_IN_USE" } },
@@ -198,10 +198,10 @@ describe("acting as a station", () => {
   });
 
   test("an invite is sent by the room's agent, not by the bridge bot", async () => {
-    await client().invite(USER, ROOM, "@rakesh:id.agentpod.dev");
+    await client().invite(USER, ROOM, "@robin:id.agentpod.dev");
 
     expect(calls[0]!.url).toContain(`user_id=${encodeURIComponent(USER)}`);
-    expect(calls[0]!.body).toEqual({ user_id: "@rakesh:id.agentpod.dev" });
+    expect(calls[0]!.body).toEqual({ user_id: "@robin:id.agentpod.dev" });
   });
 });
 
@@ -469,7 +469,7 @@ describe("account data — the read-modify-write m.direct needs", () => {
     replies = [{ status: 400, body: { errcode: "M_EXCLUSIVE", error: "User is not in namespace." } }];
 
     const err = await client()
-      .getAccountData("@rakesh:id.agentpod.dev", "m.direct")
+      .getAccountData("@robin:id.agentpod.dev", "m.direct")
       .catch((e: unknown) => e);
 
     expect(isMatrixExclusiveNamespace(err)).toBe(true);

@@ -66,17 +66,17 @@ func (f *fakeHomeserver) server(t *testing.T) *httptest.Server {
 func avatarDeps(hs string, content []byte, truncated bool) MatrixAvatarDeps {
 	return MatrixAvatarDeps{
 		HarnessFor: func(string) (string, error) { return "hermes", nil },
-		Resolver:   WorkspaceFunc(func(string) (string, error) { return "/root/.hermes/profiles/coder-kai", nil }),
+		Resolver:   WorkspaceFunc(func(string) (string, error) { return "/root/.hermes/profiles/coder-elm", nil }),
 		ReadFile: func(key, path string, maxBytes int64) ([]byte, bool, error) {
 			return content, truncated, nil
 		},
 		Login: func(string) (MatrixLogin, error) {
-			return MatrixLogin{Homeserver: hs, UserID: "@agent_coder-kai:id.agentpod.dev", AccessToken: avatarTestToken}, nil
+			return MatrixLogin{Homeserver: hs, UserID: "@agent_coder-elm:id.agentpod.dev", AccessToken: avatarTestToken}, nil
 		},
 	}
 }
 
-const avatarParams = `{"key":"hermes:coder-kai","path":"pfp.png"}`
+const avatarParams = `{"key":"hermes:coder-elm","path":"pfp.png"}`
 
 func TestMatrixAvatarPassesOtherVerbsThrough(t *testing.T) {
 	h := NewMatrixAvatarHandler(matrixAdoptPassthrough(), avatarDeps("http://unused", pngBytes, false))
@@ -96,13 +96,13 @@ func TestMatrixAvatarUploadsAndSetsWithTheHarnessToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := got.(matrixAvatarResult)
-	if res.MatrixID != "@agent_coder-kai:id.agentpod.dev" || res.MXC != "mxc://id.agentpod.dev/abc123" {
+	if res.MatrixID != "@agent_coder-elm:id.agentpod.dev" || res.MXC != "mxc://id.agentpod.dev/abc123" {
 		t.Fatalf("result = %+v", res)
 	}
 	if hs.uploads != 1 || hs.uploadType != "image/png" || !bytes.Equal(hs.uploadBody, pngBytes) {
 		t.Fatalf("upload: n=%d type=%q len=%d", hs.uploads, hs.uploadType, len(hs.uploadBody))
 	}
-	if hs.avatarPath != "/_matrix/client/v3/profile/@agent_coder-kai:id.agentpod.dev/avatar_url" {
+	if hs.avatarPath != "/_matrix/client/v3/profile/@agent_coder-elm:id.agentpod.dev/avatar_url" {
 		t.Fatalf("avatar path = %q", hs.avatarPath)
 	}
 	if hs.avatarURL != "mxc://id.agentpod.dev/abc123" {
@@ -119,7 +119,7 @@ func TestMatrixAvatarRefusesWhatIsNotAnImage(t *testing.T) {
 	hs := &fakeHomeserver{}
 	srv := hs.server(t)
 	h := NewMatrixAvatarHandler(matrixAdoptPassthrough(), avatarDeps(srv.URL, []byte("MATRIX_ACCESS_TOKEN=x\n"), false))
-	_, _, err := h.Handle(t.Context(), "matrix.avatar.set", json.RawMessage(`{"key":"hermes:coder-kai","path":".env"}`), nil)
+	_, _, err := h.Handle(t.Context(), "matrix.avatar.set", json.RawMessage(`{"key":"hermes:coder-elm","path":".env"}`), nil)
 	if err == nil || !strings.Contains(err.Error(), "not an image") {
 		t.Fatalf("err = %v, want a not-an-image refusal", err)
 	}

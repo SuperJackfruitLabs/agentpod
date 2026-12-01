@@ -259,7 +259,7 @@ function deps(d: GatePendingDelivery = VARIANT_GATE, over: Partial<GateDecisionD
       outcomes.push(c);
       return null;
     },
-    displayNameFor: async () => "rakesh",
+    displayNameFor: async () => "robin",
     ...over,
   };
   return { deps: value, resolved, replies, outcomes };
@@ -362,14 +362,14 @@ describe("the receipt after a choice names the variant", () => {
   test("from the room: the label of the variant the approval bound", async () => {
     const d = deps();
     await run(answer(), d);
-    expect(d.replies[0]).toBe('Approved "With the thread" for automatic delivery by rakesh — the board has it.');
+    expect(d.replies[0]).toBe('Approved "With the thread" for automatic delivery by robin — the board has it.');
     expect(d.outcomes[0]).toMatchObject({ suite_event_type: GATE_OUTCOME_TYPE, decision: "approve_automatic", chosen_variant: { id: "thread", label: "With the thread" } });
   });
 
   test("a rejection names no variant", async () => {
     const d = deps();
     await run(answer({ option_id: "reject", subject: undefined }), d);
-    expect(d.replies[0]).toBe("Rejected by rakesh — the board has it.");
+    expect(d.replies[0]).toBe("Rejected by robin — the board has it.");
     expect(d.outcomes[0]).not.toHaveProperty("chosen_variant");
   });
 
@@ -381,12 +381,12 @@ describe("the receipt after a choice names the variant", () => {
       "!room",
       { boardId: "brd_7c1f", eventId: GATE_EVENT },
       {
-        displayNameFor: async () => "rakesh",
+        displayNameFor: async () => "robin",
         reply: async (_r, b) => replies.push(b),
         sendOutcome: async (_r, c) => outcomes.push(c),
       },
     );
-    expect(replies[0]).toBe('Approved "Short" for manual delivery by rakesh — the board has it.');
+    expect(replies[0]).toBe('Approved "Short" for manual delivery by robin — the board has it.');
     expect(outcomes[0]).toMatchObject({ chosen_variant: { id: "short", label: "Short" } });
   });
 });
@@ -460,7 +460,9 @@ describe("variant gates against the shared corpus", () => {
   });
 
   test("the receipt after a choice is what the corpus accepts", async () => {
-    const d = deps();
+    // The name is the one treaty's published corpus records (`decided_by`); the corpus is matched
+    // byte for byte, so it changes there first. Everywhere else these tests use a neutral name.
+    const d = deps(VARIANT_GATE, { displayNameFor: async () => "rakesh" });
     await run(answer(), d);
     expect(d.outcomes[0]).toEqual(outcome?.accept[0]?.content ?? {});
   });

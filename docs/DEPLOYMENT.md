@@ -432,8 +432,8 @@ the control pair: an admin can always restore their own grant from **Admin →
 Grants**. The control cannot lock you out of the control.
 
 ```sh
-agentpod:molt-bot/hermes:analyst-echo   # exactly one agent, on one host
-agentpod:molt-bot/hermes:*              # every Hermes agent on molt-bot
+agentpod:golf/hermes:analyst-hazel   # exactly one agent, on one host
+agentpod:golf/hermes:*              # every Hermes agent on golf
 agentpod:*/hermes:*                     # every Hermes agent, anywhere
 ```
 
@@ -441,8 +441,8 @@ agentpod:*/hermes:*                     # every Hermes agent, anywhere
 fleet** — uniqueness is `(node, key)`, and `opencode:c52ddf65` exists on two
 nodes right now. A grant naming only the key would let a permission written for
 a staging box silently cover production. Node **names** are unique within a
-tenant by construction: enrolment suffixes a hostname collision (`molt-bot`,
-`molt-bot-2`) and a unique index enforces it.
+tenant by construction: enrolment suffixes a hostname collision (`golf`,
+`golf-2`) and a unique index enforces it.
 
 **Two retired forms are refused when written**: an unprefixed `hermes:*` (the
 old `CONTROL_PAIR_GRANTS` format) and a two-part `agentpod:hermes:*`, which

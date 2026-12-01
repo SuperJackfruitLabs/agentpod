@@ -15,7 +15,7 @@ const { mockConnection, mockAuth, mockFleet, stopPoll, startFleetPoll } = vi.hoi
   const stopPoll = vi.fn();
   return {
     mockConnection: { apiUrl: "https://hub.agentpod.dev", isConnected: true, reachable: true },
-    mockAuth: { initials: "RG" },
+    mockAuth: { initials: "RE" },
     mockFleet: {
       agents: [],
       nodes: [],

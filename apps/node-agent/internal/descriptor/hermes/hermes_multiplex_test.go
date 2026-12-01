@@ -16,7 +16,7 @@ import (
 //	multiplex    ONE `hermes gateway run` serves every profile
 //	             (`gateway.multiplex_profiles: true`). No profile has a process of its own.
 //
-// Guild migrated to multiplex on 2026-10-02 and every station on it immediately read
+// Foxtrot migrated to multiplex on 2026-10-02 and every station on it immediately read
 // `stopped`, uptime null, 0 MB — because the only path that reported a profile via the root
 // gateway was `servesRootGateway`, which matches on a SHARED MATRIX IDENTITY. Multiplexed
 // profiles each keep their own `@agent_<name>` identity, so it returned false for all of
@@ -45,8 +45,8 @@ func multiplexHome(t *testing.T, gatewayBlock string) string {
 		}
 	}
 	writeEnv(home, "@host:id.agentpod.dev")
-	writeEnv(filepath.Join(home, "profiles", "artistic-lyra"), "@agent_artistic-lyra:id.agentpod.dev")
-	writeEnv(filepath.Join(home, "profiles", "coder-kai"), "@agent_coder-kai:id.agentpod.dev")
+	writeEnv(filepath.Join(home, "profiles", "artistic-iris"), "@agent_artistic-iris:id.agentpod.dev")
+	writeEnv(filepath.Join(home, "profiles", "coder-elm"), "@agent_coder-elm:id.agentpod.dev")
 
 	if gatewayBlock != "" {
 		if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(gatewayBlock), 0o644); err != nil {
@@ -151,7 +151,7 @@ func TestDetectKeepsLifecycleWhenStandalone(t *testing.T) {
 // problem that does not exist.
 func TestStartRefusesUnderMultiplex(t *testing.T) {
 	h := NewHermes(multiplexHome(t, "gateway:\n  multiplex_profiles: true\n"))
-	err := h.(*Descriptor).Start("hermes:artistic-lyra")
+	err := h.(*Descriptor).Start("hermes:artistic-iris")
 	if err == nil {
 		t.Fatal("Start succeeded under multiplex; it must refuse")
 	}
@@ -172,7 +172,7 @@ func TestStartRefusesUnderMultiplex(t *testing.T) {
 // through a migration — or one where an operator started a standalone gateway by hand —
 // reporting what is actually true rather than what the config implies.
 func TestProbeTargetOrdering(t *testing.T) {
-	const key = "hermes:artistic-lyra"
+	const key = "hermes:artistic-iris"
 	for _, tc := range []struct {
 		name              string
 		perProfileRunning bool

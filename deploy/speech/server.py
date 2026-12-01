@@ -6,7 +6,7 @@ each need only their existing OpenAI speech client pointed here. Kokoro-82M
 (kokoro-onnx, fp32) on CPU, after `speech_text.to_speech` has turned the
 reply's markdown, numbers and abbreviations into words.
 
-Why these choices (benchmarked on foundry, 2026-09-29, Ryzen 5 3600, no GPU;
+Why these choices (benchmarked on delta, 2026-09-29, Ryzen 5 3600, no GPU;
 deploy/speech/BENCHMARK.md has the numbers):
 - Kokoro, chosen by ear over Supertonic 3, Pocket TTS, Soprano, Kitten,
   MOSS-TTS-Nano and NeuTTS Air. ~3.9x realtime, ~1.45 GB.

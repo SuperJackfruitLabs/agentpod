@@ -18,13 +18,13 @@ func TestConformance(t *testing.T) {
 		w := w
 		t.Run(w.Harness()+"/round trip", func(t *testing.T) {
 			dir := seedProfile(t, w.Harness())
-			if err := w.Write(dir, "@agent_writer-quill:id.agentpod.dev", "syt_token"); err != nil {
+			if err := w.Write(dir, "@agent_writer-jasmine:id.agentpod.dev", "syt_token"); err != nil {
 				t.Fatal(err)
 			}
 			// Read back with the REAL reader. This is the assertion that
 			// catches a writer targeting a file its harness does not load.
 			got := descriptor.MatrixIDFromProfile(dir, "")
-			if got == nil || *got != "@agent_writer-quill:id.agentpod.dev" {
+			if got == nil || *got != "@agent_writer-jasmine:id.agentpod.dev" {
 				t.Fatalf("reader did not see the written identity: %v", got)
 			}
 		})
@@ -101,7 +101,7 @@ func TestConformance(t *testing.T) {
 			// nothing to do with Matrix.
 			dir := seedProfile(t, w.Harness())
 			before := readAllFiles(t, dir)
-			if err := w.Write(dir, "@agent_writer-quill:id.agentpod.dev", "syt_token"); err != nil {
+			if err := w.Write(dir, "@agent_writer-jasmine:id.agentpod.dev", "syt_token"); err != nil {
 				t.Fatal(err)
 			}
 			after := readAllFiles(t, dir)

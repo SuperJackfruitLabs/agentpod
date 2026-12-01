@@ -46,7 +46,7 @@ const pulled = (over: Partial<DecisionPulledBackDelivery> = {}): DecisionPulledB
   boardId: BOARD,
   cardId: CARD,
   gateId: GATE,
-  pulledBackBy: "prn_rakesh",
+  pulledBackBy: "prn_robin",
   at: "2026-11-16T08:40:00.000Z",
   comment: "wrong image",
   ...over,
@@ -64,7 +64,7 @@ function fakeDeps(over: Partial<GateHoldDeps> = {}) {
       events.push({ userId, roomId, type, content });
       return `$hold-event${events.length}`;
     },
-    displayNameFor: async (id) => (id === "prn_rakesh" ? "rakesh" : null),
+    displayNameFor: async (id) => (id === "prn_robin" ? "robin" : null),
     tenantsForBoard: async () => [BOOTSTRAP_TENANT_ID],
     ...over,
   };
@@ -167,7 +167,7 @@ describe("a held approval pulled back", () => {
     const { deps, texts, events } = fakeDeps();
     expect(await handleDecisionPulledBack(pulled(), deps)).toEqual({ status: "sent" });
     expect(texts).toHaveLength(1);
-    expect(texts[0]?.body).toBe("Pulled back by rakesh — returned for changes: wrong image");
+    expect(texts[0]?.body).toBe("Pulled back by robin — returned for changes: wrong image");
     expect(texts[0]?.extra?.["m.relates_to"]).toEqual({ "m.in_reply_to": { event_id: PROSE_EVENT } });
     expect(events[0]?.type).toBe(DECISION_PULLED_BACK_TYPE);
     expect(events[0]?.content).toEqual({
@@ -176,7 +176,7 @@ describe("a held approval pulled back", () => {
       gate_id: GATE,
       board_id: BOARD,
       card_id: CARD,
-      pulled_back_by: "rakesh",
+      pulled_back_by: "robin",
       comment: "wrong image",
       at: "2026-11-16T08:40:00.000Z",
       "m.relates_to": { rel_type: "m.reference", event_id: GATE_EVENT },
@@ -188,7 +188,7 @@ describe("a held approval pulled back", () => {
     await handleDecisionPulledBack(pulled(), deps);
     expect(texts[0]?.body).toBe("Pulled back — returned for changes: wrong image");
     expect(events[0]?.content.pulled_back_by).toBeNull();
-    expect(JSON.stringify(events[0]?.content)).not.toContain("prn_rakesh");
+    expect(JSON.stringify(events[0]?.content)).not.toContain("prn_robin");
   });
 
   test("a redelivered push posts nothing twice, and is claimed apart from a release", async () => {

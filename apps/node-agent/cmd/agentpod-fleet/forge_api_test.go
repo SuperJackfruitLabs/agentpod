@@ -255,13 +255,13 @@ func TestForgeAPIListPrintsNoSecret(t *testing.T) {
 	bin := build(t)
 	h, srv := newForgeHub(t)
 	h.setList(`{"grants":[{"id":"fag_1","provider":"forgejo","instance":"https://forge.example","mode":"minted",` +
-		`"account":"chotu","repositories":["org/repo"],"preset":"issues","state":"verified","isolation":"separate-user",` +
+		`"account":"cedar","repositories":["org/repo"],"preset":"issues","state":"verified","isolation":"separate-user",` +
 		`"token":"` + testPAT + `","sealedBlob":"stk-handover-v1:AAAA","tokenHandle":{"name":"agentpod-x"}}]}`)
 	out, code := runStdin(t, bin, srv.URL, "", "stations", "forge-api", "list", "--station", "stn_1")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
-	for _, want := range []string{"fag_1", "verified", "minted", "chotu", "separate-user", "org/repo"} {
+	for _, want := range []string{"fag_1", "verified", "minted", "cedar", "separate-user", "org/repo"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("list lacks %q: %s", want, out)
 		}

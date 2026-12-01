@@ -14,7 +14,7 @@ import { attachRoomToSession, detachRoom, forgetTurnTrigger, noteTurnTrigger } f
  */
 
 const DOMAIN = "id.agentpod.dev";
-const PERSON = "@rakesh:id.agentpod.dev";
+const PERSON = "@robin:id.agentpod.dev";
 const AGENT = "@agent_ada:id.agentpod.dev";
 const ROOM = "!call:id.agentpod.dev";
 const TURN = "8d3b0a52-1c51-4c2b-9b55-2f1e0b4a6f10";

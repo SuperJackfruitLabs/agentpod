@@ -10,11 +10,11 @@ import (
 	"time"
 )
 
-// ashramLike is the shape of ashram's ~/.openclaw/openclaw.json (2026-09-25):
+// alphaLike is the shape of alpha's ~/.openclaw/openclaw.json (2026-09-25):
 // two-space indent, `meta` first, other plugins already configured, and a
 // ${VAR} string the gateway expands. Everything apn does not own must survive
 // an enable and a disable byte-for-byte in meaning and in key order.
-const ashramLike = `{
+const alphaLike = `{
   "meta": {
     "lastTouchedVersion": "2026.7.1-2"
   },
@@ -62,7 +62,7 @@ func topLevelKeys(t *testing.T, doc []byte) []string {
 }
 
 func TestEnableAddsOnlyWhatItOwns(t *testing.T) {
-	h := home(t, ashramLike)
+	h := home(t, alphaLike)
 	plan, err := PlanEnable(h, tested)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestEnableAddsOnlyWhatItOwns(t *testing.T) {
 }
 
 func TestApplyInstallsFilesAndBacksUpTheConfig(t *testing.T) {
-	h := home(t, ashramLike)
+	h := home(t, alphaLike)
 	plan, err := PlanEnable(h, tested)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestApplyInstallsFilesAndBacksUpTheConfig(t *testing.T) {
 	}
 	backup := filepath.Join(h, ".openclaw", "openclaw.json.bak-agentpod-errors-20260925T120000Z")
 	got, err := os.ReadFile(backup)
-	if err != nil || string(got) != ashramLike {
+	if err != nil || string(got) != alphaLike {
 		t.Errorf("backup missing or not the original: %v", err)
 	}
 	info, _ := os.Stat(filepath.Join(h, ".openclaw", "openclaw.json"))
@@ -147,7 +147,7 @@ func TestApplyInstallsFilesAndBacksUpTheConfig(t *testing.T) {
 }
 
 func TestDisableRemovesOnlyWhatItAdded(t *testing.T) {
-	h := home(t, ashramLike)
+	h := home(t, alphaLike)
 	plan, _ := PlanEnable(h, tested)
 	if err := Apply(plan, time.Now()); err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestDisableRemovesOnlyWhatItAdded(t *testing.T) {
 	}
 	got, _ := os.ReadFile(filepath.Join(h, ".openclaw", "openclaw.json"))
 	var before, after any
-	json.Unmarshal([]byte(ashramLike), &before)
+	json.Unmarshal([]byte(alphaLike), &before)
 	json.Unmarshal(got, &after)
 	b, _ := json.Marshal(before)
 	a, _ := json.Marshal(after)
@@ -183,7 +183,7 @@ func TestEnableRefusesAConfigItCannotReadSafely(t *testing.T) {
 }
 
 func TestEnableRefusesAnUntestedOpenClaw(t *testing.T) {
-	h := home(t, ashramLike)
+	h := home(t, alphaLike)
 	if _, err := PlanEnable(h, Gate{Allowed: false, Reason: "2026.1.1 is older than 2026.7.1-2"}); err == nil {
 		t.Fatal("enable went ahead on an untested OpenClaw")
 	}
@@ -233,7 +233,7 @@ func TestCheckOpenClaw(t *testing.T) {
 }
 
 func TestStatusSeesFilesConfigAndTheNodeIntake(t *testing.T) {
-	h := home(t, ashramLike)
+	h := home(t, alphaLike)
 	st := Observe(h)
 	if st.Installed || st.Enabled || st.IntakeListening {
 		t.Errorf("fresh home: %+v", st)
@@ -264,13 +264,13 @@ func TestStatusSeesFilesConfigAndTheNodeIntake(t *testing.T) {
 
 // Everything outside "plugins" must come back byte-for-byte: OpenClaw and its
 // operator format that file, and an inline array reflowed onto nine lines is a
-// change nobody asked for. Found against ashram's real file (2026-09-25),
+// change nobody asked for. Found against alpha's real file (2026-09-25),
 // where a whole-document re-encode touched 37 lines to change 8.
 func TestEnableTouchesOnlyThePluginsValue(t *testing.T) {
 	const cfg = `{
   "meta": { "lastTouchedVersion": "2026.7.1-2" },
   "gateway": {
-    "controlUi": { "allowedOrigins": ["http://ashram:18789", "http://superchotu:18789"] }
+    "controlUi": { "allowedOrigins": ["http://alpha:18789", "http://hotel:18789"] }
   },
   "plugins": {
     "entries": { "telegram": { "enabled": true } }

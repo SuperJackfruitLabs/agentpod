@@ -9,8 +9,8 @@ import (
 )
 
 const nodesFixture = `[
-  {"id":"node_guild","name":"guild","agentVersion":"v0.1.76","status":"online"},
-  {"id":"node_ashram","name":"ashram","agentVersion":"v0.1.76","status":"online"}
+  {"id":"node_foxtrot","name":"foxtrot","agentVersion":"v0.1.76","status":"online"},
+  {"id":"node_alpha","name":"alpha","agentVersion":"v0.1.76","status":"online"}
 ]`
 
 // fakeRolloutHub answers GET /api/nodes with nodesFixture and records the
@@ -56,7 +56,7 @@ func TestNodesStillListsTheFleet(t *testing.T) {
 	hub := &fakeRolloutHub{}
 	srv := hub.server(t)
 	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes")
-	if code != 0 || !strings.Contains(out, "node_guild") {
+	if code != 0 || !strings.Contains(out, "node_foxtrot") {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	if hub.posts != 0 {
@@ -90,13 +90,13 @@ func TestNodesUpdateNamesNodesByNameOrID(t *testing.T) {
 	bin := build(t)
 	hub := &fakeRolloutHub{}
 	srv := hub.server(t)
-	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes", "update", "--node", "guild", "--node", "node_ashram", "--force")
+	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes", "update", "--node", "foxtrot", "--node", "node_alpha", "--force")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	only, _ := hub.body["only"].([]any)
-	if len(only) != 2 || only[0] != "node_guild" || only[1] != "node_ashram" {
-		t.Fatalf("only = %v, want [node_guild node_ashram]", hub.body["only"])
+	if len(only) != 2 || only[0] != "node_foxtrot" || only[1] != "node_alpha" {
+		t.Fatalf("only = %v, want [node_foxtrot node_alpha]", hub.body["only"])
 	}
 	if hub.body["force"] != true {
 		t.Fatalf("force = %v, want true", hub.body["force"])
@@ -171,16 +171,16 @@ func (f *fakeTelemetryHub) server(t *testing.T) *httptest.Server {
 }
 
 const mixedResults = `[
- {"nodeId":"node_guild","name":"guild","status":"ok","endpoint":"http://otel:4318","enabled":true},
- {"nodeId":"node_ashram","name":"ashram","status":"offline"},
+ {"nodeId":"node_foxtrot","name":"foxtrot","status":"ok","endpoint":"http://otel:4318","enabled":true},
+ {"nodeId":"node_alpha","name":"alpha","status":"offline"},
  {"nodeId":"node_old","name":"old","status":"unsupported","error":"node v0.1.60 predates telemetry config; run ` + "`fleet nodes update`" + `"}
 ]`
 
 func TestNodesTelemetryListsEveryNode(t *testing.T) {
 	bin := build(t)
 	hub := &fakeTelemetryHub{results: `[
- {"nodeId":"node_guild","name":"guild","status":"ok","endpoint":"http://otel:4318","enabled":true},
- {"nodeId":"node_ashram","name":"ashram","status":"offline"}]`}
+ {"nodeId":"node_foxtrot","name":"foxtrot","status":"ok","endpoint":"http://otel:4318","enabled":true},
+ {"nodeId":"node_alpha","name":"alpha","status":"offline"}]`}
 	srv := hub.server(t)
 	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes", "telemetry")
 	if code != 0 {
@@ -189,7 +189,7 @@ func TestNodesTelemetryListsEveryNode(t *testing.T) {
 	if hub.gets != 1 || hub.posts != 0 {
 		t.Fatalf("gets=%d posts=%d", hub.gets, hub.posts)
 	}
-	for _, want := range []string{"guild", "enabled", "http://otel:4318", "ashram", "offline"} {
+	for _, want := range []string{"foxtrot", "enabled", "http://otel:4318", "alpha", "offline"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q: %s", want, out)
 		}
@@ -211,7 +211,7 @@ func TestNodesTelemetryListShowsDisabledAndUnsupportedReason(t *testing.T) {
 
 func TestNodesTelemetryDisabledNode(t *testing.T) {
 	bin := build(t)
-	hub := &fakeTelemetryHub{results: `[{"nodeId":"node_guild","name":"guild","status":"ok","endpoint":"","enabled":false}]`}
+	hub := &fakeTelemetryHub{results: `[{"nodeId":"node_foxtrot","name":"foxtrot","status":"ok","endpoint":"","enabled":false}]`}
 	srv := hub.server(t)
 	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes", "telemetry")
 	if code != 0 || !strings.Contains(out, "disabled") {
@@ -224,8 +224,8 @@ func TestNodesTelemetryDisabledNode(t *testing.T) {
 func TestNodesTelemetryShowsRunningEndpointWhenItDiffers(t *testing.T) {
 	bin := build(t)
 	hub := &fakeTelemetryHub{results: `[
- {"nodeId":"node_guild","name":"guild","status":"ok","endpoint":"http://new:4318","enabled":true,"effective":"http://old:4318"},
- {"nodeId":"node_ashram","name":"ashram","status":"ok","endpoint":"http://same:4318","enabled":true,"effective":"http://same:4318"}]`}
+ {"nodeId":"node_foxtrot","name":"foxtrot","status":"ok","endpoint":"http://new:4318","enabled":true,"effective":"http://old:4318"},
+ {"nodeId":"node_alpha","name":"alpha","status":"ok","endpoint":"http://same:4318","enabled":true,"effective":"http://same:4318"}]`}
 	srv := hub.server(t)
 	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes", "telemetry")
 	if code != 0 {
@@ -242,8 +242,8 @@ func TestNodesTelemetryShowsRunningEndpointWhenItDiffers(t *testing.T) {
 func TestNodesTelemetrySetEndpointFleetWide(t *testing.T) {
 	bin := build(t)
 	hub := &fakeTelemetryHub{results: `[
- {"nodeId":"node_guild","name":"guild","status":"changed","endpoint":"http://otel:4318","enabled":true,"restarting":true},
- {"nodeId":"node_ashram","name":"ashram","status":"unchanged","endpoint":"http://otel:4318","enabled":true}]`}
+ {"nodeId":"node_foxtrot","name":"foxtrot","status":"changed","endpoint":"http://otel:4318","enabled":true,"restarting":true},
+ {"nodeId":"node_alpha","name":"alpha","status":"unchanged","endpoint":"http://otel:4318","enabled":true}]`}
 	srv := hub.server(t)
 	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes", "telemetry", "--endpoint", "http://otel:4318")
 	if code != 0 {
@@ -265,9 +265,9 @@ func TestNodesTelemetrySetEndpointFleetWide(t *testing.T) {
 
 func TestNodesTelemetryOffForNamedNodes(t *testing.T) {
 	bin := build(t)
-	hub := &fakeTelemetryHub{results: `[{"nodeId":"node_guild","name":"guild","status":"changed","enabled":false,"restarting":true}]`}
+	hub := &fakeTelemetryHub{results: `[{"nodeId":"node_foxtrot","name":"foxtrot","status":"changed","enabled":false,"restarting":true}]`}
 	srv := hub.server(t)
-	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes", "telemetry", "--node", "guild", "--off")
+	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes", "telemetry", "--node", "foxtrot", "--off")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
@@ -275,16 +275,16 @@ func TestNodesTelemetryOffForNamedNodes(t *testing.T) {
 		t.Fatalf("body = %v", hub.body)
 	}
 	only, _ := hub.body["only"].([]any)
-	if len(only) != 1 || only[0] != "node_guild" {
+	if len(only) != 1 || only[0] != "node_foxtrot" {
 		t.Fatalf("only = %v", hub.body["only"])
 	}
 }
 
 func TestNodesTelemetrySetFailsWhenAnyNodeIsNotApplied(t *testing.T) {
 	for name, row := range map[string]string{
-		"failed":      `{"nodeId":"node_guild","name":"guild","status":"failed","error":"boom"}`,
-		"unsupported": `{"nodeId":"node_guild","name":"guild","status":"unsupported","error":"old"}`,
-		"offline":     `{"nodeId":"node_guild","name":"guild","status":"offline"}`,
+		"failed":      `{"nodeId":"node_foxtrot","name":"foxtrot","status":"failed","error":"boom"}`,
+		"unsupported": `{"nodeId":"node_foxtrot","name":"foxtrot","status":"unsupported","error":"old"}`,
+		"offline":     `{"nodeId":"node_foxtrot","name":"foxtrot","status":"offline"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			bin := build(t)
@@ -307,7 +307,7 @@ func TestNodesTelemetryRefusesBadArgumentsBeforeTheHub(t *testing.T) {
 		"both":        {"--endpoint", "http://x:4318", "--off"},
 		"bad scheme":  {"--endpoint", "ftp://x"},
 		"injection":   {"--endpoint", "http://x\nFOO=bar"},
-		"node alone":  {"--node", "guild"},
+		"node alone":  {"--node", "foxtrot"},
 		"stray arg":   {"--off", "extra"},
 		"empty value": {"--endpoint", ""},
 	} {
@@ -358,8 +358,8 @@ func TestNodesUsageMentionsTelemetry(t *testing.T) {
 func TestNodesTelemetryShowsUnitState(t *testing.T) {
 	bin := build(t)
 	hub := &fakeTelemetryHub{results: `[
- {"nodeId":"node_guild","name":"guild","status":"ok","endpoint":"http://foundry:4318","enabled":true,"effective":"","unit":"drifted"},
- {"nodeId":"node_ashram","name":"ashram","status":"ok","endpoint":"http://foundry:4318","enabled":true,"effective":"","unit":"current"}]`}
+ {"nodeId":"node_foxtrot","name":"foxtrot","status":"ok","endpoint":"http://delta:4318","enabled":true,"effective":"","unit":"drifted"},
+ {"nodeId":"node_alpha","name":"alpha","status":"ok","endpoint":"http://delta:4318","enabled":true,"effective":"","unit":"current"}]`}
 	srv := hub.server(t)
 	out, code := run(t, bin, rolloutEnv(srv.URL), "nodes", "telemetry")
 	if code != 0 {

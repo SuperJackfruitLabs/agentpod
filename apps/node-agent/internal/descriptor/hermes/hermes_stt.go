@@ -22,7 +22,7 @@ import (
 type HermesSTTSetting struct {
 	Enabled bool
 	// URL is the service's base URL WITHOUT the OpenAI `/v1` path, the way the
-	// hub stores it (e.g. http://100.78.52.87:8840). Hermes's OpenAI STT client
+	// hub stores it (e.g. http://192.0.2.87:8840). Hermes's OpenAI STT client
 	// wants the `/v1` base; hermesSTTBaseURL adds it.
 	URL    string
 	APIKey string

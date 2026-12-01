@@ -12,7 +12,7 @@ import { createCallWatcher, parseCallMember, type CallRoom } from "./call-member
  */
 
 const DOMAIN = "id.agentpod.dev";
-const PERSON = "@rakesh:id.agentpod.dev";
+const PERSON = "@robin:id.agentpod.dev";
 const AGENT = "@agent_ada:id.agentpod.dev";
 const ROOM = "!call:id.agentpod.dev";
 
@@ -85,7 +85,7 @@ describe("parseCallMember", () => {
   test("a state key naming somebody other than its sender is not a call", () => {
     expect(parseCallMember(member({ stateKey: `_@someone-else:id.agentpod.dev_DEV_m.call` }), DOMAIN)).toBeNull();
     // A prefix of the sender's id is not the sender.
-    expect(parseCallMember(member({ stateKey: `_@rakesh:id.agentpod.devx_DEV_m.call` }), DOMAIN)).toBeNull();
+    expect(parseCallMember(member({ stateKey: `_@robin:id.agentpod.devx_DEV_m.call` }), DOMAIN)).toBeNull();
     expect(parseCallMember(member({ stateKey: PERSON }), DOMAIN)).toBeNull();
   });
 

@@ -6,7 +6,7 @@
 // Everything else is local and fake: a provider that answers with Kimi's real
 // 403 and opencode-go's real 400, and a stand-in for the AgentPod node's
 // intake socket. The turn is driven over ACP exactly as the node drives it
-// (`openclaw acp --no-prefix-cwd --session agent:krishna:main`), so this is the
+// (`openclaw acp --no-prefix-cwd --session agent:fern:main`), so this is the
 // production path, not a unit of it.
 //
 // It asserts three things:
@@ -28,10 +28,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PLUGIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OPENCLAW = process.env.OPENCLAW_BIN || "openclaw";
-const SESSION_KEY = "agent:krishna:main";
+const SESSION_KEY = "agent:fern:main";
 // SCENARIO=failure (default): every model fails; one report of every attempt.
 // SCENARIO=silent: Kimi fails, then a fallback slower than the plugin's quiet
-// window answers NO_REPLY — krishna, 2026-09-26 08:56. The failure goes out,
+// window answers NO_REPLY — fern, 2026-09-26 08:56. The failure goes out,
 // then a resolution saying the run ended in deliberate silence.
 const SCENARIO = process.env.SCENARIO === "silent" ? "silent" : "failure";
 
@@ -138,7 +138,7 @@ async function main() {
           model: { primary: "fakeq/quota", fallbacks: [SCENARIO === "silent" ? "fakec/silent" : "fakeb/bad"] },
           workspace: path.join(home, "ws"),
         },
-        list: [{ id: "krishna", default: true, workspace: path.join(home, "ws") }],
+        list: [{ id: "fern", default: true, workspace: path.join(home, "ws") }],
       },
       gateway: { port, mode: "local", bind: "loopback", auth: { mode: "token", token: "contract-token" } },
       // What `apn openclaw-errors` writes: the plugin's directory, enabled, and

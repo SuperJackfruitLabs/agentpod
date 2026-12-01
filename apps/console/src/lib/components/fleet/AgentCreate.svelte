@@ -10,7 +10,7 @@
    * Two shapes, one component:
    *  - `station` fixed: "Create an agent for this station." There is
    *    nothing to pick — the target is already decided, and the handle
-   *    pre-fills from the station key (`hermes:writer-quill` → `writer-quill`,
+   *    pre-fills from the station key (`hermes:writer-jasmine` → `writer-jasmine`,
    *    the part an operator would actually type).
    *  - `station` absent, `stationOptions` given: the same action reached
    *    from /agents, offered a pick among the stations that are currently

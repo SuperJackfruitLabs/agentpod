@@ -1,6 +1,6 @@
 """
 The real model, end to end. Slow and needs the model files, so it is not
-part of the default run (see pytest.ini); on foundry:
+part of the default run (see pytest.ini); on delta:
 
     SPEECH_MODEL=/root/tts-bench/kokoro-v1.0.onnx \
     SPEECH_VOICES=/root/tts-bench/voices-v1.0.bin \

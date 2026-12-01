@@ -8,8 +8,8 @@ import { render, fireEvent, within } from "@testing-library/svelte";
 const { mockPage, mockAuth, mockLogout, mockGoto } = vi.hoisted(() => ({
   mockPage: { url: new URL("https://console.test/") },
   mockAuth: {
-    initials: "RG",
-    email: "rakesh@example.com" as string | null,
+    initials: "RE",
+    email: "robin@example.com" as string | null,
     user: { role: "admin" as string | null },
     isWorkspaceAdmin: true,
     isHubOperator: false,
@@ -34,7 +34,7 @@ beforeEach(() => {
   mockAuth.user = { role: "admin" };
   mockAuth.isWorkspaceAdmin = true;
   mockAuth.isHubOperator = false;
-  mockAuth.email = "rakesh@example.com";
+  mockAuth.email = "robin@example.com";
   mockLogout.mockClear();
   mockGoto.mockClear();
   document.cookie = "vk_appearance=; Max-Age=0; path=/";
@@ -116,8 +116,8 @@ describe("AccountMenu", () => {
   test("the chip shows the initials and the email", () => {
     const { getByTestId } = render(AccountMenu);
     const chip = getByTestId("account-chip");
-    expect(getByTestId("user-avatar").textContent?.trim()).toBe("RG");
-    expect(chip.textContent).toContain("rakesh@example.com");
+    expect(getByTestId("user-avatar").textContent?.trim()).toBe("RE");
+    expect(chip.textContent).toContain("robin@example.com");
     expect(chip.getAttribute("aria-expanded")).toBe("false");
     // It opens a non-modal dialog, not a menu.
     expect(chip.getAttribute("aria-haspopup")).toBe("dialog");
@@ -186,7 +186,7 @@ describe("MoreSheet", () => {
     const pages = within(sheet).getByRole("navigation", { name: "More pages" });
     expect(labels(pages)).toEqual(["Nodes", "Runtimes", "Settings", "Admin"]);
     expect(within(sheet).getByRole("button", { name: "Appearance" })).toBeTruthy();
-    expect(sheet.textContent).toContain("rakesh@example.com");
+    expect(sheet.textContent).toContain("robin@example.com");
     await fireEvent.click(within(sheet).getByRole("button", { name: "Sign out" }));
     await vi.waitFor(() => expect(mockGoto).toHaveBeenCalledWith("/login"));
   });

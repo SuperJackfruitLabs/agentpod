@@ -72,12 +72,12 @@
       "matrixId": null
     },
     {
-      "key": "hermes:coder-kai",
+      "key": "hermes:coder-elm",
       "harness": "hermes",
       "kind": "composite",
-      "displayName": "coder-kai",
+      "displayName": "coder-elm",
       "parentKey": "hermes",
-      "workspacePath": "$ROOT/hermes/.hermes/profiles/coder-kai",
+      "workspacePath": "$ROOT/hermes/.hermes/profiles/coder-elm",
       "capabilities": [
         "skills.inventory",
         "health",
@@ -96,15 +96,15 @@
         "config.manage",
         "forge.api"
       ],
-      "matrixId": "@coder-kai:id.example.dev"
+      "matrixId": "@coder-elm:id.example.dev"
     },
     {
-      "key": "hermes:research-ray",
+      "key": "hermes:research-rowan",
       "harness": "hermes",
       "kind": "composite",
-      "displayName": "research-ray",
+      "displayName": "research-rowan",
       "parentKey": "hermes",
-      "workspacePath": "$ROOT/hermes/.hermes/profiles/research-ray",
+      "workspacePath": "$ROOT/hermes/.hermes/profiles/research-rowan",
       "capabilities": [
         "skills.inventory",
         "health",
@@ -149,12 +149,12 @@
       "matrixId": null
     },
     {
-      "key": "openclaw:hanuman",
+      "key": "openclaw:dahlia",
       "harness": "openclaw",
       "kind": "composite",
-      "displayName": "hanuman",
+      "displayName": "dahlia",
       "parentKey": "openclaw",
-      "workspacePath": "$ROOT/openclaw/.openclaw/workspace/agent-workspaces/hanuman",
+      "workspacePath": "$ROOT/openclaw/.openclaw/workspace/agent-workspaces/dahlia",
       "capabilities": [
         "skills.inventory",
         "health",
@@ -174,12 +174,12 @@
       "matrixId": null
     },
     {
-      "key": "openclaw:kubera",
+      "key": "openclaw:ginkgo",
       "harness": "openclaw",
       "kind": "composite",
-      "displayName": "kubera",
+      "displayName": "ginkgo",
       "parentKey": "openclaw",
-      "workspacePath": "$ROOT/openclaw/.openclaw/workspace/agent-workspaces/kubera",
+      "workspacePath": "$ROOT/openclaw/.openclaw/workspace/agent-workspaces/ginkgo",
       "capabilities": [
         "skills.inventory",
         "health",
@@ -370,11 +370,11 @@
           "items": [
             {
               "path": "logs",
-              "size": 154,
+              "size": 156,
               "kind": "logs"
             }
           ],
-          "totalBytes": 154
+          "totalBytes": 156
         },
         "streamed": false
       },
@@ -444,22 +444,22 @@
       },
       "logs.tail": {
         "chunks": [
-          "0|2026-06-27T10:00:00Z INFO hermes gateway started\n2026-06-27T10:00:01Z INFO profile coder-kai loaded\n2026-06-27T10:00:02Z INFO profile research-ray loaded\n|false|"
+          "0|2026-06-27T10:00:00Z INFO hermes gateway started\n2026-06-27T10:00:01Z INFO profile coder-elm loaded\n2026-06-27T10:00:02Z INFO profile research-rowan loaded\n|false|"
         ],
         "result": null,
         "streamed": true
       }
     },
-    "hermes:coder-kai": {
+    "hermes:coder-elm": {
       "acp": {
         "argv": [
           "hermes",
           "-p",
-          "coder-kai",
+          "coder-elm",
           "acp",
           "--accept-hooks"
         ],
-        "dir": "$ROOT/hermes/.hermes/profiles/coder-kai",
+        "dir": "$ROOT/hermes/.hermes/profiles/coder-elm",
         "env": null
       },
       "cleanup.plan": {
@@ -545,25 +545,25 @@
       },
       "logs.tail": {
         "chunks": [
-          "0|2026-06-27T10:00:00Z INFO hermes gateway started\n2026-06-27T10:00:01Z INFO profile coder-kai loaded\n2026-06-27T10:00:02Z INFO profile research-ray loaded\n|false|",
-          "1|MATRIX_USER_ID=@coder-kai:id.example.dev\n|false|",
+          "0|2026-06-27T10:00:00Z INFO hermes gateway started\n2026-06-27T10:00:01Z INFO profile coder-elm loaded\n2026-06-27T10:00:02Z INFO profile research-rowan loaded\n|false|",
+          "1|MATRIX_USER_ID=@coder-elm:id.example.dev\n|false|",
           "2|model:\n  default: gpt-5\napprovals:\n  mode: manual\n|false|",
-          "3|# coder-kai session\nActive coding session for kai profile.\n|false|"
+          "3|# coder-elm session\nActive coding session for elm profile.\n|false|"
         ],
         "result": null,
         "streamed": true
       }
     },
-    "hermes:research-ray": {
+    "hermes:research-rowan": {
       "acp": {
         "argv": [
           "hermes",
           "-p",
-          "research-ray",
+          "research-rowan",
           "acp",
           "--accept-hooks"
         ],
-        "dir": "$ROOT/hermes/.hermes/profiles/research-ray",
+        "dir": "$ROOT/hermes/.hermes/profiles/research-rowan",
         "env": null
       },
       "cleanup.plan": {
@@ -649,7 +649,7 @@
       },
       "logs.tail": {
         "chunks": [
-          "0|2026-06-27T10:00:00Z INFO hermes gateway started\n2026-06-27T10:00:01Z INFO profile coder-kai loaded\n2026-06-27T10:00:02Z INFO profile research-ray loaded\n|false|",
+          "0|2026-06-27T10:00:00Z INFO hermes gateway started\n2026-06-27T10:00:01Z INFO profile coder-elm loaded\n2026-06-27T10:00:02Z INFO profile research-rowan loaded\n|false|",
           "1|Research notes for ray profile.\nTopic: distributed systems\n|false|"
         ],
         "result": null,
@@ -707,7 +707,7 @@
         "streamed": true
       }
     },
-    "openclaw:hanuman": {
+    "openclaw:dahlia": {
       "acp": {
         "error": "openclaw: the OpenClaw gateway isn't running on this node — start it before opening a session"
       },
@@ -744,7 +744,7 @@
             "name": "workspace.md",
             "path": "workspace.md",
             "type": "file",
-            "size": 74,
+            "size": 72,
             "modified": "<mtime>"
           }
         ],
@@ -758,7 +758,7 @@
         "streamed": true
       }
     },
-    "openclaw:kubera": {
+    "openclaw:ginkgo": {
       "acp": {
         "error": "openclaw: the OpenClaw gateway isn't running on this node — start it before opening a session"
       },

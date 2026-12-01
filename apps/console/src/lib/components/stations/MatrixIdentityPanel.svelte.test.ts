@@ -39,8 +39,8 @@ import MatrixIdentityPanel from "./MatrixIdentityPanel.svelte";
 
 afterEach(cleanup);
 
-const OLD = "@agent_guild_hermes-writer-quill:matrix.example.org";
-const NEW = "@agent_writer-quill:matrix.example.org";
+const OLD = "@agent_foxtrot_hermes-writer-jasmine:matrix.example.org";
+const NEW = "@agent_writer-jasmine:matrix.example.org";
 
 /**
  * A station exactly as the fleet has it: answering as the station-derived
@@ -250,7 +250,7 @@ test("a station is never rendered with the previous station's answer", async () 
   // The serious half. An operator lands on B, reads A's target address in the
   // sentence, and presses A's move — on B. Nothing may be offered for a
   // station this panel has not yet been told anything about.
-  const B_TARGET = "@agent_analyst-echo:matrix.example.org";
+  const B_TARGET = "@agent_analyst-hazel:matrix.example.org";
   let settleSecond: (s: unknown) => void = () => {};
   const moveState = vi
     .fn()

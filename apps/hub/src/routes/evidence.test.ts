@@ -418,7 +418,7 @@ describe("GET /api/evidence/principals/:id under the plane (superwitness's run j
       setPrincipalDirectoryForTests({
         principal: async (id) =>
           id === AGENT_ID
-            ? { id, kind: "agent", handle: "cody", displayName: "Cody", organizationId: "org_00000000000000000000", suspended: true, grant: null }
+            ? { id, kind: "agent", handle: "clover", displayName: "Clover", organizationId: "org_00000000000000000000", suspended: true, grant: null }
             : id === HUMAN_ID
               ? { id, kind: "human", handle: "op", displayName: "Op", organizationId: null, suspended: false, grant: null }
               : null,
@@ -451,7 +451,7 @@ describe("GET /api/evidence/principals/:id under the plane (superwitness's run j
       expect(ok.status).toBe(200);
       const body = await ok.json();
       expect(EvidencePrincipalResponse.safeParse(body).error).toBeUndefined();
-      expect(body).toEqual({ id: AGENT_ID, kind: "agent", handle: "cody", suspended: true });
+      expect(body).toEqual({ id: AGENT_ID, kind: "agent", handle: "clover", suspended: true });
       const missing = await ask(app, "prn_bbbbbbbbbbbbbbbbbbbb");
       expect(missing.status).toBe(404);
       expect(await missing.json()).toEqual({ error: "not_found" });

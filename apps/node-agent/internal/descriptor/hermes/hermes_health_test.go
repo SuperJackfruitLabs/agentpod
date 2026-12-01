@@ -12,7 +12,7 @@ import (
 // (`... hermes_cli.main --profile <name> gateway ...`), not only the direct
 // `hermes -p <name> gateway` short form. When the Hermes main gateway respawns a
 // profile it uses the long form; before this fix such profiles were reported
-// stopped in the console while actually running (observed live: analyst-echo).
+// stopped in the console while actually running (observed live: analyst-hazel).
 func TestHermesProcessRunning_MatchesProfileLongForm(t *testing.T) {
 	name := "tddprof-longform"
 
@@ -59,14 +59,14 @@ func TestHermesHealth_PopulatesMetricsWhenRunning(t *testing.T) {
 	home := testdataHermesHome(t)
 	d := NewHermes(home)
 
-	// The marker "-p coder-kai gateway" lives inside the -c script (argv), so
+	// The marker "-p coder-elm gateway" lives inside the -c script (argv), so
 	// pgrep -f matches the profile pattern. We deliberately OMIT the "hermes"
 	// token — it is not needed for the profile pattern, and including it would
 	// make this fixture match the broad root-key `pgrep -f "hermes"` used by
 	// other lifecycle tests (a cross-test collision). The compound command
 	// (`sleep …; true`) keeps the shell from exec-replacing itself, preserving
 	// the marker; Setpgid lets cleanup reap the shell AND its sleep child.
-	proc := exec.Command("/bin/sh", "-c", "sleep 30; true # -p coder-kai gateway run")
+	proc := exec.Command("/bin/sh", "-c", "sleep 30; true # -p coder-elm gateway run")
 	proc.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := proc.Start(); err != nil {
 		t.Fatalf("start stand-in process: %v", err)
@@ -85,7 +85,7 @@ func TestHermesHealth_PopulatesMetricsWhenRunning(t *testing.T) {
 	// Give the OS a moment to make the process visible to pgrep.
 	time.Sleep(150 * time.Millisecond)
 
-	h, err := d.Health("hermes:coder-kai")
+	h, err := d.Health("hermes:coder-elm")
 	if err != nil {
 		t.Fatalf("Health: %v", err)
 	}

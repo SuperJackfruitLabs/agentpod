@@ -38,7 +38,7 @@ func filePaths(w descriptor.WalkResult) []string {
 func TestOpenClawKeepsHarnessFilesPrivate(t *testing.T) {
 	home := filepath.Join(t.TempDir(), ".openclaw")
 	writeTree(t, home, "openclaw.json", "credentials/a.json", "logs/g.log", "notes.md",
-		"agents/kai/agent/auth-profiles.json", "agents/kai/sessions/s.json", "agents/kai/IDENTITY.md")
+		"agents/elm/agent/auth-profiles.json", "agents/elm/sessions/s.json", "agents/elm/IDENTITY.md")
 	reg := descriptor.NewRegistry()
 	reg.Register(NewOpenClaw(home))
 
@@ -50,7 +50,7 @@ func TestOpenClawKeepsHarnessFilesPrivate(t *testing.T) {
 	if got := filePaths(res.(descriptor.WalkResult)); len(got) != 1 || got[0] != "notes.md" {
 		t.Fatalf("home root lists only the user's files: %v", got)
 	}
-	res, err = handle(t, reg, "fs.walk", `{"key":"openclaw:kai","path":"."}`)
+	res, err = handle(t, reg, "fs.walk", `{"key":"openclaw:elm","path":"."}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +58,8 @@ func TestOpenClawKeepsHarnessFilesPrivate(t *testing.T) {
 		t.Fatalf("agent root lists only the user's files: %v", got)
 	}
 	for _, c := range [][2]string{
-		{"openclaw", "openclaw.json"}, {"openclaw", "credentials/a.json"}, {"openclaw", "agents/kai/IDENTITY.md"},
-		{"openclaw:kai", "agent/auth-profiles.json"}, {"openclaw:kai", "sessions/s.json"},
+		{"openclaw", "openclaw.json"}, {"openclaw", "credentials/a.json"}, {"openclaw", "agents/elm/IDENTITY.md"},
+		{"openclaw:elm", "agent/auth-profiles.json"}, {"openclaw:elm", "sessions/s.json"},
 	} {
 		if _, err := handle(t, reg, "fs.read", fmt.Sprintf(`{"key":%q,"path":%q,"offset":0}`, c[0], c[1])); !errors.Is(err, descriptor.ErrDenied) {
 			t.Errorf("%v must be refused as private: %v", c, err)

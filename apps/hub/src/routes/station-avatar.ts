@@ -5,7 +5,7 @@
  *
  * Two identities, two routes to the same result:
  *
- * - **harness mode** — the station holds its own Matrix account (every Guild
+ * - **harness mode** — the station holds its own Matrix account (every Foxtrot
  *   agent). The hub's appservice token cannot act for it (403: it is outside
  *   the namespace), so the node does it with the login in the profile's .env
  *   (`matrix.avatar.set`). The frame carries a key and a path; the token never

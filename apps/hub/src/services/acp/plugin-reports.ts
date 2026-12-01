@@ -132,7 +132,7 @@ export function queueTurnErrorFollowup(
 ): TurnErrorReportOutcome {
   if (live.turnErrorSource === "plugin") {
     // The room already shows a plugin's account of this turn. Another would be
-    // the same news twice, which is exactly what krishna's room showed.
+    // the same news twice, which is exactly what fern's room showed.
     return "duplicate";
   }
   if (

@@ -58,7 +58,7 @@ import AssignAgent from "./AssignAgent.svelte";
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
-const station = { id: "st_2", displayName: "Kubera", nodeName: "vps1" };
+const station = { id: "st_2", displayName: "Ginkgo", nodeName: "vps1" };
 
 const candidates = [
   {
@@ -230,7 +230,7 @@ test("an already-occupied agent is offered too, labelled with the station it is 
     ...candidates,
     {
       principal: { id: "prn_busy", kind: "agent" as const, handle: "busy-writer", displayName: null, userId: null, suspendedAt: null },
-      currentStation: { id: "st_9", displayName: "Hanuman" },
+      currentStation: { id: "st_9", displayName: "Dahlia" },
     },
   ];
   vi.mocked(agentsApi.assignStationAgent).mockResolvedValue({ stationId: "st_2", principalId: "prn_busy" });
@@ -242,7 +242,7 @@ test("an already-occupied agent is offered too, labelled with the station it is 
 
   // The label names where it is moving FROM — so the operator sees a move,
   // not a spare agent conjured from nowhere.
-  await pickAgent(getByRole, /busy-writer — moving from hanuman/i);
+  await pickAgent(getByRole, /busy-writer — moving from dahlia/i);
   await fireEvent.click(getByRole("button", { name: /^assign$/i }));
 
   await waitFor(() => {

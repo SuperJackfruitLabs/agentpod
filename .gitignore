@@ -67,3 +67,7 @@ apps/console/e2e/shots/
 
 # Pinned lint binaries (scripts/lint-go.mjs)
 /.bin/
+
+# Python bytecode: built per machine, and it embeds the absolute path it was built from.
+__pycache__/
+*.pyc

@@ -345,7 +345,7 @@ test("FileBrowser: an image on a station with a Matrix identity can become its p
   vi.spyOn(api, "readImage").mockResolvedValue({ blob: new Blob(["x"]), truncated: false });
   const setAvatar = vi
     .spyOn(api, "setMatrixAvatar")
-    .mockResolvedValue({ matrixId: "@agent_coder-kai:id.agentpod.dev", mxc: "mxc://h/abc" });
+    .mockResolvedValue({ matrixId: "@agent_coder-elm:id.agentpod.dev", mxc: "mxc://h/abc" });
 
   const { getByText, findByRole } = render(FileBrowser, {
     props: { stationId: "station_1", canSetAvatar: true },

@@ -48,7 +48,7 @@ const SIZES = list(args.sizes, ["desktop", "phone"]);
 const PATH = typeof args.path === "string" ? args.path : "/";
 const STATE = typeof args.state === "string" ? args.state : "populated";
 const SIGNED_OUT = !!args.signedout;
-// The station page (--path=/nodes/n_ashram/stations/st_annapurna): --tab picks the tab, --about opens
+// The station page (--path=/nodes/n_alpha/stations/st_aster): --tab picks the tab, --about opens
 // the phone's About sheet, --chat the session the transcript shows (a live one waiting on a permission,
 // none at all, or an ended one), --health what the station reports. --sizes may include tablet (1024).
 const TAB = typeof args.tab === "string" ? args.tab : null;

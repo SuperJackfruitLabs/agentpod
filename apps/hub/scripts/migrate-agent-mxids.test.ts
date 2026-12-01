@@ -16,7 +16,7 @@ const fail = async () => {
 test("the new user is invited, joins, and the old one leaves — in that order", async () => {
   const acts: string[] = [];
   await migrateAgentMxids({
-    rooms: async () => [{ roomId: "!r:h", handle: "writer-quill", oldUserId: "@agent_guild_hermes-writer-quill:h" }],
+    rooms: async () => [{ roomId: "!r:h", handle: "writer-jasmine", oldUserId: "@agent_foxtrot_hermes-writer-jasmine:h" }],
     invite: async (as, r, invitee) => { acts.push(`invite ${as} ${r} ${invitee}`); },
     isJoined: async () => false,
     join: async (u, r) => { acts.push(`join ${u} ${r}`); },
@@ -33,10 +33,10 @@ test("the new user is invited, joins, and the old one leaves — in that order",
   //
   // Join BEFORE leave: the reverse leaves the room briefly with no agent in it.
   expect(acts).toEqual([
-    "invite @agent_guild_hermes-writer-quill:h !r:h @agent_writer-quill:h",
-    "join @agent_writer-quill:h !r:h",
-    "direct @agent_writer-quill:h !r:h",
-    "leave @agent_guild_hermes-writer-quill:h !r:h",
+    "invite @agent_foxtrot_hermes-writer-jasmine:h !r:h @agent_writer-jasmine:h",
+    "join @agent_writer-jasmine:h !r:h",
+    "direct @agent_writer-jasmine:h !r:h",
+    "leave @agent_foxtrot_hermes-writer-jasmine:h !r:h",
   ]);
 });
 
@@ -45,7 +45,7 @@ test("a room is never joined without an invite first", async () => {
   // its own so it fails loudly if the invite is ever dropped as redundant.
   let invited = false;
   await migrateAgentMxids({
-    rooms: async () => [{ roomId: "!r:h", handle: "writer-quill", oldUserId: "@agent_guild_hermes-writer-quill:h" }],
+    rooms: async () => [{ roomId: "!r:h", handle: "writer-jasmine", oldUserId: "@agent_foxtrot_hermes-writer-jasmine:h" }],
     invite: async () => { invited = true; },
     isJoined: async () => false,
     join: async () => {
@@ -65,7 +65,7 @@ test("is idempotent — a room already migrated is skipped", async () => {
 
 test("a room whose new address matches its recorded one is skipped, not re-sent", async () => {
   const r = await migrateAgentMxids({
-    rooms: async () => [{ roomId: "!r:h", handle: "writer-quill", oldUserId: "@agent_writer-quill:h" }],
+    rooms: async () => [{ roomId: "!r:h", handle: "writer-jasmine", oldUserId: "@agent_writer-jasmine:h" }],
     invite: fail,
     isJoined: async () => false,
     join: fail,
@@ -83,7 +83,7 @@ test("a room whose new user is already joined is not invited again", async () =>
   // one room of 32 that had been migrated by hand first.
   const acts: string[] = [];
   await migrateAgentMxids({
-    rooms: async () => [{ roomId: "!r:h", handle: "writer-quill", oldUserId: "@agent_guild_hermes-writer-quill:h" }],
+    rooms: async () => [{ roomId: "!r:h", handle: "writer-jasmine", oldUserId: "@agent_foxtrot_hermes-writer-jasmine:h" }],
     isJoined: async () => true,
     invite: async () => { acts.push("invite"); },
     join: async () => { acts.push("join"); },

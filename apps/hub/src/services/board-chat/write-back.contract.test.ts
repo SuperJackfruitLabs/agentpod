@@ -22,7 +22,7 @@ import { contractWebFetch, errorCodesOf, errorEnvelopeCases, validResponses } fr
 
 const BOARD = "brd_9c1d4e5f6a7b8c9d";
 const CARD = "card_3f9a1c07b2e84d65";
-const WHO = { principalId: "prn_4e2a9c1f7b3d0e58aa11", senderMxid: "@rakesh:id.agentpod.dev" };
+const WHO = { principalId: "prn_4e2a9c1f7b3d0e58aa11", senderMxid: "@robin:id.agentpod.dev" };
 const SUBJECT = {
   id: "aps_7d6c5b4a39281706",
   digest: "sha256:4f2a0c1e9b8d7f6a5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7",

@@ -64,7 +64,7 @@ func TestHermesDetect_ReturnsRootAndProfiles(t *testing.T) {
 	}
 
 	// Check profile stations.
-	for _, name := range []string{"coder-kai", "research-ray"} {
+	for _, name := range []string{"coder-elm", "research-rowan"} {
 		key := "hermes:" + name
 		s, ok := profiles[key]
 		if !ok {
@@ -120,12 +120,12 @@ func TestHermesListDir_ProfileKey(t *testing.T) {
 	home := testdataHermesHome(t)
 	d := NewHermes(home)
 
-	entries, err := d.ListDir("hermes:coder-kai", "")
+	entries, err := d.ListDir("hermes:coder-elm", "")
 	if err != nil {
-		t.Fatalf("ListDir coder-kai: %v", err)
+		t.Fatalf("ListDir coder-elm: %v", err)
 	}
 	if len(entries) == 0 {
-		t.Fatal("expected at least one entry in coder-kai profile dir")
+		t.Fatal("expected at least one entry in coder-elm profile dir")
 	}
 	// Expect session.md to be listed.
 	var found bool
@@ -143,7 +143,7 @@ func TestHermesListDir_DotDotEscapeErrors(t *testing.T) {
 	home := testdataHermesHome(t)
 	d := NewHermes(home)
 
-	_, err := d.ListDir("hermes:coder-kai", "../../../etc")
+	_, err := d.ListDir("hermes:coder-elm", "../../../etc")
 	if err == nil {
 		t.Fatal("expected error for .. escape in ListDir")
 	}
@@ -155,15 +155,15 @@ func TestHermesReadFile_ProfileFile(t *testing.T) {
 	home := testdataHermesHome(t)
 	d := NewHermes(home)
 
-	content, _, truncated, err := d.ReadFile("hermes:coder-kai", "session.md", 0)
+	content, _, truncated, err := d.ReadFile("hermes:coder-elm", "session.md", 0)
 	if err != nil {
 		t.Fatalf("ReadFile session.md: %v", err)
 	}
 	if truncated {
 		t.Error("expected not truncated for small fixture file")
 	}
-	if !strings.Contains(string(content), "coder-kai") {
-		t.Errorf("content should contain 'coder-kai', got: %s", content)
+	if !strings.Contains(string(content), "coder-elm") {
+		t.Errorf("content should contain 'coder-elm', got: %s", content)
 	}
 }
 
@@ -172,7 +172,7 @@ func TestHermesReadFile_Truncation(t *testing.T) {
 	d := NewHermes(home)
 
 	// Use maxBytes=5 to force truncation.
-	content, _, truncated, err := d.ReadFile("hermes:coder-kai", "session.md", 5)
+	content, _, truncated, err := d.ReadFile("hermes:coder-elm", "session.md", 5)
 	if err != nil {
 		t.Fatalf("ReadFile truncated: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestHermesReadFile_DotDotEscapeErrors(t *testing.T) {
 	home := testdataHermesHome(t)
 	d := NewHermes(home)
 
-	_, _, _, err := d.ReadFile("hermes:coder-kai", "../research-ray/notes.txt", 0)
+	_, _, _, err := d.ReadFile("hermes:coder-elm", "../research-rowan/notes.txt", 0)
 	if err == nil {
 		t.Fatal("expected error for .. escape in ReadFile")
 	}
@@ -200,7 +200,7 @@ func TestHermesHealth_ReturnsHealthStruct(t *testing.T) {
 	home := testdataHermesHome(t)
 	d := NewHermes(home)
 
-	h, err := d.Health("hermes:coder-kai")
+	h, err := d.Health("hermes:coder-elm")
 	if err != nil {
 		t.Fatalf("Health: %v", err)
 	}

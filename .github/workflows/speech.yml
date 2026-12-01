@@ -1,10 +1,10 @@
 name: Speech service
 
-# deploy/speech runs on foundry, deployed by hand, so nothing here ships it.
+# deploy/speech runs on delta, deployed by hand, so nothing here ships it.
 # What this proves on every change to it: the normaliser still reads the
 # corpus of agent replies the way it did, and the HTTP service (with Kokoro
 # faked) still answers as documented. The model itself is not downloaded;
-# the one test that loads it is marked slow and runs on foundry.
+# the one test that loads it is marked slow and runs on delta.
 #
 # Not a required check: it only runs when deploy/speech changes, and a
 # required check that did not run would block every other PR.
@@ -37,7 +37,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # foundry runs Python 3.12, and WeTextProcessing's pynini ships wheels
+      # delta runs Python 3.12, and WeTextProcessing's pynini ships wheels
       # for Linux x86-64 only, which is why this is not run on a Mac.
       - name: Setup Python
         uses: actions/setup-python@v7

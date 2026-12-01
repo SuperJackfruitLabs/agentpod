@@ -10,7 +10,7 @@
  * published a cross-signing identity for each. The effect only became visible
  * when one of those agents turned its own encryption on:
  *
- *     WARNING mau.crypto: Device @agent_analyst-echo/p2xjNCX7RV isn't cross-signed
+ *     WARNING mau.crypto: Device @agent_analyst-hazel/p2xjNCX7RV isn't cross-signed
  *
  * It cannot be. The identity belongs to the bridge, which holds the private
  * half, and the agent that actually reads the room is left with a device

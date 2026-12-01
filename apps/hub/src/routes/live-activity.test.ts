@@ -168,7 +168,7 @@ describe("registering", () => {
 
   test("an update token arriving while the fleet is active is pushed the card at once", async () => {
     await call(app(), "POST", startBody);
-    fleet.note(USER, { type: "turn-started", roomId: "!r:hs", name: "Lyra", at: Date.now() });
+    fleet.note(USER, { type: "turn-started", roomId: "!r:hs", name: "Iris", at: Date.now() });
     await fleet.settled();
     expect(sends.map((s) => (s.payload as any).aps.event)).toEqual(["start"]);
     await call(app(), "POST", updateBody);

@@ -158,7 +158,7 @@ function decide(gateId: string, referenced: string) {
     run: () =>
       handleGateDecision(
         {
-          sender: "@rakesh:id.agentpod.dev",
+          sender: "@robin:id.agentpod.dev",
           content: {
             msgtype: "m.text",
             body: "Approved",

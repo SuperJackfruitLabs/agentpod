@@ -92,7 +92,7 @@ describe("PUT /_matrix/app/v1/transactions/:txnId", () => {
     const res = await app().request("/_matrix/app/v1/transactions/test-txn-noauth", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ events: [message("@rakesh:id.agentpod.dev", "hi")] }),
+      body: JSON.stringify({ events: [message("@robin:id.agentpod.dev", "hi")] }),
     });
 
     expect(res.status).toBe(403);
@@ -104,7 +104,7 @@ describe("PUT /_matrix/app/v1/transactions/:txnId", () => {
     // authenticates the homeserver to the bridge. Swapping them is the mistake
     // a tired person makes at 1am, and accepting either would mean anything
     // holding the bridge's own credential could inject events.
-    const res = await deliver("test-txn-wrongtoken", [message("@rakesh:id.agentpod.dev", "hi")], AS_TOKEN);
+    const res = await deliver("test-txn-wrongtoken", [message("@robin:id.agentpod.dev", "hi")], AS_TOKEN);
 
     expect(res.status).toBe(403);
     expect(handled).toHaveLength(0);
@@ -115,8 +115,8 @@ describe("PUT /_matrix/app/v1/transactions/:txnId", () => {
     // bridge that prompted twice for one message would double every
     // conversation, and the second answer would look like the agent talking to
     // itself.
-    await deliver("test-txn-dup", [message("@rakesh:id.agentpod.dev", "hello")]);
-    await deliver("test-txn-dup", [message("@rakesh:id.agentpod.dev", "hello")]);
+    await deliver("test-txn-dup", [message("@robin:id.agentpod.dev", "hello")]);
+    await deliver("test-txn-dup", [message("@robin:id.agentpod.dev", "hello")]);
 
     expect(handled).toHaveLength(1);
   });
@@ -125,7 +125,7 @@ describe("PUT /_matrix/app/v1/transactions/:txnId", () => {
     // Idempotency held in memory forgets exactly when the bridge is least
     // healthy — a crash mid-transaction is precisely when the homeserver
     // retries.
-    await deliver("test-txn-durable", [message("@rakesh:id.agentpod.dev", "hello")]);
+    await deliver("test-txn-durable", [message("@robin:id.agentpod.dev", "hello")]);
 
     const [row] = await rawSql`
       SELECT txn_id FROM matrix_as_transactions WHERE txn_id = 'test-txn-durable'`;
@@ -150,11 +150,11 @@ describe("PUT /_matrix/app/v1/transactions/:txnId", () => {
     // silence a real message that arrived beside it.
     await deliver("test-txn-mixed", [
       message("@agent_box_pi-x:id.agentpod.dev", "echo"),
-      message("@rakesh:id.agentpod.dev", "status?"),
+      message("@robin:id.agentpod.dev", "status?"),
     ]);
 
     expect(handled).toHaveLength(1);
-    expect(handled[0]!.sender).toBe("@rakesh:id.agentpod.dev");
+    expect(handled[0]!.sender).toBe("@robin:id.agentpod.dev");
   });
 
   test("answers 200 with an empty object, which is what the homeserver expects", async () => {
@@ -179,7 +179,7 @@ describe("PUT /_matrix/app/v1/transactions/:txnId", () => {
       method: "PUT",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${HS_TOKEN}` },
       body: JSON.stringify({
-        events: [message("@rakesh:id.agentpod.dev", "poison"), message("@rakesh:id.agentpod.dev", "second")],
+        events: [message("@robin:id.agentpod.dev", "poison"), message("@robin:id.agentpod.dev", "second")],
       }),
     });
 

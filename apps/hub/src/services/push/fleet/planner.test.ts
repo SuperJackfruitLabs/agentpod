@@ -30,7 +30,7 @@ const READER = "@owner:id.agentpod.dev";
 
 function content(step: string, extra: Partial<FleetContentState> = {}): FleetContentState {
   return {
-    agents: [{ roomId: "!a:hs", name: "Lyra", state: "working", step, since: 1_790_669_000 }],
+    agents: [{ roomId: "!a:hs", name: "Iris", state: "working", step, since: 1_790_669_000 }],
     more: 0,
     needsYou: 0,
     working: 1,
@@ -68,7 +68,7 @@ describe("starting", () => {
     expect(aps.event).toBe("start");
     expect(aps["attributes-type"]).toBe("FleetActivityAttributes");
     expect(aps.attributes).toEqual({ readerId: READER });
-    expect(aps.alert).toEqual({ title: "Lyra", body: "Running the tests" });
+    expect(aps.alert).toEqual({ title: "Iris", body: "Running the tests" });
     expect(aps.timestamp).toBe(T0 / 1000);
     expect(aps["stale-date"]).toBe(T0 / 1000 + STALE_AFTER_S);
     expect(LiveActivityPushPayload.safeParse(r.push!.payload).success).toBe(true);
@@ -138,7 +138,7 @@ describe("the late update token", () => {
     expect(quiet.push).toBeNull();
     expect(quiet.plan.phase).toBe("starting");
     expect(quiet.wakeAt).toBe(T0 + START_TOKEN_GRACE_MS);
-    const done = content("Done", { agents: [{ roomId: "!a:hs", name: "Lyra", state: "done", completed: 3, total: 3, since: 1_790_669_000 }], working: 0 });
+    const done = content("Done", { agents: [{ roomId: "!a:hs", name: "Iris", state: "done", completed: 3, total: 3, since: 1_790_669_000 }], working: 0 });
     const r = planForNewUpdateToken(
       quiet.plan,
       input({ now: T0 + 8_000, active: false, tokens: upd, endedOnFinish: true, content: done })
@@ -224,7 +224,7 @@ describe("coalescing", () => {
 
   test("an update never alerts — a decision arriving changes the card at priority 10; its message notification does the buzzing", () => {
     const decided = content("Waiting for you", {
-      decision: { roomId: "!a:hs", eventId: "$e", agent: "Lyra", kind: "permission", question: "Delete the branch?", options: [] },
+      decision: { roomId: "!a:hs", eventId: "$e", agent: "Iris", kind: "permission", question: "Delete the branch?", options: [] },
       needsYou: 1,
     });
     const quiet = planPush(live(), input({ tokens: upd, change: "important" }));

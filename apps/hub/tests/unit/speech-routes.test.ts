@@ -112,18 +112,18 @@ const json = (method: string, body: unknown, headers: Record<string, string> = {
   body: JSON.stringify(body),
 });
 
-const HUB = { enabled: true, url: "http://100.78.52.87:8841", defaultVoice: "", mode: "voice_in", maxChars: 1500 };
+const HUB = { enabled: true, url: "http://192.0.2.87:8841", defaultVoice: "", mode: "voice_in", maxChars: 1500 };
 
 describe("GET/PUT /api/admin/settings/speech", () => {
   test("reads the env fallback before anything is saved", async () => {
-    const { admin } = setup({ env: { SPEECH_URL: "http://100.78.52.87:8841", SPEECH_API_KEY: KEY } });
+    const { admin } = setup({ env: { SPEECH_URL: "http://192.0.2.87:8841", SPEECH_API_KEY: KEY } });
     const res = await admin.request("/settings/speech");
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).not.toContain(KEY);
     expect(JSON.parse(text)).toEqual({
       enabled: true,
-      url: "http://100.78.52.87:8841",
+      url: "http://192.0.2.87:8841",
       defaultVoice: "",
       mode: "voice_in",
       maxChars: 1500,
@@ -171,7 +171,7 @@ describe("POST /api/admin/settings/speech/test", () => {
     expect(body).toMatchObject({ ok: true, status: 200, durationMs: 2100 });
     expect(typeof body.elapsedMs).toBe("number");
     expect(body.audio).toBe(Buffer.from(OGG).toString("base64"));
-    expect(calls[0]!.url).toBe("http://100.78.52.87:8841/v1/audio/speech");
+    expect(calls[0]!.url).toBe("http://192.0.2.87:8841/v1/audio/speech");
     expect(calls[0]!.auth).toBe(`Bearer ${KEY}`);
   });
 

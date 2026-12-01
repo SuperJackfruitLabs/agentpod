@@ -72,7 +72,7 @@ func TestHealthFrameIsPushed(t *testing.T) {
 	up := int64(300)
 	stubGather := func() []HealthReport {
 		return []HealthReport{{
-			Key:       "hermes:coder-kai",
+			Key:       "hermes:coder-elm",
 			OK:        true,
 			Running:   true,
 			PID:       &pid,
@@ -124,8 +124,8 @@ func TestHealthFrameIsPushed(t *testing.T) {
 			if !ok {
 				t.Fatalf("station[0] not an object: %s", msg)
 			}
-			if s["key"] != "hermes:coder-kai" {
-				t.Fatalf("station key = %v, want hermes:coder-kai", s["key"])
+			if s["key"] != "hermes:coder-elm" {
+				t.Fatalf("station key = %v, want hermes:coder-elm", s["key"])
 			}
 			if s["ok"] != true {
 				t.Fatalf("station ok = %v, want true", s["ok"])
@@ -184,7 +184,7 @@ func TestHelloIncludesVersion(t *testing.T) {
 
 // A frame far over the websocket library's 32 KiB default — the size of an
 // ACP prompt carrying an image — must be read and answered, not close the
-// connection. It closed it on ashram on 2026-09-24, mid-turn, for every
+// connection. It closed it on alpha on 2026-09-24, mid-turn, for every
 // station on the node.
 func TestGatewayReadsLargeFrames(t *testing.T) {
 	answered := make(chan string, 1)

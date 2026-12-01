@@ -96,9 +96,9 @@ beforeAll(async () => {
       userId: TEST_USER,
       nodeId,
       harness: "hermes",
-      stationKey: "hermes:analyst-echo",
+      stationKey: "hermes:analyst-hazel",
       kind: "composite",
-      displayName: "analyst-echo",
+      displayName: "analyst-hazel",
       matrixIdentityMode: "harness",
     },
     {
@@ -151,7 +151,7 @@ describe("POST /api/nodes/:nodeId/stations/:stationId/transcription", () => {
 
   test("a resolved setting comes back with its key, and asking twice answers twice", async () => {
     resolved.set(stationId, {
-      url: "http://100.78.52.87:8840",
+      url: "http://192.0.2.87:8840",
       apiKey: KEY,
       model: "large-v3-turbo",
       maxSeconds: 300,
@@ -162,7 +162,7 @@ describe("POST /api/nodes/:nodeId/stations/:stationId/transcription", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({
         enabled: true,
-        url: "http://100.78.52.87:8840",
+        url: "http://192.0.2.87:8840",
         apiKey: KEY,
         model: "large-v3-turbo",
       });

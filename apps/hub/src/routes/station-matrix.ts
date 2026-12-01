@@ -2,7 +2,7 @@
  * A station's Matrix identity, over the hub's API.
  *
  * This is what replaces the homeserver admin token that lives in a file on
- * molt-bot today. That credential can create, deactivate or take over **any**
+ * golf today. That credential can create, deactivate or take over **any**
  * account on the homeserver, including a human's, and it sits on a node so a
  * shell script can reach it.
  *

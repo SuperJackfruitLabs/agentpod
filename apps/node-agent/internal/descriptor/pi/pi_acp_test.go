@@ -156,7 +156,7 @@ func TestPiACPCommandUsesAdapterAndWorkspaceDir(t *testing.T) {
 }
 
 // The npm prefix is routinely user-local (/home/openclaw/.npm-global/bin on the
-// fleet host superchotu), which a service PATH commonly misses. PI_ACP_PATH is
+// fleet host hotel), which a service PATH commonly misses. PI_ACP_PATH is
 // the escape hatch, and it is used verbatim — the operator knows their layout.
 func TestPiACPCommandHonoursEnvOverride(t *testing.T) {
 	dataDir, ws := buildPiFixture(t)

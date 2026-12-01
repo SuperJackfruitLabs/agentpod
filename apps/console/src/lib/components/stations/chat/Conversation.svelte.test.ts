@@ -267,8 +267,8 @@ test("streaming growth of the trailing item scrolls to bottom while following", 
 });
 
 test("in every vibe the transcript is the user's and the agent's own words, and asks keep their options", () => {
-  const userWords = "Your IDENTITY.md still says you live on superchotu. The node is called ashram now.";
-  const agentWords = "Fixed: IDENTITY.md now says ashram.";
+  const userWords = "Your IDENTITY.md still says you live on hotel. The node is called alpha now.";
+  const agentWords = "Fixed: IDENTITY.md now says alpha.";
   for (const vibe of ["daylight", "paper", "studio", "quiet"]) {
     document.documentElement.dataset.vibe = vibe;
     const { getByText, getByTestId, getByRole, unmount } = render(Conversation, {

@@ -39,7 +39,7 @@ import { contractWebFetch } from "../../../tests/helpers/superpipeline-contract"
  */
 const ROOM = "!board-room:id.agentpod.dev";
 const SPEAKER = "@agent_superpipeline:id.agentpod.dev";
-const HUMAN = "@rakesh:id.agentpod.dev";
+const HUMAN = "@robin:id.agentpod.dev";
 const RUN = crypto.randomUUID().slice(0, 8);
 
 let n = 0;

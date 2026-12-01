@@ -17,7 +17,7 @@ import { boardProjectionDeps, wakeHeldOnJoin, withJoinWake } from "./board-proje
 
 const ROOM = "!board:id.agentpod.dev";
 const SPEAKER = "@agent_superpipeline:id.agentpod.dev";
-const HUMAN = "@rakesh:id.agentpod.dev";
+const HUMAN = "@robin:id.agentpod.dev";
 
 let realFetch: typeof fetch;
 afterEach(() => {

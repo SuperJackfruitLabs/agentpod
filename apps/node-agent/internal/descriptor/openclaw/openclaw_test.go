@@ -69,7 +69,7 @@ func TestOpenClawDetect_ReturnsRootAndSubagents(t *testing.T) {
 	}
 
 	// Check subagent stations.
-	for _, name := range []string{"hanuman", "kubera"} {
+	for _, name := range []string{"dahlia", "ginkgo"} {
 		key := "openclaw:" + name
 		s, ok := subagents[key]
 		if !ok {
@@ -113,12 +113,12 @@ func TestOpenClawListDir_SubagentNestedWorkspace(t *testing.T) {
 	home := testdataOpenClawHome(t)
 	d := NewOpenClaw(home)
 
-	entries, err := d.ListDir("openclaw:hanuman", "")
+	entries, err := d.ListDir("openclaw:dahlia", "")
 	if err != nil {
-		t.Fatalf("ListDir hanuman: %v", err)
+		t.Fatalf("ListDir dahlia: %v", err)
 	}
 	if len(entries) == 0 {
-		t.Fatal("expected at least one entry in hanuman nested workspace")
+		t.Fatal("expected at least one entry in dahlia nested workspace")
 	}
 	// Expect workspace.md to be listed.
 	var found bool
@@ -136,7 +136,7 @@ func TestOpenClawListDir_DotDotEscapeErrors(t *testing.T) {
 	home := testdataOpenClawHome(t)
 	d := NewOpenClaw(home)
 
-	_, err := d.ListDir("openclaw:hanuman", "../../../etc")
+	_, err := d.ListDir("openclaw:dahlia", "../../../etc")
 	if err == nil {
 		t.Fatal("expected error for .. escape in ListDir")
 	}
@@ -148,15 +148,15 @@ func TestOpenClawReadFile_SubagentFile(t *testing.T) {
 	home := testdataOpenClawHome(t)
 	d := NewOpenClaw(home)
 
-	content, _, truncated, err := d.ReadFile("openclaw:hanuman", "workspace.md", 0)
+	content, _, truncated, err := d.ReadFile("openclaw:dahlia", "workspace.md", 0)
 	if err != nil {
 		t.Fatalf("ReadFile workspace.md: %v", err)
 	}
 	if truncated {
 		t.Error("expected not truncated for small fixture file")
 	}
-	if !strings.Contains(string(content), "hanuman") {
-		t.Errorf("content should contain 'hanuman', got: %s", content)
+	if !strings.Contains(string(content), "dahlia") {
+		t.Errorf("content should contain 'dahlia', got: %s", content)
 	}
 }
 
@@ -164,7 +164,7 @@ func TestOpenClawReadFile_Truncation(t *testing.T) {
 	home := testdataOpenClawHome(t)
 	d := NewOpenClaw(home)
 
-	content, _, truncated, err := d.ReadFile("openclaw:hanuman", "workspace.md", 5)
+	content, _, truncated, err := d.ReadFile("openclaw:dahlia", "workspace.md", 5)
 	if err != nil {
 		t.Fatalf("ReadFile truncated: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestOpenClawReadFile_DotDotEscapeErrors(t *testing.T) {
 	home := testdataOpenClawHome(t)
 	d := NewOpenClaw(home)
 
-	_, _, _, err := d.ReadFile("openclaw:hanuman", "../kubera/workspace.md", 0)
+	_, _, _, err := d.ReadFile("openclaw:dahlia", "../ginkgo/workspace.md", 0)
 	if err == nil {
 		t.Fatal("expected error for .. escape in ReadFile")
 	}
@@ -194,11 +194,11 @@ func TestOpenClawHealth_ReturnsHealthStruct(t *testing.T) {
 
 	// DiskBytes populates asynchronously (cached background walk); files exist
 	// in testdata so it must be non-negative once computed.
-	disk := waitForHealthDiskBytes(t, func() (descriptor.Health, error) { return d.Health("openclaw:hanuman") })
+	disk := waitForHealthDiskBytes(t, func() (descriptor.Health, error) { return d.Health("openclaw:dahlia") })
 	if disk < 0 {
 		t.Errorf("DiskBytes should be >= 0, got %d", disk)
 	}
-	h, err := d.Health("openclaw:hanuman")
+	h, err := d.Health("openclaw:dahlia")
 	if err != nil {
 		t.Fatalf("Health: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestOpenClawHealth_UnavailableHasNote(t *testing.T) {
 
 	// Health check for a subagent key should always set a Note because
 	// per-subagent process state is not separable from the gateway.
-	h, err := d.Health("openclaw:hanuman")
+	h, err := d.Health("openclaw:dahlia")
 	if err != nil {
 		t.Fatalf("Health: %v", err)
 	}

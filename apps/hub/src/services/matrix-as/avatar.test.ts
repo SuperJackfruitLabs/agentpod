@@ -95,7 +95,7 @@ describe("finding an agent's avatar", () => {
     const found = await pickAvatar({
       read: async () => null,
       harness: "hermes",
-      stationKey: "hermes:coder-kai",
+      stationKey: "hermes:coder-elm",
     });
     expect(found).toBeNull();
   });

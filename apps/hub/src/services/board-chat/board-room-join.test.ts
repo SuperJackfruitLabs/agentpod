@@ -10,7 +10,7 @@ import { boardForHumanJoin, boardRoomHasJoinedHuman } from "./board-room";
 
 const ROOM = "!board:id.agentpod.dev";
 const SPEAKER = "@agent_superpipeline:id.agentpod.dev";
-const HUMAN = "@rakesh:id.agentpod.dev";
+const HUMAN = "@robin:id.agentpod.dev";
 
 function homeserver(answer: { status: number; joined?: string[] }) {
   const urls: string[] = [];
@@ -41,7 +41,7 @@ describe("has a human joined the board room", () => {
   });
 
   test("another of this hub's own users is not a human", async () => {
-    const hs = homeserver({ status: 200, joined: [SPEAKER, "@agent_krishna:id.agentpod.dev"] });
+    const hs = homeserver({ status: 200, joined: [SPEAKER, "@agent_fern:id.agentpod.dev"] });
     expect(await boardRoomHasJoinedHuman(ROOM, SPEAKER, deps(hs.fetchImpl))).toBe(false);
   });
 

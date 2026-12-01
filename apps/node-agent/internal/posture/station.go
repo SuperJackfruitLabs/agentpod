@@ -22,8 +22,8 @@ type StationCredentialLayout struct {
 
 // StationCredentialLayouts is the observed layout of each composite harness.
 //
-// Verified 2026-08-11: molt-bot has 15 Hermes profiles each with auth.json and
-// .env; superchotu has 12 OpenClaw agents each with agent/auth*.json. The
+// Verified 2026-08-11: golf has 15 Hermes profiles each with auth.json and
+// .env; hotel has 12 OpenClaw agents each with agent/auth*.json. The
 // descriptors read auth.json from these same directories for station identity,
 // and MatrixIDFromProfile's own comment notes it ignores the other fields
 // "including access_token" — which is how we know they hold live credentials.
@@ -32,7 +32,7 @@ var StationCredentialLayouts = []StationCredentialLayout{
 		Harness:     "hermes",
 		ProfilesDir: ".hermes/profiles",
 		// config.yaml is included for the same reason the host-level list
-		// includes it: it can hold provider settings and keys. On molt-bot the
+		// includes it: it can hold provider settings and keys. On golf the
 		// per-profile copies are mode 644 while the host-level one is 600 —
 		// which is exactly the case the reachability walk exists for, since
 		// /root is 700 and no other user can reach any of them.

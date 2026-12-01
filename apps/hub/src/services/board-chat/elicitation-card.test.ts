@@ -25,7 +25,7 @@ import {
 
 const BASE: ElicitationPendingDelivery = {
   event: "elicitation.pending",
-  boardId: "brd_6a899b0f0d054046",
+  boardId: "brd_0a1b2c3d4e5f6a7b",
   boardName: "Client Quality",
   cardId: "crd_a9619fe",
   cardTitle: "Add OAuth login",
@@ -121,8 +121,8 @@ describe("what the room is told", () => {
   });
 
   test("carries the card's link when there is one", () => {
-    const body = elicitationProseBody(BASE, "https://board.test/b/brd_6a899b0f0d054046/c/crd_a9619fe");
-    expect(body).toContain("https://board.test/b/brd_6a899b0f0d054046/c/crd_a9619fe");
+    const body = elicitationProseBody(BASE, "https://board.test/b/brd_0a1b2c3d4e5f6a7b/c/crd_a9619fe");
+    expect(body).toContain("https://board.test/b/brd_0a1b2c3d4e5f6a7b/c/crd_a9619fe");
   });
 });
 

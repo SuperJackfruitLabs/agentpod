@@ -92,7 +92,7 @@ describe("station rooms are created encrypted", () => {
       creator: USER,
       name: "pi-x",
       topic: "t",
-      invite: "@rakesh:id.agentpod.dev",
+      invite: "@robin:id.agentpod.dev",
       isDirect: true,
     });
 
@@ -100,7 +100,7 @@ describe("station rooms are created encrypted", () => {
     expect(encryptionState(create.body)).toBeDefined();
     // and the DM semantics are untouched by the addition
     expect(create.body!.is_direct).toBe(true);
-    expect(create.body!.invite).toEqual(["@rakesh:id.agentpod.dev"]);
+    expect(create.body!.invite).toEqual(["@robin:id.agentpod.dev"]);
   });
 
   test("the room created after reclaiming a stale alias is encrypted as well", async () => {

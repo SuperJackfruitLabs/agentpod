@@ -5,7 +5,7 @@
  * The query function and version fetcher are both injected via FleetDeps.
  *
  * Scenario seeded for tests:
- *   - 1 node: "superchotu" (online, agentVersion "v0.1.4")
+ *   - 1 node: "hotel" (online, agentVersion "v0.1.4")
  *   - 2 adopted stations on that node: "alpha-agent" (hermes) + "beta-agent" (openclaw)
  *   - latestVersion stubbed to "v0.1.5" → both agents have updateAvailable:true
  *
@@ -31,8 +31,8 @@ import type { StationHealthReport } from "@agentpod/contract";
 
 // ─── Seed data ────────────────────────────────────────────────────────────────
 
-const NODE_ID = "node-superchotu-001";
-const NODE_NAME = "superchotu";
+const NODE_ID = "node-hotel-001";
+const NODE_NAME = "hotel";
 
 const STATION_ALPHA = "station-alpha-001";
 const STATION_BETA = "station-beta-001";

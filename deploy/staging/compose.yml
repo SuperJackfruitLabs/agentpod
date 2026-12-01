@@ -1,4 +1,4 @@
-# The hub on the staging plane (workbench), checked out at /opt/suite-staging/agentpod.
+# The hub on the staging plane (india), checked out at /opt/suite-staging/agentpod.
 # It signs in against staging-accounts and reaches nothing real: every provisioner and bridge is
 # off, the database starts empty, and no production secret is reused. The shared edge
 # (cloudflared on the external `suite-staging` network) routes staging-hub.agentpod.dev here.

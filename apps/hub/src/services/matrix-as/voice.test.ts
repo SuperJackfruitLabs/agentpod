@@ -214,9 +214,9 @@ describe("openAiTranscriber", () => {
       return new Response(JSON.stringify({ text: "hello", language: "en" }), { status: 200 });
     }) as unknown as typeof fetch;
 
-    const t = openAiTranscriber({ baseUrl: "http://foundry:8840/", apiKey: "k", model: "large-v3-turbo", fetch: fakeFetch });
+    const t = openAiTranscriber({ baseUrl: "http://delta:8840/", apiKey: "k", model: "large-v3-turbo", fetch: fakeFetch });
     expect(await t.transcribe(AUDIO, { mimeType: "audio/ogg", name: "v.ogg" })).toEqual({ text: "hello", language: "en" });
-    expect(seen!.url).toBe("http://foundry:8840/v1/audio/transcriptions");
+    expect(seen!.url).toBe("http://delta:8840/v1/audio/transcriptions");
     expect(seen!.auth).toBe("Bearer k");
     expect(seen!.model).toBe("large-v3-turbo");
     expect(seen!.file?.name).toBe("v.ogg");
@@ -242,7 +242,7 @@ describe("openAiTranscriber", () => {
   test("configured only when TRANSCRIBE_URL is set", () => {
     expect(transcriberFromEnv({})).toBeNull();
     expect(transcriberFromEnv({ TRANSCRIBE_URL: "  " })).toBeNull();
-    expect(transcriberFromEnv({ TRANSCRIBE_URL: "http://foundry:8840" })).not.toBeNull();
+    expect(transcriberFromEnv({ TRANSCRIBE_URL: "http://delta:8840" })).not.toBeNull();
   });
 });
 

@@ -18,7 +18,7 @@ const OWNER = "user-owner";
 const HERMES: TranscriptionApplyTarget = {
   id: "st_1",
   nodeId: "node_1",
-  stationKey: "hermes:analyst-echo",
+  stationKey: "hermes:analyst-hazel",
   harness: "hermes",
   matrixIdentityMode: "harness",
 };
@@ -65,7 +65,7 @@ describe("POST /api/stations/:id/transcription/apply", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.nodeId).toBe("node_1");
     expect(calls[0]!.verb).toBe("transcription.apply");
-    expect(calls[0]!.params).toEqual({ key: "hermes:analyst-echo", stationId: "st_1" });
+    expect(calls[0]!.params).toEqual({ key: "hermes:analyst-hazel", stationId: "st_1" });
     expect(calls[0]!.opts?.timeoutMs).toBeGreaterThanOrEqual(60_000);
   });
 
@@ -101,7 +101,7 @@ describe("POST /api/stations/:id/transcription/apply", () => {
   });
 
   test("a node failure is a 502 carrying the node's error", async () => {
-    const { post } = setup({ answer: { ok: false, error: "transcription.apply: \"hermes:analyst-echo\": the transcription setting IS written to the profile, but the harness could not be restarted" } });
+    const { post } = setup({ answer: { ok: false, error: "transcription.apply: \"hermes:analyst-hazel\": the transcription setting IS written to the profile, but the harness could not be restarted" } });
     const res = await post();
     expect(res.status).toBe(502);
     expect((await jsonField(res, "error"))).toContain("IS written");

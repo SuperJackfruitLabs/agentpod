@@ -156,7 +156,7 @@ export interface GateDecisionDeps {
    *
    * The kind is returned rather than looked up separately so a caller cannot
    * resolve a gate without having been handed the answer to "is this a person?".
-   * Agents are linked here too (`prn_… | matrix | @agent_guild_hermes-cleaner-cody`),
+   * Agents are linked here too (`prn_… | matrix | @agent_foxtrot_hermes-cleaner-juniper`),
    * and superpipeline refuses an agent resolving its OWN gate while having no reason
    * to refuse a different one (agentpod#608).
    */

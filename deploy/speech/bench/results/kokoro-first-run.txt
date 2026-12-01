@@ -1,4 +1,4 @@
-# foundry, 2026-09-29. Console output of kokoro/bench.py and kokoro/bench2.py,
+# delta, 2026-09-29. Console output of kokoro/bench.py and kokoro/bench2.py,
 # copied from the benchmark session (they print, they do not write files).
 # kokoro-onnx 0.6.1, onnxruntime 1.30.0, default session (all 12 threads).
 

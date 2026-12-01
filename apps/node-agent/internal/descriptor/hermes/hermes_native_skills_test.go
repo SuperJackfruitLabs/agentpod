@@ -50,10 +50,10 @@ func TestHermesSkillTableYieldsNothingWhenUnreadable(t *testing.T) {
 }
 
 func TestHermesProfileNameRejectsUnusableKeys(t *testing.T) {
-	if _, err := hermesProfileName("hermes:coder-kai"); err != nil {
+	if _, err := hermesProfileName("hermes:coder-elm"); err != nil {
 		t.Fatalf("a valid key was rejected: %v", err)
 	}
-	for _, bad := range []string{"hermes:", "coder-kai", "hermes:../escape", "hermes:with space"} {
+	for _, bad := range []string{"hermes:", "coder-elm", "hermes:../escape", "hermes:with space"} {
 		if _, err := hermesProfileName(bad); err == nil {
 			t.Fatalf("%q was accepted as a profile key", bad)
 		}

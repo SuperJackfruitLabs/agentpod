@@ -133,7 +133,7 @@ const PROVIDER_ERROR_TYPES: Record<string, TurnErrorKind> = {
   rate_limit_error: "rate_limit",
   api_error: "provider_unavailable",
   overloaded_error: "provider_unavailable",
-  // opencode-go over anthropic-messages, ashram 2026-09-26: HTTP 400 for a
+  // opencode-go over anthropic-messages, alpha 2026-09-26: HTTP 400 for a
   // request without its x-opencode-session header.
   MissingSessionID: "bad_request",
 };
@@ -315,7 +315,7 @@ export function turnErrorFromRejection(
  * this module can classify, and guessing a kind from an empty message is exactly the
  * "confident wrong kind" the header refuses.
  *
- * It exists so a CALLER can go and find out. Observed on ashram 2026-10-03: an OpenClaw
+ * It exists so a CALLER can go and find out. Observed on alpha 2026-10-03: an OpenClaw
  * agent restarted the gateway it was running through, the bridge stayed up holding a
  * dead socket, and three prompts in a row came back as bare `"Internal error"`. Nothing
  * in the text could ever have revealed that; one question to the node does.

@@ -84,7 +84,7 @@ const OVERRIDDEN: CheckOverriddenDelivery = {
   arrivalId: "arr_5d02",
   stageKey: "review",
   check: { name: "quality", provider: "verdict", status: "overridden" },
-  by: "prn_rakesh",
+  by: "prn_robin",
   comment: "the grader is down; read it myself",
   at: "2026-11-09T12:10:00.000Z",
 };
@@ -197,7 +197,7 @@ describe("check.failed and check.overridden are checked before they are believed
   test("an override's notice never carries who by id, and a failure never a link that is not https", () => {
     const c = checkOverriddenContent(OVERRIDDEN, null, null);
     expect(c.overridden_by).toBeNull();
-    expect(JSON.stringify(c)).not.toContain("prn_rakesh");
+    expect(JSON.stringify(c)).not.toContain("prn_robin");
     expect(c).not.toHaveProperty("m.relates_to");
     const f = checkFailedContent({ ...FAILED, check: { ...FAILED.check, url: "http://x.example", detail: "x".repeat(1_000) } }, null);
     expect(JSON.stringify(f)).not.toContain("http://x.example");
@@ -238,7 +238,7 @@ function overrideDeps(over: Partial<CheckOverrideDeps> = {}) {
   const replies: string[] = [];
   const calls: Array<Parameters<CheckOverrideDeps["override"]>[0]> = [];
   const value: CheckOverrideDeps = {
-    principalForMatrixId: async () => ({ id: "prn_rakesh", kind: "human" as const }),
+    principalForMatrixId: async () => ({ id: "prn_robin", kind: "human" as const }),
     recordedChecksCard: async (eventId) =>
       eventId === WAITING_EVENT ? { tenantId: "fleet_1", boardId: "brd_7c1f", cardId: "crd_8a40", roomId: "!room", eventId } : null,
     override: async (input) => {
@@ -267,7 +267,7 @@ const overrideMessage = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const send = (content: Record<string, unknown>, d: ReturnType<typeof overrideDeps>, roomId = "!room", sender = "@rakesh:id.example") =>
+const send = (content: Record<string, unknown>, d: ReturnType<typeof overrideDeps>, roomId = "!room", sender = "@robin:id.example") =>
   handleCheckOverride({ sender, content }, roomId, d.deps);
 
 describe("an override from chat", () => {
@@ -281,8 +281,8 @@ describe("an override from chat", () => {
         cardId: "crd_8a40",
         checkName: "quality",
         comment: "the grader is down; read it myself",
-        principalId: "prn_rakesh",
-        senderMxid: "@rakesh:id.example",
+        principalId: "prn_robin",
+        senderMxid: "@robin:id.example",
       },
     ]);
     expect(d.replies).toHaveLength(0);
@@ -383,7 +383,7 @@ describe("an override reaches the board's route as the person", () => {
     const { calls, fetchImpl } = recordingFetch(200, { card: {}, checks: {} });
     const minted: unknown[] = [];
     const out = await overrideCheckAtSuperpipeline(
-      { boardId: "brd_7c1f", cardId: "crd_8a40", checkName: "lint check", comment: "flaky", principalId: "prn_rakesh", senderMxid: "@rakesh:id.example" },
+      { boardId: "brd_7c1f", cardId: "crd_8a40", checkName: "lint check", comment: "flaky", principalId: "prn_robin", senderMxid: "@robin:id.example" },
       {
         baseUrl: "https://board.example/",
         mint: async (subject) => {
@@ -397,7 +397,7 @@ describe("an override reaches the board's route as the person", () => {
     expect(calls).toEqual([
       { url: "https://board.example/v1/boards/brd_7c1f/cards/crd_8a40/checks/lint%20check/override", auth: "Bearer tok_person", body: { comment: "flaky" } },
     ]);
-    expect(minted).toEqual([{ principalId: "prn_rakesh", senderMxid: "@rakesh:id.example" }]);
+    expect(minted).toEqual([{ principalId: "prn_robin", senderMxid: "@robin:id.example" }]);
   });
 
   test("reads the board's refusal code", async () => {
@@ -430,7 +430,7 @@ const routed = async (content: Record<string, unknown>) => {
       },
     },
   };
-  await handleRoomMessage({ type: "m.room.message", sender: "@rakesh:id.example", room_id: "!room", content }, deps);
+  await handleRoomMessage({ type: "m.room.message", sender: "@robin:id.example", room_id: "!room", content }, deps);
   return { handled, prompts };
 };
 

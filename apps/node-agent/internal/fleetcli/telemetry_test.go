@@ -10,22 +10,22 @@ import (
 func TestTelemetryRowDetailUnitRendering(t *testing.T) {
 	on := true
 	str := func(s string) *string { return &s }
-	guild := func(unit *string, detail string) TelemetryRow {
-		return TelemetryRow{Enabled: &on, Endpoint: "http://foundry:4318", Effective: str(""), Unit: unit, UnitDetail: detail}
+	foxtrot := func(unit *string, detail string) TelemetryRow {
+		return TelemetryRow{Enabled: &on, Endpoint: "http://delta:4318", Effective: str(""), Unit: unit, UnitDetail: detail}
 	}
 	cases := []struct {
 		name string
 		row  TelemetryRow
 		want string
 	}{
-		{"old node, no unit", guild(nil, ""), "enabled http://foundry:4318 (running off until restart)"},
-		{"current", guild(str("current"), ""), "enabled http://foundry:4318 (running off until restart) unit: current"},
-		{"reconciled", guild(str("reconciled"), ""), "enabled http://foundry:4318 (running off until restart) unit: reconciled"},
-		{"stale", guild(str("stale"), ""), "enabled http://foundry:4318 (running off until restart) unit: stale (re-rendered on next set or restart)"},
-		{"drifted", guild(str("drifted"), ""), "enabled http://foundry:4318 unit: drifted (manual edits)"},
-		{"error with detail", guild(str("error"), "daemon-reload failed"), "enabled http://foundry:4318 unit: error: daemon-reload failed"},
-		{"error without detail", guild(str("error"), ""), "enabled http://foundry:4318 unit: error"},
-		{"n/a", guild(str("n/a"), ""), "enabled http://foundry:4318 (running off until restart) unit: n/a"},
+		{"old node, no unit", foxtrot(nil, ""), "enabled http://delta:4318 (running off until restart)"},
+		{"current", foxtrot(str("current"), ""), "enabled http://delta:4318 (running off until restart) unit: current"},
+		{"reconciled", foxtrot(str("reconciled"), ""), "enabled http://delta:4318 (running off until restart) unit: reconciled"},
+		{"stale", foxtrot(str("stale"), ""), "enabled http://delta:4318 (running off until restart) unit: stale (re-rendered on next set or restart)"},
+		{"drifted", foxtrot(str("drifted"), ""), "enabled http://delta:4318 unit: drifted (manual edits)"},
+		{"error with detail", foxtrot(str("error"), "daemon-reload failed"), "enabled http://delta:4318 unit: error: daemon-reload failed"},
+		{"error without detail", foxtrot(str("error"), ""), "enabled http://delta:4318 unit: error"},
+		{"n/a", foxtrot(str("n/a"), ""), "enabled http://delta:4318 (running off until restart) unit: n/a"},
 	}
 	for _, c := range cases {
 		if got := c.row.Detail(); got != c.want {

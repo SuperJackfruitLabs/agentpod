@@ -369,7 +369,7 @@ func (h *Descriptor) Health(key string) (descriptor.Health, error) {
 	// live agent as "stopped" beside a Start button it deliberately does not offer.
 	//
 	// Two hosts land here: the profile that IS the root gateway's profile (#273), and
-	// every profile on a multiplexed host. Guild became the second kind on 2026-10-02
+	// every profile on a multiplexed host. Foxtrot became the second kind on 2026-10-02
 	// and all fifteen stations read `stopped` with no metrics, because only the first
 	// kind was handled.
 	//
@@ -420,7 +420,7 @@ func (h *Descriptor) Health(key string) (descriptor.Health, error) {
 //
 // For profile keys ("hermes:<name>") the unit is "hermes-gateway-<name>.service",
 // matching the naming convention used on the real fleet (e.g.
-// "hermes-gateway-analyst-echo.service").
+// "hermes-gateway-analyst-hazel.service").
 //
 // For the root "hermes" key (no --profile flag) the unit is
 // "hermes-gateway.service" — used when the operator runs a single Hermes

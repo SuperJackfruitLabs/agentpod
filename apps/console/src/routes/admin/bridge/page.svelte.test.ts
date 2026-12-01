@@ -45,10 +45,10 @@ import {
 } from "$lib/api/bridge-agents";
 
 const agent = (over: Partial<BridgeAgent> = {}): BridgeAgent => ({
-  key: "coder-kai",
-  boardId: "brd_6a899b0f0d054046",
+  key: "coder-elm",
+  boardId: "brd_0a1b2c3d4e5f6a7b",
   stationId: "station_1",
-  stationName: "Guild Coder",
+  stationName: "Foxtrot Coder",
   hubUserId: "usr_1",
   mode: "accept-edits",
   permissionWaitMs: null,
@@ -67,8 +67,8 @@ beforeEach(() => {
   vi.mocked(getFleet).mockResolvedValue({
     stats: {} as never,
     agents: [
-      { stationId: "station_1", agentName: "Guild Coder", harness: "hermes" },
-      { stationId: "station_2", agentName: "Guild Writer", harness: "hermes" },
+      { stationId: "station_1", agentName: "Foxtrot Coder", harness: "hermes" },
+      { stationId: "station_2", agentName: "Foxtrot Writer", harness: "hermes" },
     ] as never,
   });
 });
@@ -81,9 +81,9 @@ afterEach(() => {
 test("a rostered agent shows its board and station, and never a credential", async () => {
   render(Page);
 
-  await waitFor(() => expect(screen.getByText("coder-kai")).toBeTruthy());
-  expect(screen.getByText(/brd_6a899b0f0d054046/)).toBeTruthy();
-  expect(screen.getByText(/Guild Coder/)).toBeTruthy();
+  await waitFor(() => expect(screen.getByText("coder-elm")).toBeTruthy());
+  expect(screen.getByText(/brd_0a1b2c3d4e5f6a7b/)).toBeTruthy();
+  expect(screen.getByText(/Foxtrot Coder/)).toBeTruthy();
 
   // Nothing offers to show one. "Replace" is the only verb.
   expect(screen.queryByText(/reveal/i)).toBeNull();
@@ -124,7 +124,7 @@ test("the station is chosen from the fleet, not typed", async () => {
 
   // A picker over adopted stations: the database refuses one that does not exist, and this makes
   // that refusal unreachable rather than merely survivable.
-  await waitFor(() => expect(screen.getByText("Guild Writer · hermes")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("Foxtrot Writer · hermes")).toBeTruthy());
 });
 
 test("disabling one says it finishes its card first, which is what actually happens", async () => {
@@ -135,7 +135,7 @@ test("disabling one says it finishes its card first, which is what actually happ
   await waitFor(() => expect(screen.getByText("Disable")).toBeTruthy());
   await fireEvent.click(screen.getByText("Disable"));
 
-  await waitFor(() => expect(updateBridgeAgent).toHaveBeenCalledWith("coder-kai", { enabled: false }));
+  await waitFor(() => expect(updateBridgeAgent).toHaveBeenCalledWith("coder-elm", { enabled: false }));
   expect(vi.mocked(toast.success).mock.calls[0]![0]).toMatch(/finishes the card/i);
 });
 

@@ -10,7 +10,7 @@ import { setFleetSink } from "../push/fleet/sink";
 import { gateDecisionRecord, noteGatePosted, reconcileBoardGates } from "./fleet-gates";
 import type { GatePendingDelivery } from "./gates";
 
-const HUMAN = "@rakesh:id.agentpod.dev";
+const HUMAN = "@robin:id.agentpod.dev";
 
 function gate(gateId: string, over: Partial<GatePendingDelivery> = {}): GatePendingDelivery {
   return {
@@ -21,7 +21,7 @@ function gate(gateId: string, over: Partial<GatePendingDelivery> = {}): GatePend
     stageKey: "review",
     returnStageKey: "build",
     cardTitle: "Ship the widget",
-    producedBy: "lyra",
+    producedBy: "iris",
     options: [
       { id: "approve", label: "Approve" },
       { id: "request_changes", label: "Request changes" },
@@ -55,7 +55,7 @@ describe("a gate as the fleet's decision", () => {
       key: "gate:g1",
       roomId: "!board:hs",
       eventId: "$prose",
-      agent: "lyra",
+      agent: "iris",
       kind: "gate",
       question: 'Approve "Ship the widget"?',
       options: [

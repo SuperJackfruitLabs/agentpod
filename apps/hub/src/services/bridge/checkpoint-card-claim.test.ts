@@ -31,6 +31,8 @@ function named(name: string): Reply {
 }
 const CARD_STAGE = "claimed on a stage whose cards choose repositories";
 
+// The default is the board treaty's published claimCard cases name; the client is checked against
+// them byte for byte, so it changes in treaty first.
 function board(body: Reply, boardId = "brd_134a0ddb6d434478") {
   const calls: Array<{ body?: string; method: string }> = [];
   const fetch: Fetcher = contractFetch(async (url, init) => {

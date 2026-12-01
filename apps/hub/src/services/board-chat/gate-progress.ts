@@ -1,7 +1,7 @@
 /**
  * A quorum gate's progress in the room (charter: "A gate may need more than one approver" §7).
  * SuperPipeline counts the approvals; this hub replies to the gate card it posted, once per
- * approval: "Approved by rakesh — 1 of 2. Waiting for 1 more." The approval that reaches the
+ * approval: "Approved by robin — 1 of 2. Waiting for 1 more." The approval that reaches the
  * quorum resolves the gate and is settled as any approval is, so it never arrives here.
  *
  * **One tenant or nobody**, as for a reminder (`decision-notices.ts`): a push carries no tenant,

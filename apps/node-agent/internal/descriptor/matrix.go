@@ -90,7 +90,7 @@ func mxidFromConfigYAML(profileDir string) *string {
 	//	platforms:
 	//	  matrix:
 	//	    home_channel:
-	//	      user_id: '@rakesh:id.agentpod.dev'
+	//	      user_id: '@robin:id.agentpod.dev'
 	//
 	// and that `user_id` is correct config — it names the human counterpart of
 	// the DM. Read as the station's own identity it made the operator's mxid

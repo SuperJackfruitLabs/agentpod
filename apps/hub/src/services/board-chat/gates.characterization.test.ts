@@ -640,7 +640,7 @@ const PROJECTION = { tenantId: "tnt_x", boardId: "brd_x", eventId: "$gate", pros
 
 function decisionEvent(over: Record<string, unknown> = {}) {
   return {
-    sender: "@rakesh:id.agentpod.dev",
+    sender: "@robin:id.agentpod.dev",
     content: {
       msgtype: "m.text",
       body: "Approved",
@@ -681,7 +681,7 @@ function decisionRig(over: Partial<{
     },
     displayNameFor: async (id) => {
       trace.push(["displayNameFor", id]);
-      return "Rakesh";
+      return "Robin";
     },
     markOutcomePosted: async (gateId) => {
       trace.push(["markOutcomePosted", gateId]);
@@ -711,7 +711,7 @@ describe("handleGateDecision", () => {
           ],
           [
             "principalForMatrixId",
-            "@rakesh:id.agentpod.dev",
+            "@robin:id.agentpod.dev",
           ],
           [
             "resolveGate",
@@ -721,7 +721,7 @@ describe("handleGateDecision", () => {
               "decision": "request_changes",
               "gateId": "gate_d",
               "principalId": "prn_human",
-              "senderMxid": "@rakesh:id.agentpod.dev",
+              "senderMxid": "@robin:id.agentpod.dev",
               "tenantId": "tnt_x",
             },
           ],
@@ -736,14 +736,14 @@ describe("handleGateDecision", () => {
           [
             "reply",
             "!room",
-            "Changes requested by Rakesh — the board has it.",
+            "Changes requested by Robin — the board has it.",
           ],
           [
             "sendOutcome",
             "!room",
             {
               "board_id": "brd_x",
-              "decided_by": "Rakesh",
+              "decided_by": "Robin",
               "decision": "request_changes",
               "gate_id": "gate_d",
               "m.relates_to": {

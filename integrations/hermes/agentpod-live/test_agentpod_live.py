@@ -22,8 +22,8 @@ sys.modules[_spec.name] = live
 _spec.loader.exec_module(live)
 
 ROOM = "!room:id.agentpod.dev"
-READER = "@rakesh:id.agentpod.dev"
-AGENT = "@agent_strategy-sam:id.agentpod.dev"
+READER = "@robin:id.agentpod.dev"
+AGENT = "@agent_strategy-sage:id.agentpod.dev"
 
 
 class Clock:

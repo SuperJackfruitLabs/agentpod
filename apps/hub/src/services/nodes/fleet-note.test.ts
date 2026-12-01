@@ -18,7 +18,7 @@ import type { CachedHealth } from "./health-cache";
 const cached = (report: Partial<CachedHealth["report"]>, at = Date.now()): CachedHealth =>
   ({
     at,
-    report: { key: "hermes:artistic-lyra", ok: true, running: true, pid: 3743876, cpuPct: 0.1, memBytes: 87400448, uptimeSec: 2100, ...report },
+    report: { key: "hermes:artistic-iris", ok: true, running: true, pid: 3743876, cpuPct: 0.1, memBytes: 87400448, uptimeSec: 2100, ...report },
   }) as CachedHealth;
 
 describe("deriveStatus carries the note", () => {
@@ -62,15 +62,15 @@ describe("the note survives the row projection", () => {
       {
         stationId: "station_1",
         nodeId: "node_1",
-        nodeName: "guild",
-        stationKey: "hermes:artistic-lyra",
-        agentName: "artistic-lyra",
+        nodeName: "foxtrot",
+        stationKey: "hermes:artistic-iris",
+        agentName: "artistic-iris",
         harness: "hermes",
         kind: "composite",
         nodeStatus: "online" as const,
         agentVersion: "v0.1.84",
         capabilities: ["acp"],
-        workspacePath: "/root/.hermes/profiles/artistic-lyra",
+        workspacePath: "/root/.hermes/profiles/artistic-iris",
       },
     ];
     const [agent] = annotateFleetRows(rows as never, "v0.1.84", () => cached({ note }), Date.now());

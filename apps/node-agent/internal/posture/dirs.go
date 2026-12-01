@@ -12,7 +12,7 @@ import (
 // than being able to read them, and no file-mode check can see it: the files
 // inside can all be 600 while the directory holding them is group-writable.
 //
-// Observed on superchotu 2026-08-11, where ~/.openclaw/agents/<name>/ is 775
+// Observed on hotel 2026-08-11, where ~/.openclaw/agents/<name>/ is 775
 // with every auth file inside it at 600.
 const CheckConfigDirID = "config.dir-writable"
 
