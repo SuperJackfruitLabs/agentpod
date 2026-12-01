@@ -132,7 +132,7 @@ export async function ensureBoardRoom(
   const alias = boardRoomAlias(boardId);
   const humans = await deps.humansFor(boardId);
   // The id is the fallback, not a default: a hub newer than its board receives no
-  // name, and `brd_6a899b0f…` is at least unambiguous where "superpipeline" was the
+  // name, and `brd_0a1b2c3d…` is at least unambiguous where "superpipeline" was the
   // same for every board on the fleet.
   const name = opts.boardName?.trim() || boardId;
   const roomId = await deps.ensureRoom(alias, {

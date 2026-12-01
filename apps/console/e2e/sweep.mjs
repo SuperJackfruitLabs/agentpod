@@ -33,7 +33,7 @@ const VIBES = list(args.vibes, ["daylight", "paper", "studio", "quiet"]);
 const THEMES = list(args.themes, ["light", "dark"]);
 const ONLY = list(args.only, null);
 
-const ST = "/nodes/n_ashram/stations/st_annapurna";
+const ST = "/nodes/n_alpha/stations/st_aster";
 const shell = '[data-testid="app-shell"]';
 const rows = '[data-testid="roster-row"]';
 /** Every visit: a name, a path, the harness options, what to wait for, and what to do after load. */
@@ -44,7 +44,7 @@ const VISITS = [
   { name: "fleet-empty", path: "/", o: { state: "empty" } },
   { name: "agents", path: "/agents", wait: rows, rep: true },
   { name: "nodes", path: "/nodes", rep: true },
-  { name: "node", path: "/nodes/n_ashram", rep: true },
+  { name: "node", path: "/nodes/n_alpha", rep: true },
   { name: "runtimes", path: "/runtimes", rep: true },
   { name: "dialog", path: "/runtimes", rep: true, act: async (p) => { await p.click('[data-testid="new-runtime-btn"]'); await p.waitForSelector('[role="dialog"]'); } },
   { name: "activity", path: "/activity", rep: true },

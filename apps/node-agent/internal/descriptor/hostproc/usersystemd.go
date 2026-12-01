@@ -18,7 +18,7 @@ var UserRuntimeBase = "/run/user"
 // `systemctl --user` finds the user manager through XDG_RUNTIME_DIR and the
 // session bus. A login shell has both; the node agent, running as a system
 // service, has neither, so every `--user` call fails as though the unit did
-// not exist. On guild (2026-09-26) that made a Hermes restart kill the
+// not exist. On foxtrot (2026-09-26) that made a Hermes restart kill the
 // gateway's process — which its unit respawned — and then launch a second
 // `gateway run --replace` beside it; the unit crash-looped on "Gateway
 // already running". When the variables are unset and this user's runtime dir

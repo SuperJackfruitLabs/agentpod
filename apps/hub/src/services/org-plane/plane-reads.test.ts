@@ -27,7 +27,7 @@ const HUMAN: PlanePrincipal = {
   suspended: false,
   grant: { mayDispatch: ["prn_0000000000000000000b"], mayGrantReach: true, scopes: [] },
 };
-const AGENT: PlanePrincipal = { ...HUMAN, id: "prn_0000000000000000000b", kind: "agent", handle: "cody", suspended: true, grant: null };
+const AGENT: PlanePrincipal = { ...HUMAN, id: "prn_0000000000000000000b", kind: "agent", handle: "clover", suspended: true, grant: null };
 
 function dir(over: Partial<PrincipalDirectory> = {}): PrincipalDirectory {
   const all = new Map([HUMAN, AGENT].map((p) => [p.id, p]));
@@ -66,7 +66,7 @@ describe("principal reads from the plane", () => {
 
   test("principalHandle and getGrant read the plane's principal", async () => {
     plane();
-    expect(await principalHandle(AGENT.id)).toBe("cody");
+    expect(await principalHandle(AGENT.id)).toBe("clover");
     expect(await getGrant(HUMAN.id)).toEqual(HUMAN.grant);
     expect(await getGrant(AGENT.id)).toBeNull();
   });
@@ -118,7 +118,7 @@ describe("Matrix sender, resolved at the plane", () => {
 
   test("an agent sender resolves too", async () => {
     plane(dir({ identity: async () => ({ principalId: AGENT.id, kind: "agent", suspended: false }) }));
-    expect(await resolveMatrixId("@agent_cody:id.test")).toEqual({ kind: "principal", principalId: AGENT.id });
+    expect(await resolveMatrixId("@agent_clover:id.test")).toEqual({ kind: "principal", principalId: AGENT.id });
   });
 
   test("an unlinked sender is null", async () => {

@@ -11,9 +11,9 @@ import { NodeCapabilityList } from "./posture";
  */
 describe("FleetTurnReport — what a plugin writes to its node's fleet socket", () => {
   const base = {
-    agent: "@agent_analyst-echo:id.agentpod.dev",
+    agent: "@agent_analyst-hazel:id.agentpod.dev",
     roomId: "!abc:id.agentpod.dev",
-    reader: "@rakesh:id.agentpod.dev",
+    reader: "@robin:id.agentpod.dev",
     at: 1_790_000_000_000,
   };
 
@@ -58,7 +58,7 @@ describe("FleetTurnReport — what a plugin writes to its node's fleet socket", 
   it("refuses ids that are not Matrix ids", () => {
     const e = { type: "turn-started" };
     expect(FleetTurnReport.safeParse({ ...base, agent: "agent", event: e }).success).toBe(false);
-    expect(FleetTurnReport.safeParse({ ...base, reader: "rakesh", event: e }).success).toBe(false);
+    expect(FleetTurnReport.safeParse({ ...base, reader: "robin", event: e }).success).toBe(false);
     expect(FleetTurnReport.safeParse({ ...base, roomId: "#alias:hs", event: e }).success).toBe(false);
     expect(
       FleetTurnReport.safeParse({ ...base, event: { type: "answer", eventId: "answer", total: 1, failed: 0 } }).success

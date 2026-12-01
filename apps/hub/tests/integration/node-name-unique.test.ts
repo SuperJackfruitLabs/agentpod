@@ -69,7 +69,7 @@ describe("node names are unique within a tenant", () => {
   });
 
   test("a suffix is numeric rather than a hash, because a person reads it", async () => {
-    // `molt-bot-2` tells you which machine you are granting. `molt-bot-a3f9c1`
+    // `golf-2` tells you which machine you are granting. `golf-a3f9c1`
     // does not, and a grant nobody can read is a grant nobody checks.
     const [row] = await rawSql`
       SELECT name FROM nodes WHERE user_id = ${USER} AND name LIKE 'collide-host-%' ORDER BY name LIMIT 1`;

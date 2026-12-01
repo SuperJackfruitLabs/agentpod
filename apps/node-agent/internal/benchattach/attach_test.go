@@ -543,7 +543,7 @@ func TestAttachAcceptsIPAndHostnameDoors(t *testing.T) {
 	for address, pattern := range map[string]string{
 		"100.64.0.9:2222":       "[100.64.0.9]:2222",
 		"[fd00::9]:2222":        "[fd00::9]:2222",
-		"bench-1.example:2222":  "[bench-1.example]:2222",
+		"beta-1.example:2222":   "[beta-1.example]:2222",
 		"bench.example:22":      "bench.example",
 		"bench.example.com:443": "[bench.example.com]:443",
 	} {

@@ -15,7 +15,7 @@ import (
 // Whether the thing an ACP bridge talks THROUGH is reachable.
 //
 // Distinct from Health.Running, which is a pgrep, and that distinction is the whole
-// reason this exists. On ashram, 2026-10-03, the OpenClaw gateway process was alive and
+// reason this exists. On alpha, 2026-10-03, the OpenClaw gateway process was alive and
 // its socket was not: the agent had restarted the gateway it ran through, and the
 // gateway's bind ("tailnet") contradicted its mode ("local"), so it listened on the
 // tailnet address while every client dialled loopback. `pgrep` said running. Three
@@ -113,7 +113,7 @@ func TestOpenClawProbeTransport_ReachableWhenTheDialSucceeds(t *testing.T) {
 		},
 	}
 
-	probe := d.ProbeTransport("openclaw:buddhimaan")
+	probe := d.ProbeTransport("openclaw:birch")
 
 	if !probe.Reachable {
 		t.Errorf("Reachable = false, want true (detail %q)", probe.Detail)

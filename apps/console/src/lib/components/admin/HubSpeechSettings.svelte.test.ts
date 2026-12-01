@@ -16,7 +16,7 @@ import type { HubSpeech, HubSpeechInput, VoiceList } from "$lib/api/speech";
 
 const FROM_ENV: HubSpeech = {
   enabled: true,
-  url: "http://100.78.52.87:8841",
+  url: "http://192.0.2.87:8841",
   defaultVoice: "",
   mode: "voice_in",
   maxChars: 1500,
@@ -54,7 +54,7 @@ test("says where the config comes from, shows a saved key only as saved, and lis
   const { findByText, getByTestId, getByLabelText } = setup();
   await findByText(/From the hub's environment \(SPEECH_URL\)/);
   expect(getByTestId("api-key-saved").textContent).toContain("•••• saved");
-  expect((getByLabelText("Service URL") as HTMLInputElement).value).toBe("http://100.78.52.87:8841");
+  expect((getByLabelText("Service URL") as HTMLInputElement).value).toBe("http://192.0.2.87:8841");
   await waitFor(() => {
     const select = getByLabelText("Default voice") as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual([
@@ -73,7 +73,7 @@ test("saving without touching the key keeps it: no apiKey in the body", async ()
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   const body = save.mock.calls[0]![0] as unknown as Record<string, unknown>;
   expect(body.apiKey).toBeUndefined();
-  expect(body).toMatchObject({ enabled: true, url: "http://100.78.52.87:8841", defaultVoice: "", mode: "voice_in", maxChars: 1500 });
+  expect(body).toMatchObject({ enabled: true, url: "http://192.0.2.87:8841", defaultVoice: "", mode: "voice_in", maxChars: 1500 });
 });
 
 test("Clear sends null; Replace sends the new key", async () => {
@@ -110,7 +110,7 @@ test("Test and play reports the result and plays the clip", async () => {
   const result = await findByTestId("hub-speech-test-result");
   expect(result.textContent).toContain("4.2 s");
   expect(result.textContent).toContain("812 ms");
-  expect(testConnection).toHaveBeenCalledWith({ url: "http://100.78.52.87:8841" });
+  expect(testConnection).toHaveBeenCalledWith({ url: "http://192.0.2.87:8841" });
   expect(play).toHaveBeenCalledWith("T2dnUw==");
 });
 

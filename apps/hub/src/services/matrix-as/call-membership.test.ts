@@ -8,7 +8,7 @@ import { checkCallMembership, createMembershipReader } from "./call-membership";
  * agent rooms. Each refusal says which question failed, in the contract's words.
  */
 
-const PERSON = "@rakesh:id.agentpod.dev";
+const PERSON = "@robin:id.agentpod.dev";
 const AGENT = "@agent_ada:id.agentpod.dev";
 const ROOM = "!call:id.agentpod.dev";
 const BRIDGE: CallRoom = { roomId: ROOM, stationId: "station_ada", stationUserId: "u", identityMode: "bridge", agentUserId: AGENT };
@@ -78,10 +78,10 @@ function homeserver(status: number, body: Record<string, unknown>) {
 
 describe("reading a membership from the homeserver", () => {
   test("the member state event, read as the agent", async () => {
-    const hs = homeserver(200, { membership: "join", displayname: "Rakesh" });
+    const hs = homeserver(200, { membership: "join", displayname: "Robin" });
     expect(await hs.read(AGENT, ROOM, PERSON)).toBe("join");
     expect(hs.urls).toEqual([
-      "http://hs.test/_matrix/client/v3/rooms/%21call%3Aid.agentpod.dev/state/m.room.member/%40rakesh%3Aid.agentpod.dev?user_id=%40agent_ada%3Aid.agentpod.dev",
+      "http://hs.test/_matrix/client/v3/rooms/%21call%3Aid.agentpod.dev/state/m.room.member/%40robin%3Aid.agentpod.dev?user_id=%40agent_ada%3Aid.agentpod.dev",
     ]);
     expect(hs.auths).toEqual(["Bearer as"]);
   });

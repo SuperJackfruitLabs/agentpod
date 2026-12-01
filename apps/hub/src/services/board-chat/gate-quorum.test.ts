@@ -145,12 +145,12 @@ describe("gate.approval_recorded is checked before it is believed", () => {
 
 describe("the progress reply", () => {
   test("says who approved, how many of how many, and how many more", () => {
-    expect(gateProgressBody({ who: "rakesh", variantLabel: null, count: 1, required: 2 })).toBe("Approved by rakesh — 1 of 2. Waiting for 1 more.");
+    expect(gateProgressBody({ who: "robin", variantLabel: null, count: 1, required: 2 })).toBe("Approved by robin — 1 of 2. Waiting for 1 more.");
     expect(gateProgressBody({ who: "asha", variantLabel: null, count: 2, required: 5 })).toBe("Approved by asha — 2 of 5. Waiting for 3 more.");
   });
 
   test("names the variant on a variant gate, and leaves out a person it cannot name", () => {
-    expect(gateProgressBody({ who: "rakesh", variantLabel: "Short", count: 1, required: 2 })).toBe('Approved "Short" by rakesh — 1 of 2. Waiting for 1 more.');
+    expect(gateProgressBody({ who: "robin", variantLabel: "Short", count: 1, required: 2 })).toBe('Approved "Short" by robin — 1 of 2. Waiting for 1 more.');
     expect(gateProgressBody({ who: null, variantLabel: null, count: 1, required: 3 })).toBe("Approved — 1 of 3. Waiting for 2 more.");
   });
 
@@ -175,7 +175,7 @@ describe("the progress reply", () => {
       cardId: "crd_8a40",
       approval: { principal_id: "prn_first", at: FIRST_AT },
       quorum,
-      approvedBy: "rakesh",
+      approvedBy: "robin",
       variantLabel: null,
       gateEventId: GATE_EVENT,
     });
@@ -222,7 +222,7 @@ function deps(over: Partial<GateDecisionDeps> = {}, quorum: MatrixGateQuorum | n
       outcomes.push(c);
       return null;
     },
-    displayNameFor: async () => "rakesh",
+    displayNameFor: async () => "robin",
     markOutcomePosted: async (gateId) => {
       marked.push(gateId);
       return true;
@@ -288,7 +288,7 @@ describe("an approval the board recorded short of the quorum", () => {
     });
     expect(await run(answer(), d)).toEqual({ status: "resolved" });
     expect(d.marked).toEqual(["gate_6e19"]);
-    expect(d.replies).toEqual(["Approved by rakesh — the board has it."]);
+    expect(d.replies).toEqual(["Approved by robin — the board has it."]);
     expect(d.outcomes[0]).toMatchObject({ suite_event_type: GATE_OUTCOME_TYPE, decision: "approve" });
   });
 
@@ -309,7 +309,7 @@ describe("an approval the board recorded short of the quorum", () => {
       readGate: async () => ({ status: "resolved", decision: "approve_manual", decidedBy: "prn_second", chosen: null }),
     });
     expect(await run(answer({ option_id: "approve_automatic" }), d)).toEqual({ status: "resolved" });
-    expect(d.replies).toEqual(["Approved for manual delivery by rakesh — the board has it."]);
+    expect(d.replies).toEqual(["Approved for manual delivery by robin — the board has it."]);
     expect(d.outcomes[0]).toMatchObject({ decision: "approve_manual" });
   });
 
@@ -317,13 +317,13 @@ describe("an approval the board recorded short of the quorum", () => {
     const d = deps();
     expect(await run(answer({ option_id: "reject" }), d)).toEqual({ status: "resolved" });
     expect(d.reads).toHaveLength(0);
-    expect(d.replies).toEqual(["Rejected by rakesh — the board has it."]);
+    expect(d.replies).toEqual(["Rejected by robin — the board has it."]);
   });
 
   test("a gate with no stored quorum the board says resolved: the outcome at once", async () => {
     const d = deps({ readGate: async () => ({ status: "resolved", decision: "approve", decidedBy: "prn_second", chosen: null }) }, null);
     expect(await run(answer(), d)).toEqual({ status: "resolved" });
-    expect(d.replies).toEqual(["Approved by rakesh — the board has it."]);
+    expect(d.replies).toEqual(["Approved by robin — the board has it."]);
     expect(d.marked).toEqual(["gate_6e19"]);
   });
 
@@ -341,7 +341,7 @@ describe("an approval the board recorded short of the quorum", () => {
     for (const readGate of [undefined, async () => null, async () => Promise.reject(new Error("board down"))]) {
       const d = deps({ readGate }, null);
       expect(await run(answer(), d)).toEqual({ status: "resolved" });
-      expect(d.replies).toEqual(["Approved by rakesh — the board has it."]);
+      expect(d.replies).toEqual(["Approved by robin — the board has it."]);
     }
   });
 });
@@ -437,6 +437,7 @@ describe("quorum gates against the shared corpus", () => {
         cardId: "crd_8a40",
         approval: { principal_id: "prn_first", at: FIRST_AT },
         quorum,
+        // The name treaty's published corpus records (`approved_by`); it changes there first.
         approvedBy: "rakesh",
         variantLabel: null,
         gateEventId: GATE_EVENT,

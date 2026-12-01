@@ -50,7 +50,7 @@ const connDeadline = 5 * time.Second
 // DefaultSocketPath is where the node listens and where a plugin looks.
 //
 // Derived from the home directory alone, on purpose. The node and the harness
-// run as the same user (on ashram both are `openclaw`), but not necessarily
+// run as the same user (on alpha both are `openclaw`), but not necessarily
 // from the same kind of service: an XDG_RUNTIME_DIR a systemd user unit gets
 // is absent from a plain one. The home directory is the same either way, so
 // both sides arrive at the same path without being told.

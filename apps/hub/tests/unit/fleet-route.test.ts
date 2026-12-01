@@ -28,7 +28,7 @@ const seedRows: RawFleetRow[] = [
   {
     stationId: "station-alpha-001",
     nodeId: "node-super-001",
-    nodeName: "superchotu",
+    nodeName: "hotel",
     agentName: "alpha-agent",
     harness: "hermes",
     kind: "claude",
@@ -41,7 +41,7 @@ const seedRows: RawFleetRow[] = [
   {
     stationId: "station-beta-001",
     nodeId: "node-super-001",
-    nodeName: "superchotu",
+    nodeName: "hotel",
     agentName: "beta-agent",
     harness: "openclaw",
     kind: "openai",
@@ -120,7 +120,7 @@ describe("GET /api/fleet/agents", () => {
 
     const alpha = body.agents.find((a) => a.stationId === "station-alpha-001");
     expect(alpha).toBeDefined();
-    expect(alpha!.nodeName).toBe("superchotu");
+    expect(alpha!.nodeName).toBe("hotel");
     expect(alpha!.nodeStatus).toBe("online");
     expect(alpha!.updateAvailable).toBe(true);
     expect(alpha!.latestVersion).toBe("v0.1.5");

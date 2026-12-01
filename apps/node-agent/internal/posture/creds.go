@@ -27,7 +27,7 @@ const CheckCredentialsID = "creds.world-readable"
 // "nothing world-readable" for hermes and openclaw having opened nothing.
 // Adding a harness means adding a line here AND verifying it on a real host.
 var CredentialPaths = map[string][]string{
-	// superchotu 2026-08-11: .env holds the model keys, referenced by name from
+	// hotel 2026-08-11: .env holds the model keys, referenced by name from
 	// each agent's auth-profiles.json. gateway.systemd.env holds the unit's env.
 	// This Mac 2026-08-11: the main config is openclaw.json, not config.json.
 	"openclaw": {
@@ -37,7 +37,7 @@ var CredentialPaths = map[string][]string{
 		".openclaw/credentials/*.json",
 	},
 
-	// molt-bot 2026-08-11: config.yaml (not .json), auth.json (not
+	// golf 2026-08-11: config.yaml (not .json), auth.json (not
 	// credentials.json), plus .env. All three were mode 600.
 	"hermes": {
 		".hermes/config.yaml",
@@ -56,12 +56,12 @@ var CredentialPaths = map[string][]string{
 	// This Mac 2026-08-11: present, 600.
 	"opencode": {".local/share/opencode/auth.json"},
 
-	// foundry 2026-10-13: `muse login` reported "Credential saved to
+	// delta 2026-10-13: `muse login` reported "Credential saved to
 	// /root/.config/muse/auth.json". The session index and skills live under
 	// the XDG DATA dir (~/.local/share/muse); only the credential is here.
 	"muse": {".config/muse/auth.json"},
 
-	// foundry 2026-10-13, Kilo 7.8.8: credentials live in the SQLite database
+	// delta 2026-10-13, Kilo 7.8.8: credentials live in the SQLite database
 	// rather than a file of their own — `account` carries access_token and
 	// refresh_token, `credential` carries value. Both tables were empty on an
 	// unauthenticated install, so this is read off the schema, not off a

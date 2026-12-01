@@ -46,7 +46,7 @@ func fakeRuntimeBase(t *testing.T) string {
 	return dir
 }
 
-// Regression (2026-09-26, guild): the node agent runs as a root system service
+// Regression (2026-09-26, foxtrot): the node agent runs as a root system service
 // with no XDG_RUNTIME_DIR, so `systemctl --user cat hermes-gateway-<p>` failed,
 // the unit looked absent, and a restart killed the unit's process (which
 // systemd respawned) then launched a second `gateway run --replace` beside it.
@@ -59,7 +59,7 @@ func TestHermesUnitFoundWithoutSessionEnvironment(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
 	dir := fakeRuntimeBase(t)
 
-	if !hermesUnitKnown("hermes-gateway-analyst-echo.service") {
+	if !hermesUnitKnown("hermes-gateway-analyst-hazel.service") {
 		t.Fatalf("unit not found; systemctl saw:\n%s", readLog(t, logFile))
 	}
 	got := readLog(t, logFile)
@@ -78,14 +78,14 @@ func TestHermesStopAndStartUseTheUnitWithoutSessionEnvironment(t *testing.T) {
 	fakeRuntimeBase(t)
 
 	h := &Descriptor{home: t.TempDir()}
-	if err := h.Stop("hermes:analyst-echo"); err != nil {
+	if err := h.Stop("hermes:analyst-hazel"); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
-	if err := h.Start("hermes:analyst-echo"); err != nil {
+	if err := h.Start("hermes:analyst-hazel"); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	got := readLog(t, logFile)
-	for _, want := range []string{"--user stop hermes-gateway-analyst-echo.service", "--user start hermes-gateway-analyst-echo.service"} {
+	for _, want := range []string{"--user stop hermes-gateway-analyst-hazel.service", "--user start hermes-gateway-analyst-hazel.service"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("want %q, systemctl saw:\n%s", want, got)
 		}

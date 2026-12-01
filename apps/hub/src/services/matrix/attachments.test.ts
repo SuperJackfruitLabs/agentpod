@@ -43,7 +43,7 @@ async function encryptLikeAClient(plain: Uint8Array): Promise<{ cipher: Uint8Arr
 
 describe("imageSource", () => {
   test("a bare image's body is its file name, not a caption", () => {
-    // The 2026-09-24 bug: this body was sent to Krishna as the message.
+    // The 2026-09-24 bug: this body was sent to Fern as the message.
     const src = imageSource({
       msgtype: "m.image",
       body: "03_agrarian_heartland.png",

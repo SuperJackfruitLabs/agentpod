@@ -105,7 +105,7 @@
    * records only a node id, which is opaque — this used to print its first
    * nine characters, so the feed read "posture.scan n_super3f" where the
    * fleet snapshot two components away knows the machine is called
-   * "superchotu". The id survives as the fallback for a node the snapshot has
+   * "hotel". The id survives as the fallback for a node the snapshot has
    * not loaded (or has since dropped), because a truncated id still tells two
    * rows apart, and that is better than "—".
    */

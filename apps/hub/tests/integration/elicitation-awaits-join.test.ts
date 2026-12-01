@@ -34,7 +34,7 @@ const delivery = (elicitationId: string): ElicitationPendingDelivery => ({
   elicitationId,
   runId: "run_1",
   stageKey: "build",
-  agentId: "agt_lyra",
+  agentId: "agt_iris",
   question: "Which database?",
   options: [
     { id: "pg", label: "Postgres" },

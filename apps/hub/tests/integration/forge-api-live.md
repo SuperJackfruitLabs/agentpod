@@ -25,7 +25,7 @@ Tick each one. A missing item means stop, not improvise.
 | P1 | Hub has `FORGE_URL` and `FORGE_ADMIN_TOKEN` set. Without them every `forge-api` route answers 503 and the reconcile sweep does not run (OPERATING.md 12a). The admin token needs permission to create and delete tokens for other users. | On the hub host: `forge-api-acceptance.sh preflight` (reports set/unset only). An authenticated `fleet stations forge-api list --station <id>` must not answer 503. |
 | P2 | The node runs as **root on Linux with systemd**. A non-root or non-Linux node does not advertise `forge.api` and answers `capability-missing` / `station-instance-unavailable` (by design, no shared fallback). | `ssh node id -u` prints `0`; `uname` prints `Linux`. |
 | P3 | `stk` on the node is at or after the supertoolkit PR #20 release **and** that PR is merged and released. Needs `stk install --unit-name`, `stk doctor --json`, `stk doctor --probe --json`, `stk env`, `stk reload`, `stk verify`, `stk audit`. | `ssh node stk version`. Confirm PR #20 is merged and the tag contains commit `b4be3d4` (`--unit-name`). If it is not released, STOP: this run cannot start. |
-| P4 | A **non-production** station (not Super Chotu), occupied by a **test agent account** on the configured Forgejo, and a **scratch repository** the account can read. Create a second, different scratch repository the account can also read (used for the confinement canary). | `fleet stations forge-api list --station <id>` is empty. |
+| P4 | A **non-production** station (not Super Cedar), occupied by a **test agent account** on the configured Forgejo, and a **scratch repository** the account can read. Create a second, different scratch repository the account can also read (used for the confinement canary). | `fleet stations forge-api list --station <id>` is empty. |
 | P5 | **Agent uid mapping.** Either each station's agents run as their own OS user and the node config maps them (`forgeApi.stationUids`: station id to uids), or the operator explicitly acknowledges shared uids (`forgeApi.allowSharedAgentUid`, `AGENTPOD_ALLOW_SHARED_AGENT_UID=1`, or `forge-api setup --station <id> --allow-shared-agent-uid`). A station that is not listed is taken to run as the **node's own uid**. For the cross-station test (section 3) two stations on one node need two distinct non-root uids. With the acknowledgement the isolation is reported `same-user` with `isolationDetail: shared-uid`, and section 3 is expected to show the weaker result. | Read the node config; record the mapping or the acknowledgement in the findings table. |
 | P6 | **Harness path chosen and whether it is wired.** Wired: ACP sessions and terminals the node spawns (env at spawn), and per-profile Hermes **user** units (`hermes-gateway-<profile>.service`, node-owned env file plus drop-in). **Not wired**: the root `hermes` gateway and OpenClaw's single gateway (they serve several stations). The test station must use a wired path, otherwise `verify` answers `not-wired:` and cannot reach `verified`. Say which one you use. | Record the harness, the path (`spawn` or `gateway`), and `bypass.paths` from the first `verify`. |
 | P7 | An `AGENTPOD_ACCEPT_*` environment prepared for the helper (section 6) and an operator seat on the hub. Every verb except `list` also needs the control pair's reach over the station's agent (owning the station is not enough, 403). | `fleet` is signed in as the operator. |
@@ -445,44 +445,44 @@ Needs two stations A and B on **one node**, with **different non-root agent uids
 
 If any "expected refused" succeeds, stop and record it as a **critical** finding.
 
-## 4. Step 5: Super Chotu files the approved Supertoolkit bug (BLOCKED)
+## 4. Step 5: Super Cedar files the approved Supertoolkit bug (BLOCKED)
 
 **BLOCKED UNTIL the operator gives an explicit go-ahead.** Do not do this step because the others
 passed, because it "would be quick", or because a previous conversation approved it. Constraints,
 verbatim from the spec and the plan:
 
-- "Super Chotu and the approved Supertoolkit typed-argument bug; no human or other agent's
+- "Super Cedar and the approved Supertoolkit typed-argument bug; no human or other agent's
   credential as a fallback, and the issue is not filed while building."
 - "Do not file it during development and do not use any other account's credential as a fallback."
 - "read it back and check title, body and author."
 
-Prerequisites: Steps 1 to 4 and section 3 done with findings recorded; Super Chotu's station has
-a wired harness path (P6: which harness Chotu runs is an open item in the spec; if it is the root
+Prerequisites: Steps 1 to 4 and section 3 done with findings recorded; Super Cedar's station has
+a wired harness path (P6: which harness Cedar runs is an open item in the spec; if it is the root
 `hermes` gateway or OpenClaw's single gateway the path is **not wired** and this step must wait);
 the operator's go-ahead copied into the findings table; the approved issue text in two files
 (`title.txt`, `body.txt`) the operator reviewed; the repository (`SuperJackfruitLabs/supertoolkit`
-or the forge path the operator names) and a `issues`-preset minted grant for Chotu limited to it.
+or the forge path the operator names) and a `issues`-preset minted grant for Cedar limited to it.
 If the grant is refused or fails, stop: do not use another account.
 
 ```sh
-fleet stations forge-api grant --station "$CHOTU_STATION" --provider forgejo --instance "$FORGE_URL" \
+fleet stations forge-api grant --station "$CEDAR_STATION" --provider forgejo --instance "$FORGE_URL" \
   --repo <owner>/supertoolkit --preset issues
 fleet stations forge-api verify ...                      # wait for verified (expect coverage: partial)
 
-export AGENTPOD_ACCEPT_AGENT_SHELL='<command that opens a shell in Chotu'"'"'s brokered environment>'
-export AGENTPOD_ACCEPT_EXPECT_LOGIN=<Chotu's forge login>
-./scripts/forge-api-acceptance.sh --dry-run --write --yes-i-have-operator-approval file-issue "$CHOTU_STATION" \
+export AGENTPOD_ACCEPT_AGENT_SHELL='<command that opens a shell in Cedar'"'"'s brokered environment>'
+export AGENTPOD_ACCEPT_EXPECT_LOGIN=<Cedar's forge login>
+./scripts/forge-api-acceptance.sh --dry-run --write --yes-i-have-operator-approval file-issue "$CEDAR_STATION" \
   --repo <owner>/supertoolkit --title-file title.txt --body-file body.txt      # read the plan first
-./scripts/forge-api-acceptance.sh --write --yes-i-have-operator-approval file-issue "$CHOTU_STATION" \
+./scripts/forge-api-acceptance.sh --write --yes-i-have-operator-approval file-issue "$CEDAR_STATION" \
   --repo <owner>/supertoolkit --title-file title.txt --body-file body.txt      # types FILE IT on a terminal
 ```
 
 The helper files exactly one issue, reads it back through the same broker, and compares title,
 body and author (`user.login`) with what was supplied. `AGENTPOD_ACCEPT_AGENT_SHELL` is how you
-reach Chotu's environment: the broker injects the credential, so nothing secret is on your machine
+reach Cedar's environment: the broker injects the credential, so nothing secret is on your machine
 and there is no other credential for the helper to fall back to. Also read the issue in the forge's
-UI: author is Chotu's account, not yours. After it, revoke the grant (Step 2) unless the operator
-wants it kept, and run the leak check (1e) on the Chotu transcript. Whether the `AGENTPOD_ACCEPT_AGENT_SHELL`
+UI: author is Cedar's account, not yours. After it, revoke the grant (Step 2) unless the operator
+wants it kept, and run the leak check (1e) on the Cedar transcript. Whether the `AGENTPOD_ACCEPT_AGENT_SHELL`
 route works for the chosen harness is UNVERIFIED; if it does not, ask the operator for a path rather than
 using a different account.
 

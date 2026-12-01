@@ -24,7 +24,7 @@ import type { bridgeElicitationSweepDeps, ElicitationSweepDeps } from "./elicita
  *
  * Absence from the board's pending list is the signal for both.
  */
-const BOARD = "brd_6a899b0f0d054046";
+const BOARD = "brd_0a1b2c3d4e5f6a7b";
 
 function question(id: string): ElicitationPendingDelivery {
   return {

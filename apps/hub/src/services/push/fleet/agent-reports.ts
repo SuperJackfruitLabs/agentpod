@@ -3,7 +3,7 @@
  *
  * The fleet card hears about a turn from the hub's ACP → Matrix bridge
  * (`matrix-as/outbound.ts`). An agent that runs its own Matrix client — a
- * harness-mode Hermes with the `agentpod-live` plugin, which is every Guild
+ * harness-mode Hermes with the `agentpod-live` plugin, which is every Foxtrot
  * agent — never goes through that bridge, so the hub never heard of its turns
  * and the card never showed them (found on a real phone, 2026-09-29). Its
  * plugin now reports each turn to its node's fleet socket, and the node

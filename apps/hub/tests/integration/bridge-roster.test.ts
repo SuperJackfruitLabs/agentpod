@@ -49,7 +49,7 @@ import {
 
 const NODE_ID = "node_bridge_roster_test";
 const STATION_ID = "station_bridge_roster_test";
-const BOARD_ID = "brd_6a899b0f0d054046";
+const BOARD_ID = "brd_0a1b2c3d4e5f6a7b";
 const TOKEN = `spa_${"a1b2c3d4".repeat(6)}`;
 const MCP_TOKEN = `spa_${"f0e1d2c3".repeat(6)}`;
 
@@ -105,7 +105,7 @@ afterAll(async () => {
 
 const base = () => ({
   tenantId: BOOTSTRAP_TENANT_ID,
-  key: "coder-kai",
+  key: "coder-elm",
   boardId: BOARD_ID,
   stationId: STATION_ID,
   token: TOKEN,
@@ -148,7 +148,7 @@ describe("the credentials", () => {
       .where(
         and(
           eq(bridgeAgents.tenantId, BOOTSTRAP_TENANT_ID),
-          eq(bridgeAgents.key, "coder-kai"),
+          eq(bridgeAgents.key, "coder-elm"),
         ),
       );
 
@@ -163,7 +163,7 @@ describe("the credentials", () => {
     const listed = await listBridgeAgents(BOOTSTRAP_TENANT_ID);
     expect(listed).toHaveLength(1);
     expect(listed[0]).toMatchObject({
-      key: "coder-kai",
+      key: "coder-elm",
       hasToken: true,
       hasMcpToken: true,
     });
@@ -209,7 +209,7 @@ describe("hubUserId is derived, so it cannot disagree with the station", () => {
 describe("what the reconciler reads", () => {
   test("a disabled agent is absent from the roster but present in the list", async () => {
     await createBridgeAgent(base());
-    await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", {
+    await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", {
       enabled: false,
     });
 
@@ -224,7 +224,7 @@ describe("what the reconciler reads", () => {
     await createBridgeAgent(base());
     const before = (await readBridgeRoster(BOOTSTRAP_TENANT_ID))[0]!.revision;
 
-    await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { mode: "ask" });
+    await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { mode: "ask" });
 
     const after = (await readBridgeRoster(BOOTSTRAP_TENANT_ID))[0]!;
     expect(after.mode).toBe("ask");
@@ -236,7 +236,7 @@ describe("what the reconciler reads", () => {
     const before = (await readBridgeRoster(BOOTSTRAP_TENANT_ID))[0]!.revision;
 
     const rotated = `spa_${"9876543a".repeat(6)}`;
-    await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", {
+    await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", {
       token: rotated,
     });
 
@@ -255,7 +255,7 @@ describe("what the reconciler reads", () => {
 
   test("deleting one removes it", async () => {
     await createBridgeAgent(base());
-    await deleteBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai");
+    await deleteBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm");
     expect(await listBridgeAgents(BOOTSTRAP_TENANT_ID)).toHaveLength(0);
   });
 });
@@ -383,7 +383,7 @@ test("station-plane roster stores binding only, rejects drift and can always dis
     const [row] = await db
       .select()
       .from(bridgeAgents)
-      .where(eq(bridgeAgents.key, "coder-kai"));
+      .where(eq(bridgeAgents.key, "coder-elm"));
     if (!row) throw Error("fixture roster row missing");
     expect(row.tokenEncrypted).toBe("");
     expect(row.mcpTokenEncrypted).toBeNull();
@@ -396,10 +396,10 @@ test("station-plane roster stores binding only, rejects drift and can always dis
     expect(secret.token).toBe("");
     expect(secret.credentialSource).toEqual(source);
     await expect(
-      updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { token: TOKEN }),
+      updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { token: TOKEN }),
     ).rejects.toThrow();
     await expect(
-      updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", {
+      updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", {
         credentialSource: null,
       }),
     ).rejects.toThrow();
@@ -408,15 +408,15 @@ test("station-plane roster stores binding only, rejects drift and can always dis
       .set({ principalId: "prn_ffffffffffffffffffff" })
       .where(eq(stations.id, STATION_ID));
     await expect(
-      updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { enabled: true }),
+      updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { enabled: true }),
     ).rejects.toThrow();
     expect(
-      await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", {
+      await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", {
         enabled: false,
       }),
     ).toBe(true);
     expect(
-      await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", {
+      await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", {
         credentialSource: null,
         token: TOKEN,
       }),
@@ -471,7 +471,7 @@ describe("a credential source names this deployment's SuperPipeline audience, an
         ),
       ).toHaveLength(0);
     });
-    expect(unreadable).toEqual(["coder-kai"]);
+    expect(unreadable).toEqual(["coder-elm"]);
   });
 });
 
@@ -480,7 +480,7 @@ test("a legacy token row upgrades in place to a credential source: the claim tok
     await createBridgeAgent({ ...base(), mcpToken: MCP_TOKEN });
     // The deployment's audience only: a production source on a staging hub leaves the row alone.
     await expect(
-      updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", {
+      updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", {
         credentialSource: sourceFor(PRODUCTION),
       }),
     ).rejects.toThrow("SuperPipeline audience");
@@ -489,14 +489,14 @@ test("a legacy token row upgrades in place to a credential source: the claim tok
     expect(unchanged?.credentialSource).toBeNull();
 
     expect(
-      await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", {
+      await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", {
         credentialSource: sourceFor(STAGING),
       }),
     ).toBe(true);
     const [row] = await db
       .select()
       .from(bridgeAgents)
-      .where(eq(bridgeAgents.key, "coder-kai"));
+      .where(eq(bridgeAgents.key, "coder-elm"));
     expect(row?.credentialSource).toEqual(sourceFor(STAGING));
     expect(row?.tokenEncrypted).toBe("");
     // Kept, still encrypted: dropping it is what left an upgraded agent with no board tools.
@@ -524,7 +524,7 @@ describe("a station-plane source row keeps the run-only MCP token its harness sp
   test("created with a source and an MCP token, the row stores the MCP token and no claim token", async () => {
     await withSalaamBinding(PRODUCTION, async () => {
       await createBridgeAgent({ ...base(), token: undefined, credentialSource: sourceFor(PRODUCTION), mcpToken: MCP_TOKEN });
-      const [row] = await db.select().from(bridgeAgents).where(eq(bridgeAgents.key, "coder-kai"));
+      const [row] = await db.select().from(bridgeAgents).where(eq(bridgeAgents.key, "coder-elm"));
       expect(row?.tokenEncrypted).toBe("");
       expect(row?.mcpTokenEncrypted).not.toBeNull();
       expect(row?.mcpTokenEncrypted).not.toContain(MCP_TOKEN);
@@ -538,14 +538,14 @@ describe("a station-plane source row keeps the run-only MCP token its harness sp
   test("an existing source row is given an MCP token, and can lose it again, without touching its source", async () => {
     await withSalaamBinding(PRODUCTION, async () => {
       await create();
-      expect(await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { mcpToken: MCP_TOKEN })).toBe(true);
+      expect(await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { mcpToken: MCP_TOKEN })).toBe(true);
       let [secret] = await readBridgeRoster(BOOTSTRAP_TENANT_ID);
       expect(secret).toMatchObject({ token: "", mcpToken: MCP_TOKEN, credentialSource: sourceFor(PRODUCTION) });
       // Any later edit of a source row leaves the MCP token where it was.
-      expect(await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { maxConcurrency: 1 })).toBe(true);
+      expect(await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { maxConcurrency: 1 })).toBe(true);
       [secret] = await readBridgeRoster(BOOTSTRAP_TENANT_ID);
       expect(secret?.mcpToken).toBe(MCP_TOKEN);
-      expect(await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { mcpToken: null })).toBe(true);
+      expect(await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { mcpToken: null })).toBe(true);
       [secret] = await readBridgeRoster(BOOTSTRAP_TENANT_ID);
       expect(secret).toMatchObject({ mcpToken: null, credentialSource: sourceFor(PRODUCTION) });
     }, "hermes");
@@ -558,7 +558,7 @@ describe("a station-plane source row keeps the run-only MCP token its harness sp
       ).rejects.toThrow("cannot store a claim token");
       await create();
       await expect(
-        updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { token: TOKEN, mcpToken: MCP_TOKEN }),
+        updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { token: TOKEN, mcpToken: MCP_TOKEN }),
       ).rejects.toThrow("cannot store a claim token");
       const [secret] = await readBridgeRoster(BOOTSTRAP_TENANT_ID);
       expect(secret).toMatchObject({ token: "", mcpToken: null });
@@ -568,12 +568,12 @@ describe("a station-plane source row keeps the run-only MCP token its harness sp
   test("the database admits a source row with an MCP token, and still no source row with a claim token", async () => {
     await withSalaamBinding(PRODUCTION, async () => {
       await create();
-      await db.update(bridgeAgents).set({ mcpTokenEncrypted: "ciphertext" }).where(eq(bridgeAgents.key, "coder-kai"));
+      await db.update(bridgeAgents).set({ mcpTokenEncrypted: "ciphertext" }).where(eq(bridgeAgents.key, "coder-elm"));
       // Refused by that CHECK by name, not by any failure: Drizzle wraps the driver's error.
       const refused = await db
         .update(bridgeAgents)
         .set({ tokenEncrypted: "ciphertext" })
-        .where(eq(bridgeAgents.key, "coder-kai"))
+        .where(eq(bridgeAgents.key, "coder-elm"))
         .then(() => "admitted", (error: unknown) => String(error instanceof Error ? error.cause : error));
       expect(refused).toContain("bridge_agents_credential_source_check");
     }, "hermes");
@@ -599,7 +599,7 @@ describe("a station-plane source is the occupant's identity, whatever the harnes
     await withSalaamBinding(PRODUCTION, async () => {
       await createBridgeAgent({ ...base(), mcpToken: MCP_TOKEN });
       expect(
-        await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { credentialSource: sourceFor(PRODUCTION) }),
+        await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { credentialSource: sourceFor(PRODUCTION) }),
       ).toBe(true);
       expect((await readBridgeRoster(BOOTSTRAP_TENANT_ID))[0]?.credentialSource).toEqual(sourceFor(PRODUCTION));
     }, "hermes");
@@ -626,7 +626,7 @@ describe("a station-plane source is the occupant's identity, whatever the harnes
       ] as const) {
         grantScope = scope;
         await expect(
-          updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { credentialSource: sourceFor(PRODUCTION) }),
+          updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { credentialSource: sourceFor(PRODUCTION) }),
         ).rejects.toThrow(`(claims.scope): its grant is ${named}`);
         await expect(create()).rejects.toThrow("(claims.scope)");
       }
@@ -635,7 +635,7 @@ describe("a station-plane source is the occupant's identity, whatever the harnes
       expect(legacy?.credentialSource).toBeNull();
       grantScope = "claim run";
       expect(
-        await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-kai", { credentialSource: sourceFor(PRODUCTION) }),
+        await updateBridgeAgent(BOOTSTRAP_TENANT_ID, "coder-elm", { credentialSource: sourceFor(PRODUCTION) }),
       ).toBe(true);
     }, "hermes");
   });

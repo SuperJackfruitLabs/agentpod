@@ -5,7 +5,7 @@ audio here, posts the transcript under the voice note, and
 prompts the agent with it. `BENCHMARK.md` has the measurements behind the
 defaults, and `bench/` the scripts to repeat them.
 
-Runs on **foundry**, reachable only over Tailscale, with a bearer token.
+Runs on **delta**, reachable only over Tailscale, with a bearer token.
 
 ## Install
 
@@ -38,7 +38,7 @@ editing its entry, without touching the hub or the others.
 ## Hub
 
 Configure it in the console: **Admin → Transcription**, provider
-*Self-hosted*, URL `http://<foundry tailscale ip>:8840`, the token as the API
+*Self-hosted*, URL `http://<delta tailscale ip>:8840`, the token as the API
 key, model `large-v3-turbo`. *Test connection* sends one second of silence and
 reports the answer. A station can override the hub default (or turn voice
 notes off) in its **Voice notes** section.
@@ -46,7 +46,7 @@ notes off) in its **Voice notes** section.
 The environment is the fallback, used only until an admin saves the form:
 
 ```
-TRANSCRIBE_URL=http://<foundry tailscale ip>:8840
+TRANSCRIBE_URL=http://<delta tailscale ip>:8840
 TRANSCRIBE_API_KEY=<the token>
 TRANSCRIBE_MODEL=large-v3-turbo
 ```

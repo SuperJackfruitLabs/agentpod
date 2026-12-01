@@ -25,7 +25,7 @@ func TestMatrixCredentialsFromEnvReadsTheThreeKeys(t *testing.T) {
 		"# hermes profile",
 		"OPENROUTER_API_KEY=sk-or-unrelated",
 		`MATRIX_HOMESERVER="https://id.agentpod.dev/"`,
-		"export MATRIX_USER_ID=@agent_coder-kai:id.agentpod.dev",
+		"export MATRIX_USER_ID=@agent_coder-elm:id.agentpod.dev",
 		"MATRIX_ACCESS_TOKEN='syt_secret'",
 		"MATRIX_RECOVERY_KEY=EsT0 aBcD",
 	}, "\n"))
@@ -36,7 +36,7 @@ func TestMatrixCredentialsFromEnvReadsTheThreeKeys(t *testing.T) {
 	}
 	want := descriptor.MatrixCredentials{
 		Homeserver:  "https://id.agentpod.dev",
-		UserID:      "@agent_coder-kai:id.agentpod.dev",
+		UserID:      "@agent_coder-elm:id.agentpod.dev",
 		AccessToken: "syt_secret",
 	}
 	if got != want {
@@ -79,7 +79,7 @@ func TestHermesDetectAdvertisesMatrixAvatarOnlyWithAnIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"hermes", "hermes:analyst-echo", "hermes:buddhimaan"} {
+	for _, key := range []string{"hermes", "hermes:analyst-hazel", "hermes:birch"} {
 		if s := findStation(t, stations, key); !slices.Contains(s.Capabilities, "matrix.avatar") {
 			t.Errorf("%s has a Matrix identity but no matrix.avatar; caps = %v", key, s.Capabilities)
 		}

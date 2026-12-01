@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy a commit of AgentPod to the staging plane, as root on workbench: run by
+# Deploy a commit of AgentPod to the staging plane, as root on india: run by
 # /usr/local/sbin/staging-deploy (`agentpod <sha>`). Idempotent. Builds the console for that commit
 # (staging hub baked in), recreates the hub, waits for /health and runs the smoke against the
 # staging issuer.
@@ -11,7 +11,7 @@ git checkout -q --detach "$sha"
 sha=$(git rev-parse HEAD)
 
 # The console builds from its own copy of the commit, so its install never touches the hub's.
-# The copy goes on disk, not in /tmp: workbench's /tmp is RAM, and the copy with its install is
+# The copy goes on disk, not in /tmp: india's /tmp is RAM, and the copy with its install is
 # about 720 MB. It is removed however the build ends; one left by a killed run is swept next time.
 out=/opt/suite-staging/agentpod-console
 if [ ! -f "$out/$sha/index.html" ]; then

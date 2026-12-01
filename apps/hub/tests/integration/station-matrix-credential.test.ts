@@ -21,7 +21,7 @@
  *
  * Uses the local Docker test-postgres (localhost:5434). Every fixture id is
  * unique per run (`crypto.randomUUID()`), and `afterAll` deletes what it
- * created, except the fixed handle `writer-quill` — kept literal because it
+ * created, except the fixed handle `writer-jasmine` — kept literal because it
  * is what `bridgeLocalpart` is asserted against, and cleaned up the way
  * `services/principals.test.ts` cleans up its own fixed handles: deleted in
  * `beforeAll` too, so a second run against the same database (no reset in
@@ -56,13 +56,13 @@ const RUN = crypto.randomUUID().slice(0, 8);
 const TEST_USER = `test-user-station-matrix-credential-${RUN}`;
 const DOMAIN = "id.agentpod.dev";
 /** Fixed, deliberately — see file header. */
-const WRITER_QUILL_HANDLE = "writer-quill";
+const WRITER_JASMINE_HANDLE = "writer-jasmine";
 
 let nodeId: string;
 let nodeSecret: string;
 let otherNodeId: string;
 let otherNodeSecret: string;
-let stationId: string; // occupied by the writer-quill principal
+let stationId: string; // occupied by the writer-jasmine principal
 let otherNodesStation: string;
 let unoccupied: string;
 /** Occupied, but never has `mintCredentialAuthorization` called for it — a
@@ -71,7 +71,7 @@ let unoccupied: string;
  * the occupancy-exclusive index (`0061_occupancy_exclusive.sql`) means it
  * needs its own principal too. */
 let neverAuthorized: string;
-let writerQuillPrincipal: string;
+let writerJasminePrincipal: string;
 
 let issued: string[] = [];
 let rotated: string[] = [];
@@ -119,7 +119,7 @@ const URL = () => `/api/nodes/${nodeId}/stations/${stationId}/matrix-credential`
 beforeAll(async () => {
   await ensurePgMigrations();
   // Second-run-without-reset safety for the one fixed handle this file uses.
-  await forgetPrincipals({ handles: [WRITER_QUILL_HANDLE] });
+  await forgetPrincipals({ handles: [WRITER_JASMINE_HANDLE] });
 
   await createTestUser({
     id: TEST_USER,
@@ -145,9 +145,9 @@ beforeAll(async () => {
   otherNodeId = other.nodeId;
   otherNodeSecret = other.nodeSecret;
 
-  writerQuillPrincipal = await createPrincipal({
+  writerJasminePrincipal = await createPrincipal({
     kind: "agent",
-    handle: WRITER_QUILL_HANDLE,
+    handle: WRITER_JASMINE_HANDLE,
   });
   const neverAuthorizedPrincipal = await createPrincipal({
     kind: "agent",
@@ -161,10 +161,10 @@ beforeAll(async () => {
     userId: TEST_USER,
     nodeId,
     harness: "hermes",
-    stationKey: "hermes:writer-quill",
+    stationKey: "hermes:writer-jasmine",
     kind: "leaf",
-    displayName: "writer-quill",
-    principalId: writerQuillPrincipal,
+    displayName: "writer-jasmine",
+    principalId: writerJasminePrincipal,
   });
 
   otherNodesStation = `st_smc_other_${RUN}`;
@@ -220,7 +220,7 @@ afterAll(async () => {
     await rawSql`DELETE FROM stations WHERE user_id = ${TEST_USER}`;
     await rawSql`DELETE FROM nodes WHERE user_id = ${TEST_USER}`;
     await rawSql`DELETE FROM enrollment_tokens WHERE user_id = ${TEST_USER}`;
-    await forgetPrincipals({ handles: [WRITER_QUILL_HANDLE] });
+    await forgetPrincipals({ handles: [WRITER_JASMINE_HANDLE] });
     await rawSql`DELETE FROM principals WHERE handle = ${`never-authorized-${RUN}`}`;
     await deleteTestUser(TEST_USER);
   } catch {
@@ -311,9 +311,9 @@ describe("a node redeems a Matrix credential authorization for one of its statio
     // Derived from the OCCUPANT's principal handle, not from
     // (nodeName, stationKey) — the same move `bridgeUserId` already made in
     // station-matrix.ts.
-    expect(body.userId).toBe("@agent_writer-quill:id.agentpod.dev");
+    expect(body.userId).toBe("@agent_writer-jasmine:id.agentpod.dev");
     expect(body.accessToken).toBeTruthy();
-    expect(issued).toEqual(["agent_writer-quill"]);
+    expect(issued).toEqual(["agent_writer-jasmine"]);
 
     const [row] = await rawSql`
       SELECT matrix_identity_mode FROM stations WHERE id = ${stationId}`;
@@ -348,7 +348,7 @@ describe("a node redeems a Matrix credential authorization for one of its statio
     await mintCredentialAuthorization(stationId);
     const res = await app().request(URL(), { method: "POST", headers: nodeAuth() });
     expect(res.status).toBe(200);
-    expect(rotated).toEqual(["agent_writer-quill"]);
+    expect(rotated).toEqual(["agent_writer-jasmine"]);
     expect(issued).toHaveLength(0);
     expect(((await res.json()) as { accessToken: string }).accessToken).toBe(
       "syt_matrix_credential_rotated_token"

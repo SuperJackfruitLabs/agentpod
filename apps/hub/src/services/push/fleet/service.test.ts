@@ -13,7 +13,7 @@ import { ACTIVE_WITHIN_MS, inlinePermissionOptions } from "./state";
 import { memoryLiveActivityTokenStore, type LiveActivityTokenStore } from "./tokens";
 
 const READER = "@owner:id.agentpod.dev";
-const ROOM = "!lyra:id.agentpod.dev";
+const ROOM = "!iris:id.agentpod.dev";
 const T0 = 1_790_670_000_000;
 const START = "a".repeat(64);
 const UPDATE = "b".repeat(64);
@@ -82,7 +82,7 @@ beforeEach(() => {
 describe("what reaches Apple", () => {
   test("a Live Activity push, to the token's environment, expiring in an hour", async () => {
     await registerStart();
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     expect(sends).toHaveLength(1);
     expect(sends[0]).toMatchObject({
@@ -97,7 +97,7 @@ describe("what reaches Apple", () => {
   });
 
   test("nothing at all for a reader with no tokens", async () => {
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     expect(sends).toEqual([]);
   });
@@ -106,10 +106,10 @@ describe("what reaches Apple", () => {
 describe("the start and the late update token", () => {
   test("start, hold what changes in the gap, send the latest the moment the token lands", async () => {
     await registerStart();
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     await advance(500);
-    fleet.note(READER, { type: "step", roomId: ROOM, name: "Lyra", title: "Running the tests", completed: 1, total: 2, at: now });
+    fleet.note(READER, { type: "step", roomId: ROOM, name: "Iris", title: "Running the tests", completed: 1, total: 2, at: now });
     await advance(5_000);
     expect(events()).toEqual(["start"]);
 
@@ -120,14 +120,14 @@ describe("the start and the late update token", () => {
 
     // …and from then on, updates go to the update token, never another start.
     await advance(COALESCE_MS);
-    fleet.note(READER, { type: "step", roomId: ROOM, name: "Lyra", title: "Fixing", completed: 2, total: 3, at: now });
+    fleet.note(READER, { type: "step", roomId: ROOM, name: "Iris", title: "Fixing", completed: 2, total: 3, at: now });
     await fleet.settled();
     expect(events()).toEqual(["start", "update", "update"]);
     expect(sends[2]!.deviceToken).toBe(UPDATE);
   });
 
   test("a start token arriving while the fleet is already active starts it then", async () => {
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     expect(sends).toEqual([]);
     await registerStart();
@@ -138,7 +138,7 @@ describe("the start and the late update token", () => {
     await registerStart();
     await registerUpdate();
     expect(sends).toEqual([]); // nothing active yet
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     expect(events()).toEqual(["update"]);
     expect(sends[0]!.deviceToken).toBe(UPDATE);
@@ -148,14 +148,14 @@ describe("the start and the late update token", () => {
 describe("coalescing, through real timers", () => {
   test("routine steps inside 3 s become one update with the latest step; a decision goes at once, at 10", async () => {
     await registerUpdate();
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     expect(sends).toHaveLength(1);
 
     await advance(1_000);
-    fleet.note(READER, { type: "step", roomId: ROOM, name: "Lyra", title: "A", completed: 0, total: 1, at: now });
+    fleet.note(READER, { type: "step", roomId: ROOM, name: "Iris", title: "A", completed: 0, total: 1, at: now });
     await advance(500);
-    fleet.note(READER, { type: "step", roomId: ROOM, name: "Lyra", title: "B", completed: 1, total: 2, at: now });
+    fleet.note(READER, { type: "step", roomId: ROOM, name: "Iris", title: "B", completed: 1, total: 2, at: now });
     await fleet.settled();
     expect(sends).toHaveLength(1);
 
@@ -171,7 +171,7 @@ describe("coalescing, through real timers", () => {
         key: `perm:${ROOM}`,
         roomId: ROOM,
         eventId: "$q",
-        agent: "Lyra",
+        agent: "Iris",
         kind: "permission",
         question: "Push to main?",
         options: inlinePermissionOptions([{ optionId: "a", name: "Allow once" }]),
@@ -195,9 +195,9 @@ describe("coalescing, through real timers", () => {
 describe("quiet → end", () => {
   test("when the last turn finishes and nothing else runs, the card ends at once, lingering two minutes, and its token is spent", async () => {
     await registerUpdate();
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await advance(10_000);
-    fleet.note(READER, { type: "turn-finished", roomId: ROOM, name: "Lyra", total: 3, failed: 0, at: now });
+    fleet.note(READER, { type: "turn-finished", roomId: ROOM, name: "Iris", total: 3, failed: 0, at: now });
     await fleet.settled();
     expect(events().at(-1)).toBe("end");
     expect(sends.at(-1)!.priority).toBe(10);
@@ -208,7 +208,7 @@ describe("quiet → end", () => {
 
     // The next piece of work starts a new card.
     await registerStart();
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     expect(events().at(-1)).toBe("start");
   });
@@ -219,12 +219,12 @@ describe("tokens APNs refuses", () => {
     await registerStart();
     await registerUpdate();
     answer = (i) => (i.deviceToken === UPDATE ? { status: "rejected", reason: "BadDeviceToken" } : { status: "sent" });
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     expect((await tokens.list(READER)).map((t) => t.kind)).toEqual(["start"]);
 
     await advance(COALESCE_MS);
-    fleet.note(READER, { type: "step", roomId: ROOM, name: "Lyra", title: "Reading", completed: 0, total: 1, at: now });
+    fleet.note(READER, { type: "step", roomId: ROOM, name: "Iris", title: "Reading", completed: 0, total: 1, at: now });
     await fleet.settled();
     expect(events().at(-1)).toBe("start");
   });
@@ -234,11 +234,11 @@ describe("the app ending its activity", () => {
   test("the card is not pushed back while the fleet stays active", async () => {
     await registerStart();
     await registerUpdate();
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     await fleet.tokensRemoved(READER, { kind: "update", deviceId: "D1", activityId: "act-1" });
     await advance(COALESCE_MS);
-    fleet.note(READER, { type: "turn-finished", roomId: ROOM, name: "Lyra", total: 1, failed: 0, at: now });
+    fleet.note(READER, { type: "turn-finished", roomId: ROOM, name: "Iris", total: 1, failed: 0, at: now });
     await fleet.settled();
     expect(events()).toEqual(["update"]);
   });
@@ -251,7 +251,7 @@ describe("gates", () => {
       key: `gate:${id}`,
       roomId: "!board:hs",
       eventId: `$${id}`,
-      agent: "lyra",
+      agent: "iris",
       kind: "gate" as const,
       question: "Approve?",
       options: [],
@@ -317,7 +317,7 @@ describe("waiting cards", () => {
     fleet.note(READER, waiting("w1"));
     fleet.note(READER, {
       type: "decision-asked",
-      decision: { key: "gate:g1", roomId: "!board:hs", eventId: "$g1", agent: "lyra", kind: "gate", question: "Approve?", options: [], askedAt: now, boardId: "brd_1" },
+      decision: { key: "gate:g1", roomId: "!board:hs", eventId: "$g1", agent: "iris", kind: "gate", question: "Approve?", options: [], askedAt: now, boardId: "brd_1" },
     });
     fleet.reconcileGates("brd_1", new Set());
     fleet.reconcileBoardDecisions("attention", "brd_1", new Set(["attn:brd_1:crd_w1:w1"]));
@@ -348,7 +348,7 @@ describe("a hub restart", () => {
     await tokens.upsert({ userId: READER, deviceId: "D1", kind: "start", activityId: null, token: START, environment: "sandbox" });
     fleet = build();
     await fleet.restore();
-    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+    fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
     await fleet.settled();
     expect(events()).toEqual(["update"]);
   });
@@ -362,7 +362,7 @@ describe("the journal", () => {
     await registerUpdate();
     const logSpy = spyOn(console, "log");
     try {
-      fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Lyra", at: now });
+      fleet.note(READER, { type: "turn-started", roomId: ROOM, name: "Iris", at: now });
       await fleet.settled();
       const lines = logSpy.mock.calls.map(([line]) => String(line));
       const sent = lines.find((l) => l.includes("Live Activity push sent"));

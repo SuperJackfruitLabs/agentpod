@@ -79,9 +79,9 @@
    * that answers through the bridge. `bridgeMatrixId` is what the Application
    * Service minted, which is the address a bridge-mode station is reachable at.
    *
-   * Reading only `matrixId` is why every openclaw station on ashram showed
+   * Reading only `matrixId` is why every openclaw station on alpha showed
    * "—" here while Supermessage was quite happily talking to
-   * `@agent_annapurna:id.agentpod.dev`. The hub was already sending it: the
+   * `@agent_aster:id.agentpod.dev`. The hub was already sending it: the
    * stations route is a bare `db.select()`, so the whole row arrives, and this
    * panel was picking the wrong half of it.
    */

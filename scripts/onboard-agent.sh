@@ -35,7 +35,7 @@
 #   AGENTPOD_API_TOKEN=<hub token> \
 #     ./onboard-agent.sh <station-key>
 #
-#   e.g. ./onboard-agent.sh hermes:analyst-echo
+#   e.g. ./onboard-agent.sh hermes:analyst-hazel
 set -eu
 
 STATION_KEY="${1:-}"
@@ -47,7 +47,7 @@ WAIT_SECONDS="${AGENTPOD_WAIT_SECONDS:-120}"
 die() { printf '%s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
 
-[ -n "$STATION_KEY" ] || die "usage: onboard-agent.sh <station-key>   e.g. hermes:analyst-echo"
+[ -n "$STATION_KEY" ] || die "usage: onboard-agent.sh <station-key>   e.g. hermes:analyst-hazel"
 [ -n "$TOKEN" ] || die "AGENTPOD_API_TOKEN is not set. This script talks to the hub, not to the homeserver."
 
 api() {
@@ -65,7 +65,7 @@ json_field() { python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('$
 # ── 1. Which node is this? ───────────────────────────────────────────────────
 #
 # By NAME rather than hostname: enrolment suffixes a hostname collision
-# (`molt-bot`, `molt-bot-2`), and the name is what a grant and a Matrix room are
+# (`golf`, `golf-2`), and the name is what a grant and a Matrix room are
 # built from.
 say "Finding node '$NODE_NAME' in the fleet…"
 NODE_ID=$(api GET /api/nodes | python3 -c "

@@ -29,7 +29,7 @@ func TestHandlerACPCommand_UnsupportedHarness(t *testing.T) {
 
 func TestHandlerACPCommand_UnknownHarness(t *testing.T) {
 	h := NewCapabilityHandler(NewRegistry())
-	if _, _, _, err := h.ACPCommand("hermes:coder-kai"); err == nil {
+	if _, _, _, err := h.ACPCommand("hermes:coder-elm"); err == nil {
 		t.Fatal("expected error for unregistered harness")
 	}
 }

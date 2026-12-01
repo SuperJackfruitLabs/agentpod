@@ -459,7 +459,7 @@ describe("a held approval released or pulled back", () => {
     boardId: "brd_7c1f",
     cardId: "crd_9a22",
     gateId: "gate_4e8b",
-    pulledBackBy: "prn_rakesh",
+    pulledBackBy: "prn_robin",
     at: "2026-11-16T08:40:00.000Z",
     comment: "wrong image",
   };
@@ -537,7 +537,7 @@ describe("a machine check failed or overridden", () => {
     arrivalId: "arr_1",
     stageKey: "review",
     check: { name: "build", provider: "ci", status: "overridden" },
-    by: "prn_rakesh",
+    by: "prn_robin",
     comment: "the runner is flaky",
     at: "2026-11-09T12:10:00.000Z",
   };

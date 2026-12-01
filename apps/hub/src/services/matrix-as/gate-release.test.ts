@@ -78,7 +78,7 @@ const PULLED: DecisionPulledBackDelivery = {
   boardId: "brd_7c1f",
   cardId: "crd_8a40",
   gateId: "gate_6e19",
-  pulledBackBy: "prn_rakesh",
+  pulledBackBy: "prn_robin",
   at: "2026-11-16T08:40:00.000Z",
   comment: "wrong image",
 };
@@ -141,12 +141,19 @@ describe("gate.v2 carries what would hold an approval", () => {
 
 type Read = Awaited<ReturnType<NonNullable<GateDecisionDeps["readGate"]>>>;
 
+/**
+ * The person treaty's published corpus (`@superjackfruitlabs/treaty-ecosystem-identity`) names in
+ * the receipts it records. Matched byte for byte, so only the corpus cases use it, and it changes in
+ * treaty first; everywhere else these tests use a neutral name.
+ */
+const CORPUS_NAME = "rakesh";
+
 function decisionDeps(read: Read | (() => Promise<Read>), over: Partial<GateDecisionDeps> = {}) {
   const replies: string[] = [];
   const outcomes: Array<Record<string, unknown>> = [];
   const resolved: unknown[] = [];
   const value: GateDecisionDeps = {
-    principalForMatrixId: async () => ({ id: "prn_rakesh", kind: "human" as const }),
+    principalForMatrixId: async () => ({ id: "prn_robin", kind: "human" as const }),
     projectionFor: async () => ({
       tenantId: "fleet_1",
       boardId: GATE.boardId,
@@ -170,7 +177,7 @@ function decisionDeps(read: Read | (() => Promise<Read>), over: Partial<GateDeci
       outcomes.push(c);
       return null;
     },
-    displayNameFor: async () => "rakesh",
+    displayNameFor: async () => "robin",
     markOutcomePosted: async () => true,
     ...over,
   };
@@ -189,15 +196,15 @@ const approval = (over: Record<string, unknown> = {}) => ({
 });
 
 const decide = (content: Record<string, unknown>, d: ReturnType<typeof decisionDeps>) =>
-  handleGateDecision({ sender: "@rakesh:id.example", content }, "!room", d.deps);
+  handleGateDecision({ sender: "@robin:id.example", content }, "!room", d.deps);
 
-const HELD: Read = { status: "resolved", decision: "approve", decidedBy: "prn_rakesh", chosen: null, heldUntil: MONDAY };
+const HELD: Read = { status: "resolved", decision: "approve", decidedBy: "prn_robin", chosen: null, heldUntil: MONDAY };
 
 describe("a held approval's receipt", () => {
   test("names the release time, and the structured outcome carries held_until", async () => {
     const d = decisionDeps(HELD);
     expect(await decide(approval(), d)).toEqual({ status: "resolved" });
-    expect(d.replies).toEqual(["Approved by rakesh — goes ahead after Mon 16 Nov, 09:00 UTC unless pulled back."]);
+    expect(d.replies).toEqual(["Approved by robin — goes ahead after Mon 16 Nov, 09:00 UTC unless pulled back."]);
     expect(d.outcomes[0]).toMatchObject({ suite_event_type: GATE_OUTCOME_TYPE, decision: "approve", held_until: MONDAY });
   });
 
@@ -210,14 +217,14 @@ describe("a held approval's receipt", () => {
     ] satisfies Read[]) {
       const d = decisionDeps(read);
       expect(await decide(approval(), d), JSON.stringify(read)).toEqual({ status: "resolved" });
-      expect(d.replies, JSON.stringify(read)).toEqual(["Approved by rakesh — the board has it."]);
+      expect(d.replies, JSON.stringify(read)).toEqual(["Approved by robin — the board has it."]);
       expect(d.outcomes[0], JSON.stringify(read)).not.toHaveProperty("held_until");
     }
     const throwing = decisionDeps(async () => {
       throw new Error("board down");
     });
     expect(await decide(approval(), throwing)).toEqual({ status: "resolved" });
-    expect(throwing.replies).toEqual(["Approved by rakesh — the board has it."]);
+    expect(throwing.replies).toEqual(["Approved by robin — the board has it."]);
   });
 
   test("a gate still pending after the approval is recorded, as before", async () => {
@@ -249,9 +256,9 @@ function reading(gate: Record<string, unknown>) {
 
 describe("decided on the board: the sweep reads the hold", () => {
   test("a held approval's release time reaches the receipt", async () => {
-    const decided = await reading({ status: "resolved", decision: "approve", decidedBy: "prn_rakesh", heldUntil: MONDAY }).decisionFor?.("brd_7c1f", "gate_6e19");
-    expect(decided).toEqual({ decision: "approve", decidedBy: "prn_rakesh", chosen: null, heldUntil: MONDAY });
-    const garbled = await reading({ status: "resolved", decision: "approve", decidedBy: "prn_rakesh", heldUntil: "soon" }).decisionFor?.("brd_7c1f", "gate_6e19");
+    const decided = await reading({ status: "resolved", decision: "approve", decidedBy: "prn_robin", heldUntil: MONDAY }).decisionFor?.("brd_7c1f", "gate_6e19");
+    expect(decided).toEqual({ decision: "approve", decidedBy: "prn_robin", chosen: null, heldUntil: MONDAY });
+    const garbled = await reading({ status: "resolved", decision: "approve", decidedBy: "prn_robin", heldUntil: "soon" }).decisionFor?.("brd_7c1f", "gate_6e19");
     expect(garbled?.heldUntil).toBeNull();
   });
 
@@ -261,9 +268,9 @@ describe("decided on the board: the sweep reads the hold", () => {
       decision: "approve",
       decidedBy: "prn_approver",
       heldUntil: MONDAY,
-      pulledBack: { by: "prn_rakesh", at: "2026-11-16T08:40:00.000Z", comment: "wrong image" },
+      pulledBack: { by: "prn_robin", at: "2026-11-16T08:40:00.000Z", comment: "wrong image" },
     }).decisionFor?.("brd_7c1f", "gate_6e19");
-    expect(decided).toEqual({ decision: "request_changes", decidedBy: "prn_rakesh", chosen: null });
+    expect(decided).toEqual({ decision: "request_changes", decidedBy: "prn_robin", chosen: null });
   });
 
   test("the sweep hands the release time to the receipt", async () => {
@@ -274,13 +281,13 @@ describe("decided on the board: the sweep reads the hold", () => {
       pendingGates: async () => [],
       project: async () => ({ status: "already" }),
       postedGatesAwaitingOutcome: async () => [{ gateId: "gate_6e19", cardId: "crd_8a40" }],
-      decisionFor: async () => ({ decision: "approve", decidedBy: "prn_rakesh", chosen: null, heldUntil: MONDAY }),
+      decisionFor: async () => ({ decision: "approve", decidedBy: "prn_robin", chosen: null, heldUntil: MONDAY }),
       settleOutcome: async (...args) => {
         settled.push(args);
         return true;
       },
     });
-    expect(settled).toEqual([["gate_6e19", "approve", "prn_rakesh", null, MONDAY]]);
+    expect(settled).toEqual([["gate_6e19", "approve", "prn_robin", null, MONDAY]]);
   });
 });
 
@@ -323,7 +330,7 @@ describe("decision.released and decision.pulled_back are checked before they are
     expect(releasedBody(RELEASED)).toBe("Released — it went ahead.");
     expect(releasedBody({ ...RELEASED, outcome: "blocked", reason: "the subject expired." })).toBe("Did not go ahead: the subject expired.");
     expect(releasedBody({ ...RELEASED, outcome: "blocked" })).toBe("Did not go ahead: it was blocked at its release time.");
-    expect(pulledBackBody({ who: "rakesh", comment: " wrong image " })).toBe("Pulled back by rakesh — returned for changes: wrong image");
+    expect(pulledBackBody({ who: "robin", comment: " wrong image " })).toBe("Pulled back by robin — returned for changes: wrong image");
     expect(pulledBackBody({ who: null, comment: "wrong image" })).toBe("Pulled back — returned for changes: wrong image");
   });
 
@@ -331,11 +338,11 @@ describe("decision.released and decision.pulled_back are checked before they are
     expect(releasedContent({ ...RELEASED, reason: "ignored" }, GATE_EVENT)).not.toHaveProperty("reason");
     const c = pulledBackContent(PULLED, null, GATE_EVENT);
     expect(c.pulled_back_by).toBeNull();
-    expect(JSON.stringify(c)).not.toContain("prn_rakesh");
+    expect(JSON.stringify(c)).not.toContain("prn_robin");
   });
 
   test("a comment past the board's bound is cut to it", () => {
-    const long = pulledBackContent({ ...PULLED, comment: "é".repeat(5_000) }, "rakesh", GATE_EVENT);
+    const long = pulledBackContent({ ...PULLED, comment: "é".repeat(5_000) }, "robin", GATE_EVENT);
     expect(new TextEncoder().encode(String(long.comment)).length).toBeLessThanOrEqual(8_192);
   });
 });
@@ -346,7 +353,7 @@ function pullDeps(over: Partial<PullBackDeps> = {}) {
   const replies: string[] = [];
   const calls: Array<Parameters<PullBackDeps["pullBack"]>[0]> = [];
   const value: PullBackDeps = {
-    principalForMatrixId: async () => ({ id: "prn_rakesh", kind: "human" as const }),
+    principalForMatrixId: async () => ({ id: "prn_robin", kind: "human" as const }),
     recordedGate: async (gateId) =>
       gateId === "gate_6e19"
         ? { tenantId: "fleet_1", boardId: "brd_7c1f", roomId: "!room", eventId: GATE_EVENT, proseEventId: "$prose" }
@@ -375,7 +382,7 @@ const pullBack = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const pull = (content: Record<string, unknown>, d: ReturnType<typeof pullDeps>, roomId = "!room", sender = "@rakesh:id.example") =>
+const pull = (content: Record<string, unknown>, d: ReturnType<typeof pullDeps>, roomId = "!room", sender = "@robin:id.example") =>
   handleGatePullBack({ sender, content }, roomId, d.deps);
 
 describe("a pull-back from chat", () => {
@@ -383,7 +390,7 @@ describe("a pull-back from chat", () => {
     const d = pullDeps();
     expect(await pull(pullBack(), d)).toEqual({ status: "pulled-back" });
     expect(d.calls).toEqual([
-      { tenantId: "fleet_1", boardId: "brd_7c1f", gateId: "gate_6e19", comment: "wrong image", principalId: "prn_rakesh", senderMxid: "@rakesh:id.example" },
+      { tenantId: "fleet_1", boardId: "brd_7c1f", gateId: "gate_6e19", comment: "wrong image", principalId: "prn_robin", senderMxid: "@robin:id.example" },
     ]);
     expect(d.replies).toHaveLength(0);
   });
@@ -474,7 +481,7 @@ describe("a pull-back reaches the board's route as the person", () => {
     const { calls, fetchImpl } = recordingFetch(200, { card: {} });
     const minted: unknown[] = [];
     const out = await pullBackAtSuperpipeline(
-      { boardId: "brd_7c1f", gateId: "gate_6e19", comment: "wrong image", principalId: "prn_rakesh", senderMxid: "@rakesh:id.example" },
+      { boardId: "brd_7c1f", gateId: "gate_6e19", comment: "wrong image", principalId: "prn_robin", senderMxid: "@robin:id.example" },
       {
         baseUrl: "https://board.example/",
         mint: async (subject) => {
@@ -488,7 +495,7 @@ describe("a pull-back reaches the board's route as the person", () => {
     expect(calls).toEqual([
       { url: "https://board.example/v1/boards/brd_7c1f/gates/gate_6e19/pull-back", auth: "Bearer tok_person", body: { comment: "wrong image" } },
     ]);
-    expect(minted).toEqual([{ principalId: "prn_rakesh", senderMxid: "@rakesh:id.example" }]);
+    expect(minted).toEqual([{ principalId: "prn_robin", senderMxid: "@robin:id.example" }]);
   });
 
   test("reads the board's refusal code", async () => {
@@ -521,7 +528,7 @@ const routed = async (content: Record<string, unknown>) => {
       },
     },
   };
-  await handleRoomMessage({ type: "m.room.message", sender: "@rakesh:id.example", room_id: "!room", content }, deps);
+  await handleRoomMessage({ type: "m.room.message", sender: "@robin:id.example", room_id: "!room", content }, deps);
   return { handled, prompts };
 };
 
@@ -591,7 +598,8 @@ describe("an approval that waits, against the shared corpus", () => {
   });
 
   test("a held approval's receipt is exactly what the corpus accepts", async () => {
-    const d = decisionDeps(HELD);
+    // CORPUS_NAME is the name treaty's published corpus records; it changes there first.
+    const d = decisionDeps(HELD, { displayNameFor: async () => CORPUS_NAME });
     await decide(approval(), d);
     expect(d.outcomes[0]).toEqual(outcome?.accept[0]?.content ?? {});
     expect(d.replies).toEqual([outcome?.accept[0]?.said ?? ""]);
@@ -613,8 +621,8 @@ describe("an approval that waits, against the shared corpus", () => {
 
   test("the pull-back reply is exactly what the corpus accepts", () => {
     const accepted = pulledBack?.accept[0];
-    expect(pulledBackContent(PULLED, "rakesh", GATE_EVENT)).toEqual(accepted?.content ?? {});
-    expect(pulledBackBody({ who: "rakesh", comment: PULLED.comment })).toBe(accepted?.said ?? "");
+    expect(pulledBackContent(PULLED, CORPUS_NAME, GATE_EVENT)).toEqual(accepted?.content ?? {});
+    expect(pulledBackBody({ who: CORPUS_NAME, comment: PULLED.comment })).toBe(accepted?.said ?? "");
   });
 
   test("every pull-back the corpus accepts reaches the board as the person; every one it rejects is refused as it says", async () => {

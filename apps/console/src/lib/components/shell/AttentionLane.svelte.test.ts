@@ -22,7 +22,7 @@ const items: AttentionItem[] = [
     kind: "runtime-error",
     token: "error",
     what: "Runtime failed to start",
-    who: "rt-quill",
+    who: "rt-jasmine",
     detail: "image pull failed",
     href: "/runtimes",
   },
@@ -60,7 +60,7 @@ test("N items render N clickable entries carrying their what and who", () => {
   expect(entries[0].textContent).toContain("node-alpha");
   expect(entries[0].getAttribute("href")).toBe("/nodes/n1");
   expect(entries[1].textContent).toContain("Runtime failed to start");
-  expect(entries[1].textContent).toContain("rt-quill");
+  expect(entries[1].textContent).toContain("rt-jasmine");
   expect(entries[2].textContent).toContain("Node agent is behind");
   expect(entries[2].textContent).toContain("node-beta");
 });
@@ -126,7 +126,7 @@ test("the lane never shows an approval: only node offline, runtime error, drift 
       kind: "permission",
       token: "unknown",
       what: "Waiting on your answer",
-      who: "quill",
+      who: "jasmine",
       detail: "wants to run a shell command",
       href: "/nodes/n1/stations/s1",
     },

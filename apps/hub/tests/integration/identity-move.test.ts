@@ -77,7 +77,7 @@ const RUN = Math.random().toString(36).slice(2, 8);
 const OWNER = `test-user-identity-move-${RUN}`;
 const NODE = `node_identity_move_${RUN}`;
 const STATION = `station_identity_move_${RUN}`;
-const HANDLE = `identity-move-echo-${RUN}`;
+const HANDLE = `identity-move-cypress-${RUN}`;
 const BOARD = `brd_identity_move_${RUN}`;
 
 let TENANT: string;
@@ -279,7 +279,7 @@ beforeAll(async () => {
   await rawSql`
     INSERT INTO stations (id, tenant_id, user_id, node_id, harness, station_key, kind, display_name,
                           capabilities, principal_id, adopted_at, created_at)
-    VALUES (${STATION}, ${TENANT}, ${OWNER}, ${NODE}, 'hermes', ${"hermes:echo-" + RUN}, 'leaf', 'echo',
+    VALUES (${STATION}, ${TENANT}, ${OWNER}, ${NODE}, 'hermes', ${"hermes:cypress-" + RUN}, 'leaf', 'echo',
             '["acp"]'::jsonb, ${AGENT_PRINCIPAL}, now(), now())`;
 
   // The identity the appservice minted for this agent — registered for real,
@@ -698,7 +698,7 @@ describe("what a station mid-move looks like", () => {
     // hub says about rows — so no homeserver is involved.
     await rawSql`DELETE FROM matrix_credential_authorizations WHERE station_id = ${STATION}`;
     await rawSql`DELETE FROM matrix_rooms WHERE station_id = ${STATION}`;
-    const fleetMxid = `@agent_im-box-${RUN}_hermes-echo-${RUN}:${DOMAIN}`;
+    const fleetMxid = `@agent_im-box-${RUN}_hermes-cypress-${RUN}:${DOMAIN}`;
     await rawSql`
       UPDATE stations SET matrix_id = ${fleetMxid},
                           bridge_matrix_id = ${fleetMxid},

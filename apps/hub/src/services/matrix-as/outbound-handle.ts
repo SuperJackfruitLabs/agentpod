@@ -233,7 +233,7 @@ async function onTurnEnd(ctx: RoomContext, event: AcpEvent): Promise<void> {
   state.reportedError = false;
   // The turn is over, and so is its claim on the message that started
   // it. A session that later goes `ended` between turns — a node that
-  // dropped, 90 minutes after krishna answered — must not come back
+  // dropped, 90 minutes after fern answered — must not come back
   // and fail a message that was answered.
   state.triggerEventId = null;
 }

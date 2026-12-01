@@ -149,7 +149,7 @@ describe("POST /api/admin/agents", () => {
     const res = await adminApp.request("/agents", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handle: `${HANDLE_PREFIX}-writer`, displayName: "Writer Quill" }),
+      body: JSON.stringify({ handle: `${HANDLE_PREFIX}-writer`, displayName: "Writer Jasmine" }),
     });
     expect(res.status).toBe(201);
     const body = (await res.json()) as { id: string };
@@ -177,7 +177,7 @@ describe("POST /api/admin/agents", () => {
     const res = await adminApp.request("/agents", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handle: "Writer Quill!" }),
+      body: JSON.stringify({ handle: "Writer Jasmine!" }),
     });
     expect(res.status).toBe(400);
   });

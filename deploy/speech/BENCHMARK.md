@@ -1,11 +1,11 @@
 # Speech benchmark (2026-09-29)
 
 Why the speech service runs Kokoro-82M (kokoro-onnx, fp32, 6 threads) with
-WeTextProcessing in front of it, on foundry. Scripts are in `bench/`, raw
+WeTextProcessing in front of it, on delta. Scripts are in `bench/`, raw
 results in `bench/results/`. Quality was judged by the operator, by ear; the
 numbers only rule models in or out.
 
-**Machine**: foundry, Ryzen 5 3600 (6 cores / 12 threads, AVX2, no
+**Machine**: delta, Ryzen 5 3600 (6 cores / 12 threads, AVX2, no
 AVX-512/VNNI), 62 GB RAM, no GPU. The transcriber (`deploy/transcriber`)
 runs on the same CPU.
 
@@ -167,14 +167,14 @@ and skips the English grammar. No Hindi voice is offered yet.
 
 Kokoro-82M weights Apache-2.0; kokoro-onnx MIT; WeTextProcessing Apache-2.0.
 kokoro-onnx brings phonemizer and espeak-ng, both **GPL-3.0**; they run in
-the speech service's own process on foundry, which nothing AgentPod ships
+the speech service's own process on delta, which nothing AgentPod ships
 links. The rejected models' licences are in the table in section 2
 (Supertonic's OpenRAIL-M carries use restrictions; Pocket TTS's CC-BY-4.0
 weights need attribution).
 
 ## Re-running
 
-On foundry, as root. The model files are from
+On delta, as root. The model files are from
 `https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/`
 (`kokoro-v1.0.onnx`, `kokoro-v1.0.int8.onnx`, `voices-v1.0.bin`).
 
@@ -193,7 +193,7 @@ bash bench/sweep.sh && bash bench/tuned.sh
 bash bench/transcribe.sh out/*_tricky.wav
 ```
 
-Paths inside the scripts are foundry's (`/root/tts-bench`, `/root/tts-bench-en`);
+Paths inside the scripts are delta's (`/root/tts-bench`, `/root/tts-bench-en`);
 the MOSS, Soprano and NeuTTS runners expect those projects' sources cloned
 into `src/`. The contention and transcription scripts read the transcriber's
 token from `/etc/agentpod-transcriber.env` and never print it.

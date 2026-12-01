@@ -2,7 +2,7 @@
  * What became of a held approval, in the room (charter: "An approval may wait for its release time"
  * §7). SuperPipeline holds the approval and releases it in its sweep, or a person pulls it back;
  * either way it pushes what happened, and this hub replies to the gate card it posted, once:
- * "Released — it went ahead.", "Did not go ahead: <reason>." or "Pulled back by rakesh — returned
+ * "Released — it went ahead.", "Did not go ahead: <reason>." or "Pulled back by robin — returned
  * for changes: <comment>", each beside a structured event referencing the gate.
  *
  * **One tenant or nobody**, as for a quorum gate's progress (`gate-progress.ts`): a push carries no

@@ -78,11 +78,11 @@ export async function mintEnrollmentToken(
  * Names come straight from `hostname`, which is not unique in any meaningful
  * sense — two Fly machines, two laptops called `localhost`, two containers from
  * one image. That was harmless while a name was only a label. It stopped being
- * harmless when a grant started naming one: `agentpod:molt-bot/hermes:*` has to
+ * harmless when a grant started naming one: `agentpod:golf/hermes:*` has to
  * identify ONE host, or a permission written for a staging box silently covers
  * production.
  *
- * So a collision gets a numeric suffix — `molt-bot`, then `molt-bot-2` — chosen
+ * So a collision gets a numeric suffix — `golf`, then `golf-2` — chosen
  * over a hash because the person reading a grant has to recognise the machine.
  *
  * The unique index is the real guarantee; this loop is what makes the common

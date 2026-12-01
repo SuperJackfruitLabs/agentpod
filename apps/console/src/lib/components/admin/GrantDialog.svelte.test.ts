@@ -41,7 +41,7 @@ import * as grantsApi from "$lib/api/grants";
 import GrantDialog from "./GrantDialog.svelte";
 
 const PRINCIPAL = { id: "prn_00000000000000000001", label: "jo@example.com" };
-const QUILL = "prn_0123456789abcdef0123";
+const JASMINE = "prn_0123456789abcdef0123";
 const ECHO = "prn_ffffffffffffffffffff";
 
 function open(props: Record<string, unknown> = {}) {
@@ -67,10 +67,10 @@ afterEach(cleanup);
 
 test("shows the values the principal already has", () => {
   const { getByText } = open({
-    grant: { mayDispatch: [QUILL, ECHO], mayGrantReach: true },
+    grant: { mayDispatch: [JASMINE, ECHO], mayGrantReach: true },
   });
 
-  expect(getByText(QUILL)).toBeTruthy();
+  expect(getByText(JASMINE)).toBeTruthy();
   expect(getByText(ECHO)).toBeTruthy();
 });
 
@@ -80,7 +80,7 @@ test("refuses the namespaced form this box used to ask for", async () => {
   // grammar changed rather than that this particular value is malformed.
   const { getByLabelText, getByRole, findByText } = open();
 
-  await addValue(getByLabelText, getByRole, "agentpod:molt-bot/hermes:*");
+  await addValue(getByLabelText, getByRole, "agentpod:golf/hermes:*");
 
   expect(await findByText(/that form is gone/i)).toBeTruthy();
   await fireEvent.click(getByRole("button", { name: /save/i }));
@@ -121,7 +121,7 @@ test("saves the whole grant, so removing a value actually narrows it", async () 
   const onSaved = vi.fn();
   const { getByRole, getAllByRole } = open({
     grant: {
-      mayDispatch: [QUILL, ECHO],
+      mayDispatch: [JASMINE, ECHO],
       mayGrantReach: false,
     },
     onSaved,
@@ -142,12 +142,12 @@ test("saves the whole grant, so removing a value actually narrows it", async () 
 test("adds a valid value and carries it into the save", async () => {
   const { getByLabelText, getByRole } = open();
 
-  await addValue(getByLabelText, getByRole, QUILL);
+  await addValue(getByLabelText, getByRole, JASMINE);
   await fireEvent.click(getByRole("button", { name: /save/i }));
 
   await waitFor(() =>
     expect(grantsApi.setGrant).toHaveBeenCalledWith(PRINCIPAL.id, {
-      mayDispatch: [QUILL],
+      mayDispatch: [JASMINE],
       mayGrantReach: false,
     })
   );
@@ -157,15 +157,15 @@ test("a suggested agent is added by its id, never by the name shown on it", asyn
   // The label is what a person recognises; the id is what is compared by
   // equality. Storing the label would be a grant that matches nothing.
   const { getByRole } = open({
-    agentOptions: [{ id: QUILL, label: "Quill" }],
+    agentOptions: [{ id: JASMINE, label: "Jasmine" }],
   });
 
-  await fireEvent.click(getByRole("button", { name: /\+ Quill/ }));
+  await fireEvent.click(getByRole("button", { name: /\+ Jasmine/ }));
   await fireEvent.click(getByRole("button", { name: /save/i }));
 
   await waitFor(() =>
     expect(grantsApi.setGrant).toHaveBeenCalledWith(PRINCIPAL.id, {
-      mayDispatch: [QUILL],
+      mayDispatch: [JASMINE],
       mayGrantReach: false,
     })
   );
@@ -175,17 +175,17 @@ test("does not add the same value twice", async () => {
   // A duplicate grants nothing extra and makes the list harder to read, which is
   // how an over-wide grant hides in plain sight.
   const { getByLabelText, getByRole, getAllByText } = open({
-    grant: { mayDispatch: [QUILL], mayGrantReach: false },
+    grant: { mayDispatch: [JASMINE], mayGrantReach: false },
   });
 
-  await addValue(getByLabelText, getByRole, QUILL);
+  await addValue(getByLabelText, getByRole, JASMINE);
 
-  expect(getAllByText(QUILL)).toHaveLength(1);
+  expect(getAllByText(JASMINE)).toHaveLength(1);
 });
 
 test("an empty grant is savable, because 'permitted nothing' is a real decision", async () => {
   const { getByRole } = open({
-    grant: { mayDispatch: [QUILL], mayGrantReach: false },
+    grant: { mayDispatch: [JASMINE], mayGrantReach: false },
   });
 
   await fireEvent.click(getByRole("button", { name: /remove value/i }));
@@ -205,12 +205,12 @@ test("a failed save keeps the dialog open with the edits intact", async () => {
   vi.mocked(grantsApi.setGrant).mockRejectedValueOnce(new Error("hub unreachable"));
   const { getByLabelText, getByRole, getByText } = open();
 
-  await addValue(getByLabelText, getByRole, QUILL);
+  await addValue(getByLabelText, getByRole, JASMINE);
   await fireEvent.click(getByRole("button", { name: /save/i }));
 
   const { toast } = await import("svelte-sonner");
   await waitFor(() => expect(toast.error).toHaveBeenCalled());
-  expect(getByText(QUILL)).toBeTruthy();
+  expect(getByText(JASMINE)).toBeTruthy();
 });
 
 test("search finds agents beyond the first eight suggestions", async () => {
@@ -228,10 +228,10 @@ test("search finds agents beyond the first eight suggestions", async () => {
 
 test("filtering selected targets preserves hidden and unknown IDs in the saved grant", async () => {
   const { getByLabelText, getByRole, getByText, queryByText } = open({
-    grant: { mayDispatch: [QUILL, ECHO], mayGrantReach: true },
-    agentOptions: [{ id: QUILL, label: "Quill" }],
+    grant: { mayDispatch: [JASMINE, ECHO], mayGrantReach: true },
+    agentOptions: [{ id: JASMINE, label: "Jasmine" }],
   });
-  await fireEvent.input(getByLabelText("Search agents"), { target: { value: "quill" } });
+  await fireEvent.input(getByLabelText("Search agents"), { target: { value: "jasmine" } });
   expect(queryByText(ECHO)).toBeNull();
   await fireEvent.click(getByRole("button", { name: /remove value/i }));
   expect(getByText("0 added · 1 removed · Reach unchanged")).toBeTruthy();
@@ -243,17 +243,17 @@ test("filtering selected targets preserves hidden and unknown IDs in the saved g
 
 test("saving includes a valid pending ID without requiring Add", async () => {
   const { getByLabelText, getByRole } = open();
-  await fireEvent.input(getByLabelText(/add a value/i), { target: { value: QUILL } });
+  await fireEvent.input(getByLabelText(/add a value/i), { target: { value: JASMINE } });
   await fireEvent.click(getByRole("button", { name: /save/i }));
   await waitFor(() => expect(grantsApi.setGrant).toHaveBeenCalledWith(PRINCIPAL.id, {
-    mayDispatch: [QUILL], mayGrantReach: false,
+    mayDispatch: [JASMINE], mayGrantReach: false,
   }));
 });
 
 test("saving freezes edits and prevents Escape from dismissing the pending request", async () => {
   let resolveSave!: () => void;
   vi.mocked(grantsApi.setGrant).mockImplementationOnce(() => new Promise(resolve => { resolveSave = resolve; }));
-  const { getByRole, getByLabelText } = open({ grant: { mayDispatch: [QUILL], mayGrantReach: false } });
+  const { getByRole, getByLabelText } = open({ grant: { mayDispatch: [JASMINE], mayGrantReach: false } });
   await fireEvent.click(getByRole("button", { name: /save/i }));
   expect(getByRole("button", { name: /remove value/i }).matches(":disabled")).toBe(true);
   expect(getByLabelText("Search agents").matches(":disabled")).toBe(true);

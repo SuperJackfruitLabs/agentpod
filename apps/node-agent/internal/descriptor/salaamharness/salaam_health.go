@@ -12,7 +12,7 @@ import (
 // socket; everything else the node measures the way the other descriptors do.
 
 // salaamWorkspaceDisk is the workspace's size. A Salaam workspace is often its own filesystem
-// (a loop mount on workbench), and then the filesystem's used bytes are exact and free to read.
+// (a loop mount on india), and then the filesystem's used bytes are exact and free to read.
 // Otherwise it is the cached, bounded walk every other descriptor uses.
 var salaamWorkspaceDisk = func(dir string) *int64 {
 	if used, ok := hostfs.MountUsedBytes(dir); ok {

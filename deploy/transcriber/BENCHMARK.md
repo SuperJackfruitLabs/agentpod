@@ -1,11 +1,11 @@
 # Transcriber benchmark (2026-09-26)
 
 Why the transcriber runs faster-whisper `large-v3-turbo`, int8, in batched
-mode, on foundry. Scripts are in `bench/`, raw results in `bench/results/`.
+mode, on delta. Scripts are in `bench/`, raw results in `bench/results/`.
 
 ## Machines
 
-- **foundry**: Ryzen 5 3600 (6 cores / 12 threads, AVX2, no AVX-512/VNNI),
+- **delta**: Ryzen 5 3600 (6 cores / 12 threads, AVX2, no AVX-512/VNNI),
   62 GB RAM, no GPU.
 - **infra** (the hub's host): 4 vCPU, 7.6 GB RAM, no GPU. Measured once, to
   see whether the hub's own host could do it.
@@ -21,9 +21,9 @@ all on a Mac; the audio is not in the repo.
 
 ## 1. Model and host (plain faster-whisper, int8, beam 5, VAD on)
 
-`bench/bench.py <model> <threads>`: 6 threads on foundry, 4 on infra.
+`bench/bench.py <model> <threads>`: 6 threads on delta, 4 on infra.
 
-| | foundry `small` | foundry `large-v3-turbo` | infra `small` | infra `large-v3-turbo` |
+| | delta `small` | delta `large-v3-turbo` | infra `small` | infra `large-v3-turbo` |
 |---|---|---|---|---|
 | Load | 8.1 s | 20.4 s (incl. first download) | 5.3 s | 10.4 s |
 | Short clip | 2.5–3.6 s | 12.0–13.2 s | 7.2–15.0 s | 28.5–33.4 s |
@@ -32,7 +32,7 @@ all on a Mac; the audio is not in the repo.
 - infra is out: 8–11 minutes for a 5-minute note, on the cores the hub needs.
 - `small` is no faster than turbo on long audio, and much worse (below).
 
-## 2. Making turbo fast on foundry
+## 2. Making turbo fast on delta
 
 `bench/bench_plain12.py`, `bench/bench_batched.py <threads> <batch>`,
 `bench/bench_cpp.py 12` (whisper.cpp through pywhispercpp, `ggml-large-v3-turbo-q5_0`).
@@ -52,7 +52,7 @@ Output in `bench/results/batched-and-whispercpp.txt`.
 - **Short notes cost ~13 s whatever the setup**: the encoder always processes
   a 30-second window.
 - **whisper.cpp** was slower. The prebuilt wheel is probably not built for this
-  CPU; a native build needs a compiler on foundry, and it was too far behind to
+  CPU; a native build needs a compiler on delta, and it was too far behind to
   be worth one.
 
 ## 3. Accuracy
@@ -75,14 +75,14 @@ were not computed, only read against `refs.tsv`.
 
 ## Decision
 
-`large-v3-turbo`, int8, batched (batch 8), 6 threads, on foundry, one
+`large-v3-turbo`, int8, batched (batch 8), 6 threads, on delta, one
 transcription at a time (`server.py`): ~13 s for a short note, ~82 s for five
 minutes. Re-measured on 2026-09-29 through the live service: 82.3 s and 82.5 s
 for `long5.wav`, and 83.9 s in the TTS benchmark's idle run.
 
 ## Re-running
 
-On the host being measured (numbers above were foundry, as root):
+On the host being measured (numbers above were delta, as root):
 
 ```sh
 mkdir -p ~/stt-bench && cd ~/stt-bench   # with bench/*.py, refs.tsv and the clips
@@ -97,7 +97,7 @@ mkdir -p ggml && curl -fsSL -o ggml/ggml-large-v3-turbo-q5_0.bin \
 .venv-cpp/bin/python bench_cpp.py 12
 ```
 
-Stop nothing else heavy while it runs, and do not run two at once: on foundry
+Stop nothing else heavy while it runs, and do not run two at once: on delta
 the live transcriber and the speech service share the CPU (see
 `deploy/speech/BENCHMARK.md` for what that costs). To time the live service
 instead, use `deploy/speech/bench/english/stt_long.sh`, which reads the token

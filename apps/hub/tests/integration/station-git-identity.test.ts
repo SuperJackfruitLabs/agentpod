@@ -51,7 +51,7 @@ const OTHER_USER = `usr_gitid_other_${RUN}`;
  */
 const handles: string[] = [];
 async function freshAgent(displayName?: string): Promise<{ id: string; handle: string }> {
-  const handle = `coder-kai-${RUN}-${handles.length}`;
+  const handle = `coder-elm-${RUN}-${handles.length}`;
   handles.push(handle);
   // createPrincipal returns the id itself, not a row.
   return { id: await createPrincipal({ kind: "agent", handle, displayName }), handle };

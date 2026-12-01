@@ -27,7 +27,7 @@ func (e Exposure) Any() bool { return e.World || e.Group }
 //  1. the file itself grants read to that class, and
 //  2. every ancestor directory grants execute (traverse) to that class.
 //
-// Verified against molt-bot 2026-08-11, where
+// Verified against golf 2026-08-11, where
 // /root/.hermes/profiles/<name>/config.yaml is mode 644 under a 700 /root:
 // world-readable by mode, unreachable in fact. Fifteen profiles, fifteen false
 // criticals, on a correctly secured machine.

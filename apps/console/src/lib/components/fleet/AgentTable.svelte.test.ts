@@ -51,8 +51,8 @@ afterEach(cleanup);
 
 const makeAgent = (overrides: Partial<FleetAgent> & { stationId: string }): FleetAgent => ({
   nodeId: "n1",
-  nodeName: "superchotu",
-  agentName: "hanuman",
+  nodeName: "hotel",
+  agentName: "dahlia",
   harness: "openclaw",
   kind: "agent",
   nodeStatus: "online",
@@ -72,7 +72,7 @@ const makeAgent = (overrides: Partial<FleetAgent> & { stationId: string }): Flee
 
 const agentWithUpdate = makeAgent({
   stationId: "s1",
-  agentName: "hanuman",
+  agentName: "dahlia",
   agentVersion: "v0.1.3",
   latestVersion: "v0.1.4",
   updateAvailable: true,
@@ -80,7 +80,7 @@ const agentWithUpdate = makeAgent({
 
 const agentNoUpdate = makeAgent({
   stationId: "s2",
-  agentName: "kubera",
+  agentName: "ginkgo",
   agentVersion: "v0.1.4",
   updateAvailable: false,
 });
@@ -94,14 +94,14 @@ const twoAgents: FleetAgent[] = [agentWithUpdate, agentNoUpdate];
 test("renders both agent rows and a group header with node name", () => {
   const { getAllByTestId, getByText } = render(AgentTable, { props: { agents: twoAgents } });
 
-  // Group header for superchotu
+  // Group header for hotel
   const headers = getAllByTestId("group-header");
   expect(headers.length).toBeGreaterThan(0);
-  expect(headers[0].textContent).toContain("superchotu");
+  expect(headers[0].textContent).toContain("hotel");
 
   // Both agent rows
-  expect(getByText("hanuman")).toBeTruthy();
-  expect(getByText("kubera")).toBeTruthy();
+  expect(getByText("dahlia")).toBeTruthy();
+  expect(getByText("ginkgo")).toBeTruthy();
 });
 
 test("group header shows correct agent count", () => {
@@ -127,15 +127,15 @@ test("search by agentName narrows rows — non-matching agent disappears", async
   });
 
   // Both visible initially
-  expect(getByText("hanuman")).toBeTruthy();
-  expect(getByText("kubera")).toBeTruthy();
+  expect(getByText("dahlia")).toBeTruthy();
+  expect(getByText("ginkgo")).toBeTruthy();
 
   const input = getByRole("searchbox", { name: /search agents/i });
-  await fireEvent.input(input, { target: { value: "hanuman" } });
+  await fireEvent.input(input, { target: { value: "dahlia" } });
 
   await waitFor(() => {
-    expect(getByText("hanuman")).toBeTruthy();
-    expect(queryByText("kubera")).toBeNull();
+    expect(getByText("dahlia")).toBeTruthy();
+    expect(queryByText("ginkgo")).toBeNull();
   });
 });
 
@@ -143,12 +143,12 @@ test("search by nodeName matches both agents sharing the node", async () => {
   const { getByRole, getByText } = render(AgentTable, { props: { agents: twoAgents } });
 
   const input = getByRole("searchbox", { name: /search agents/i });
-  await fireEvent.input(input, { target: { value: "superchotu" } });
+  await fireEvent.input(input, { target: { value: "hotel" } });
 
   await waitFor(() => {
     // Both agents share the node name — both should remain visible
-    expect(getByText("hanuman")).toBeTruthy();
-    expect(getByText("kubera")).toBeTruthy();
+    expect(getByText("dahlia")).toBeTruthy();
+    expect(getByText("ginkgo")).toBeTruthy();
   });
 });
 
@@ -206,7 +206,7 @@ test("agents from two different nodes produce two group headers", () => {
     stationId: "s3",
     nodeId: "n2",
     nodeName: "gangaputra",
-    agentName: "arjuna",
+    agentName: "azalea",
   });
   const { getAllByTestId } = render(AgentTable, {
     props: { agents: [...twoAgents, agent3] },
@@ -320,13 +320,13 @@ test("externalFilter.stationId narrows table to only that agent", async () => {
   });
 
   await waitFor(() => {
-    expect(getByText("hanuman")).toBeTruthy();
-    expect(queryByText("kubera")).toBeNull();
+    expect(getByText("dahlia")).toBeTruthy();
+    expect(queryByText("ginkgo")).toBeNull();
   });
 });
 
 test("externalFilter.status narrows table to agents with that status", async () => {
-  const agentStopped = makeAgent({ stationId: "s2", agentName: "kubera", status: "stopped" });
+  const agentStopped = makeAgent({ stationId: "s2", agentName: "ginkgo", status: "stopped" });
   const { getByText, queryByText } = render(AgentTable, {
     props: {
       agents: [agentWithUpdate, agentStopped],
@@ -335,8 +335,8 @@ test("externalFilter.status narrows table to agents with that status", async () 
   });
 
   await waitFor(() => {
-    expect(getByText("kubera")).toBeTruthy();
-    expect(queryByText("hanuman")).toBeNull();
+    expect(getByText("ginkgo")).toBeTruthy();
+    expect(queryByText("dahlia")).toBeNull();
   });
 });
 
@@ -346,8 +346,8 @@ test("null externalFilter shows all agents", async () => {
   });
 
   await waitFor(() => {
-    expect(getByText("hanuman")).toBeTruthy();
-    expect(getByText("kubera")).toBeTruthy();
+    expect(getByText("dahlia")).toBeTruthy();
+    expect(getByText("ginkgo")).toBeTruthy();
   });
 });
 

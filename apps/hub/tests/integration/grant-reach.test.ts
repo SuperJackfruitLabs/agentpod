@@ -81,7 +81,7 @@ afterAll(async () => {
 });
 
 const STATION_ID = "station_grant_reach";
-const STATION = { nodeId: NODE, stationKey: "hermes:analyst-echo" };
+const STATION = { nodeId: NODE, stationKey: "hermes:analyst-hazel" };
 /** The agent occupying STATION — the new matcher compares a grant against this, not a pattern. */
 let AGENT_PRINCIPAL: string;
 /** Some other agent, granted in a couple of tests to prove the scope check is real. */

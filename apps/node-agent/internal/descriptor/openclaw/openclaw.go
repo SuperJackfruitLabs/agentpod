@@ -28,7 +28,7 @@ import (
 //	~/.openclaw/
 //	  openclaw.json          ← main config
 //	  agents/
-//	    <name>/              ← one dir per subagent (deity names: hanuman, kubera, …)
+//	    <name>/              ← one dir per subagent (deity names: dahlia, ginkgo, …)
 //	  workspace/             ← main workspace
 //	    agent-workspaces/
 //	      <name>/            ← per-subagent workspace (nested inside main workspace)

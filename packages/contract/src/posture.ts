@@ -31,7 +31,7 @@ export const PostureFinding = z.object({
   status: PostureStatus,
   severity: PostureSeverity,
   harness: z.string().min(1).optional(),
-  /** Station key (e.g. `hermes:analyst-echo`) for per-station findings. */
+  /** Station key (e.g. `hermes:analyst-hazel`) for per-station findings. */
   station: z.string().min(1).optional(),
   title: z.string().min(1),
   detail: z.string(),

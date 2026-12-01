@@ -7,13 +7,13 @@ import (
 )
 
 func TestGroupWritableStationDirIsAFinding(t *testing.T) {
-	// superchotu 2026-08-11: ~/.openclaw/agents/<name>/ is 775. Anyone in the
+	// hotel 2026-08-11: ~/.openclaw/agents/<name>/ is 775. Anyone in the
 	// group can REPLACE that agent's auth.json — which no file-mode check can
 	// see, and which is worse than being able to read it.
 	defer forceExposure(t, Exposure{Group: true})()
 
 	home := t.TempDir()
-	dir := filepath.Join(home, ".openclaw", "agents", "hanuman")
+	dir := filepath.Join(home, ".openclaw", "agents", "dahlia")
 	if err := os.MkdirAll(dir, 0o775); err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestGroupWritableStationDirIsAFinding(t *testing.T) {
 
 	var found bool
 	for _, f := range CheckConfigDirs(home) {
-		if f.Status == StatusFail && f.Station == "openclaw:hanuman" {
+		if f.Status == StatusFail && f.Station == "openclaw:dahlia" {
 			found = true
 		}
 	}
@@ -34,7 +34,7 @@ func TestGroupWritableStationDirIsAFinding(t *testing.T) {
 
 func TestOwnerOnlyStationDirPasses(t *testing.T) {
 	home := t.TempDir()
-	dir := filepath.Join(home, ".hermes", "profiles", "analyst-echo")
+	dir := filepath.Join(home, ".hermes", "profiles", "analyst-hazel")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestUnreachableWritableDirIsNotAFinding(t *testing.T) {
 	// cannot be written by anyone else.
 	home := t.TempDir()
 	agents := filepath.Join(home, ".openclaw", "agents")
-	dir := filepath.Join(agents, "hanuman")
+	dir := filepath.Join(agents, "dahlia")
 	if err := os.MkdirAll(dir, 0o775); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestScanIncludesStationAndDirectoryFindings(t *testing.T) {
 	defer forceExposure(t, Exposure{World: true})()
 
 	home := t.TempDir()
-	dir := filepath.Join(home, ".hermes", "profiles", "analyst-echo")
+	dir := filepath.Join(home, ".hermes", "profiles", "analyst-hazel")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestScanIncludesStationAndDirectoryFindings(t *testing.T) {
 
 	var sawStation bool
 	for _, f := range report.Findings {
-		if f.Station == "hermes:analyst-echo" {
+		if f.Station == "hermes:analyst-hazel" {
 			sawStation = true
 		}
 	}

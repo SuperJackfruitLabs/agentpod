@@ -178,7 +178,7 @@
       <Label for="hub-speech-url">Service URL</Label>
       <Input
         id="hub-speech-url"
-        placeholder="http://100.78.52.87:8841"
+        placeholder="http://192.0.2.87:8841"
         spellcheck={false}
         autocomplete="off"
         bind:value={url}

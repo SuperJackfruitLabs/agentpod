@@ -202,7 +202,7 @@ func (h *matrixAdoptHandler) Handle(
 		return h.inner.Handle(ctx, verb, params, emit)
 	}
 
-	// key is the station key (e.g. "hermes:writer-quill") — what harnessFor
+	// key is the station key (e.g. "hermes:writer-jasmine") — what harnessFor
 	// and resolver.Workspace use, exactly as every other verb in this
 	// package does. stationId is the station's DATABASE id — what the hub's
 	// redemption endpoint is keyed by. Neither can stand in for the other

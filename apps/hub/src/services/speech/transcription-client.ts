@@ -1,7 +1,7 @@
 /**
  * A client for any speech-to-text service with OpenAI's
  * `POST /v1/audio/transcriptions`: AgentPod's own transcriber
- * (`deploy/transcriber`, faster-whisper on foundry), or a hosted provider.
+ * (`deploy/transcriber`, faster-whisper on delta), or a hosted provider.
  * The counterpart of `speech-client.ts`, which speaks.
  *
  * Used by the Matrix bridge to hear voice notes (`matrix-as/voice.ts`) and by
@@ -40,7 +40,7 @@ export class TranscriptionHttpError extends Error {
 /**
  * A client for any service with OpenAI's transcription API.
  *
- * `baseUrl` without the path: `http://foundry:8840`, `https://api.openai.com`,
+ * `baseUrl` without the path: `http://delta:8840`, `https://api.openai.com`,
  * `https://api.groq.com/openai`.
  */
 export function openAiTranscriber(opts: {
@@ -52,7 +52,7 @@ export function openAiTranscriber(opts: {
 }): Transcriber {
   const doFetch = opts.fetch ?? fetch;
   const url = `${opts.baseUrl.replace(/\/+$/, "")}/v1/audio/transcriptions`;
-  // Five minutes of audio takes ~82 s on foundry's CPU; a queue ahead of it
+  // Five minutes of audio takes ~82 s on delta's CPU; a queue ahead of it
   // takes as long again. Beyond this something is wrong, not slow.
   const timeoutMs = opts.timeoutMs ?? 6 * 60_000;
 

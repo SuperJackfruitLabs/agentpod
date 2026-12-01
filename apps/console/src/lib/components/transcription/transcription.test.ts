@@ -23,7 +23,7 @@ describe("provider presets", () => {
     expect(presetFor("https://api.openai.com/")).toBe("openai");
     expect(presetFor("https://api.groq.com/openai")).toBe("groq");
     // Anything else on a private address or elsewhere: it's ours or custom.
-    expect(presetFor("http://100.78.52.87:8840")).toBe("custom");
+    expect(presetFor("http://192.0.2.87:8840")).toBe("custom");
     expect(presetFor("")).toBe("self-hosted");
   });
 });
@@ -31,7 +31,7 @@ describe("provider presets", () => {
 describe("validation", () => {
   test("url must be http(s)", () => {
     expect(urlProblem("https://api.openai.com")).toBeNull();
-    expect(urlProblem("http://100.78.52.87:8840")).toBeNull();
+    expect(urlProblem("http://192.0.2.87:8840")).toBeNull();
     expect(urlProblem("ftp://x")).toMatch(/http/);
     expect(urlProblem("nope")).toMatch(/http/);
     expect(urlProblem("", { required: false })).toBeNull();

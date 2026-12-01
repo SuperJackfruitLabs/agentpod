@@ -74,7 +74,7 @@ export interface FakeAcpNodeOpts {
   silentPrompt?: boolean;
   /**
    * Open each turn with a session_info_update carrying this as
-   * `_meta.sessionKey`, as OpenClaw does ("agent:krishna:main"). It is how the
+   * `_meta.sessionKey`, as OpenClaw does ("agent:fern:main"). It is how the
    * hub learns the harness's own name for a session.
    */
   harnessSessionKey?: string;

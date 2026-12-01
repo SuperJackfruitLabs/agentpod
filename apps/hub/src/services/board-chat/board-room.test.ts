@@ -27,7 +27,7 @@ import {
  * two rooms for one board being the failure that retrying cannot repair.
  */
 const DOMAIN = "id.agentpod.dev";
-const HUMAN = `@rakesh:${DOMAIN}`;
+const HUMAN = `@robin:${DOMAIN}`;
 const RUN = crypto.randomUUID().slice(0, 8);
 
 function rig(over: Partial<BoardRoomDeps> = {}) {

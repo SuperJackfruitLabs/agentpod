@@ -75,7 +75,7 @@ func TestAdoptRefusesUnsupportedHarness(t *testing.T) {
 		ReadIdentity: func(string) *string { return nil },
 	})
 
-	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"openclaw:writer-quill","stationId":"station_test_id"}`), nil)
+	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"openclaw:writer-jasmine","stationId":"station_test_id"}`), nil)
 	if err == nil {
 		t.Fatal("want an error when the harness has no profile writer")
 	}
@@ -100,7 +100,7 @@ func TestAdoptWritesThenRestarts(t *testing.T) {
 	var calls []string
 
 	h := NewMatrixAdoptHandler(matrixAdoptPassthrough(), MatrixAdoptDeps{
-		Resolver:        WorkspaceFunc(func(key string) (string, error) { return "/profiles/writer-quill", nil }),
+		Resolver:        WorkspaceFunc(func(key string) (string, error) { return "/profiles/writer-jasmine", nil }),
 		HarnessFor:      func(string) (string, error) { return "hermes", nil },
 		CapabilitiesFor: func(string) ([]string, error) { return []string{"lifecycle"}, nil },
 		WriterFor: func(harness string) (ProfileWriteFunc, bool) {
@@ -110,7 +110,7 @@ func TestAdoptWritesThenRestarts(t *testing.T) {
 			return fakeWriter(&calls, nil), true
 		},
 		Fetch: func(context.Context, string) (MatrixCredential, error) {
-			return MatrixCredential{UserID: "@agent_writer-quill:id.agentpod.dev", AccessToken: "syt_secret"}, nil
+			return MatrixCredential{UserID: "@agent_writer-jasmine:id.agentpod.dev", AccessToken: "syt_secret"}, nil
 		},
 		Restart: func(string) error {
 			calls = append(calls, "restart")
@@ -118,12 +118,12 @@ func TestAdoptWritesThenRestarts(t *testing.T) {
 		},
 		ReadIdentity: func(string) *string {
 			calls = append(calls, "read")
-			mxid := "@agent_writer-quill:id.agentpod.dev"
+			mxid := "@agent_writer-jasmine:id.agentpod.dev"
 			return &mxid
 		},
 	})
 
-	res, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-quill","stationId":"station_test_id"}`), nil)
+	res, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-jasmine","stationId":"station_test_id"}`), nil)
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestAdoptWritesThenRestarts(t *testing.T) {
 }
 
 // TestAdoptFetchesByStationIdNotKey is Defect 2's regression test. The node
-// knows station KEYS (hermes:writer-quill) and uses them to resolve a
+// knows station KEYS (hermes:writer-jasmine) and uses them to resolve a
 // profile directory; the hub's redemption endpoint
 // (POST /api/nodes/:nodeId/stations/:stationId/matrix-credential) is keyed
 // by the station's DATABASE id instead — a different, unrelated string.
@@ -155,19 +155,19 @@ func TestAdoptFetchesByStationIdNotKey(t *testing.T) {
 
 	h := NewMatrixAdoptHandler(matrixAdoptPassthrough(), MatrixAdoptDeps{
 		Resolver: WorkspaceFunc(func(key string) (string, error) {
-			if key != "hermes:writer-quill" {
+			if key != "hermes:writer-jasmine" {
 				t.Errorf("profile lookup used %q, want the station KEY", key)
 			}
-			return "/profiles/writer-quill", nil
+			return "/profiles/writer-jasmine", nil
 		}),
 		HarnessFor: func(key string) (string, error) {
-			if key != "hermes:writer-quill" {
+			if key != "hermes:writer-jasmine" {
 				t.Errorf("harness lookup used %q, want the station KEY", key)
 			}
 			return "hermes", nil
 		},
 		CapabilitiesFor: func(key string) ([]string, error) {
-			if key != "hermes:writer-quill" {
+			if key != "hermes:writer-jasmine" {
 				t.Errorf("capability lookup used %q, want the station KEY", key)
 			}
 			return []string{"lifecycle"}, nil
@@ -177,7 +177,7 @@ func TestAdoptFetchesByStationIdNotKey(t *testing.T) {
 		},
 		Fetch: func(_ context.Context, id string) (MatrixCredential, error) {
 			fetchedWith = id
-			return MatrixCredential{UserID: "@agent_writer-quill:id.agentpod.dev", AccessToken: "syt_secret"}, nil
+			return MatrixCredential{UserID: "@agent_writer-jasmine:id.agentpod.dev", AccessToken: "syt_secret"}, nil
 		},
 		Restart:      func(string) error { return nil },
 		ReadIdentity: func(string) *string { return nil },
@@ -186,7 +186,7 @@ func TestAdoptFetchesByStationIdNotKey(t *testing.T) {
 	_, _, err := h.Handle(
 		t.Context(),
 		"matrix.adopt",
-		json.RawMessage(`{"key":"hermes:writer-quill","stationId":"station_db_id_789"}`),
+		json.RawMessage(`{"key":"hermes:writer-jasmine","stationId":"station_db_id_789"}`),
 		nil,
 	)
 	if err != nil {
@@ -218,7 +218,7 @@ func TestAdoptRefusesMissingStationId(t *testing.T) {
 		ReadIdentity: func(string) *string { t.Fatal("readIdentity should not be called"); return nil },
 	})
 
-	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-quill"}`), nil)
+	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-jasmine"}`), nil)
 	if err == nil {
 		t.Fatal("want an error when stationId is missing")
 	}
@@ -232,20 +232,20 @@ func TestAdoptDoesNotRestartWhenTheWriteFails(t *testing.T) {
 	restartCalled := false
 
 	h := NewMatrixAdoptHandler(matrixAdoptPassthrough(), MatrixAdoptDeps{
-		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/profiles/writer-quill", nil }),
+		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/profiles/writer-jasmine", nil }),
 		HarnessFor:      func(string) (string, error) { return "hermes", nil },
 		CapabilitiesFor: func(string) ([]string, error) { return []string{"lifecycle"}, nil },
 		WriterFor: func(string) (ProfileWriteFunc, bool) {
 			return fakeWriter(&calls, errors.New("profile has never held a credential")), true
 		},
 		Fetch: func(context.Context, string) (MatrixCredential, error) {
-			return MatrixCredential{UserID: "@agent_writer-quill:id.agentpod.dev", AccessToken: "syt_secret"}, nil
+			return MatrixCredential{UserID: "@agent_writer-jasmine:id.agentpod.dev", AccessToken: "syt_secret"}, nil
 		},
 		Restart:      func(string) error { restartCalled = true; return nil },
 		ReadIdentity: func(string) *string { t.Fatal("readIdentity should not be called after a failed write"); return nil },
 	})
 
-	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-quill","stationId":"station_test_id"}`), nil)
+	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-jasmine","stationId":"station_test_id"}`), nil)
 	if err == nil {
 		t.Fatal("want an error when the write fails")
 	}
@@ -274,23 +274,23 @@ func TestAdoptNeverLogsTheToken(t *testing.T) {
 	}()
 
 	h := NewMatrixAdoptHandler(matrixAdoptPassthrough(), MatrixAdoptDeps{
-		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/profiles/writer-quill", nil }),
+		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/profiles/writer-jasmine", nil }),
 		HarnessFor:      func(string) (string, error) { return "hermes", nil },
 		CapabilitiesFor: func(string) ([]string, error) { return []string{"lifecycle"}, nil },
 		WriterFor: func(string) (ProfileWriteFunc, bool) {
 			return func(profileDir, mxid, accessToken string) error { return nil }, true
 		},
 		Fetch: func(context.Context, string) (MatrixCredential, error) {
-			return MatrixCredential{UserID: "@agent_writer-quill:id.agentpod.dev", AccessToken: secretToken, DeviceID: "DEV1"}, nil
+			return MatrixCredential{UserID: "@agent_writer-jasmine:id.agentpod.dev", AccessToken: secretToken, DeviceID: "DEV1"}, nil
 		},
 		Restart: func(string) error { return nil },
 		ReadIdentity: func(string) *string {
-			mxid := "@agent_writer-quill:id.agentpod.dev"
+			mxid := "@agent_writer-jasmine:id.agentpod.dev"
 			return &mxid
 		},
 	})
 
-	if _, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-quill","stationId":"station_test_id"}`), nil); err != nil {
+	if _, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-jasmine","stationId":"station_test_id"}`), nil); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
 
@@ -316,7 +316,7 @@ func TestAdoptNeverLogsTheTokenOnFailure(t *testing.T) {
 	defer log.SetOutput(prevOutput)
 
 	h := NewMatrixAdoptHandler(matrixAdoptPassthrough(), MatrixAdoptDeps{
-		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/profiles/writer-quill", nil }),
+		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/profiles/writer-jasmine", nil }),
 		HarnessFor:      func(string) (string, error) { return "hermes", nil },
 		CapabilitiesFor: func(string) ([]string, error) { return []string{"lifecycle"}, nil },
 		WriterFor: func(string) (ProfileWriteFunc, bool) {
@@ -325,13 +325,13 @@ func TestAdoptNeverLogsTheTokenOnFailure(t *testing.T) {
 			}, true
 		},
 		Fetch: func(context.Context, string) (MatrixCredential, error) {
-			return MatrixCredential{UserID: "@agent_writer-quill:id.agentpod.dev", AccessToken: secretToken}, nil
+			return MatrixCredential{UserID: "@agent_writer-jasmine:id.agentpod.dev", AccessToken: secretToken}, nil
 		},
 		Restart:      func(string) error { return nil },
 		ReadIdentity: func(string) *string { return nil },
 	})
 
-	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-quill","stationId":"station_test_id"}`), nil)
+	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-jasmine","stationId":"station_test_id"}`), nil)
 	if err == nil {
 		t.Fatal("want an error when the write fails")
 	}
@@ -359,7 +359,7 @@ func TestAdoptRefusesAStationWithNoLifecycleCapability(t *testing.T) {
 	fetchCalled, restartCalled := false, false
 
 	h := NewMatrixAdoptHandler(matrixAdoptPassthrough(), MatrixAdoptDeps{
-		Resolver:   WorkspaceFunc(func(string) (string, error) { return "/profiles/writer-quill", nil }),
+		Resolver:   WorkspaceFunc(func(string) (string, error) { return "/profiles/writer-jasmine", nil }),
 		HarnessFor: func(string) (string, error) { return "hermes", nil },
 		// Everything a Hermes profile view gets EXCEPT lifecycle.
 		CapabilitiesFor: func(string) ([]string, error) {
@@ -379,7 +379,7 @@ func TestAdoptRefusesAStationWithNoLifecycleCapability(t *testing.T) {
 		ReadIdentity: func(string) *string { return nil },
 	})
 
-	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-quill","stationId":"station_db_id"}`), nil)
+	_, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-jasmine","stationId":"station_db_id"}`), nil)
 	if err == nil {
 		t.Fatal("want a refusal for a station with no lifecycle capability")
 	}

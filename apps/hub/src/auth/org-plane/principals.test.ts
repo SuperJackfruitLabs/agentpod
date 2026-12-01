@@ -26,15 +26,15 @@ const RUN = crypto.randomUUID().slice(0, 8);
 
 describe("principals", () => {
   test("mints an agent principal at the plane, with a grammar-valid id", async () => {
-    const id = await createPrincipal({ kind: "agent", handle: `writer-quill-${RUN}` });
+    const id = await createPrincipal({ kind: "agent", handle: `writer-jasmine-${RUN}` });
     expect(id).toMatch(/^prn_[0-9a-f]{20}$/);
     expect(fakePlane.principals.get(id)?.kind).toBe("agent");
   });
 
   test("refuses a second principal on the same handle (the plane's 409)", async () => {
-    await createPrincipal({ kind: "agent", handle: `analyst-echo-${RUN}` });
+    await createPrincipal({ kind: "agent", handle: `analyst-hazel-${RUN}` });
     // A handle is an address: two claimants make the mxid it produces ambiguous.
-    await expect(createPrincipal({ kind: "agent", handle: `analyst-echo-${RUN}` })).rejects.toThrow();
+    await expect(createPrincipal({ kind: "agent", handle: `analyst-hazel-${RUN}` })).rejects.toThrow();
   });
 
   test("humans and services are made at the plane, never by the hub", async () => {
@@ -43,7 +43,7 @@ describe("principals", () => {
   });
 
   test("an account id IS the human's principal (contract §2)", async () => {
-    const id = fakePlane.addHuman({ handle: `rakesh-${RUN}` });
+    const id = fakePlane.addHuman({ handle: `robin-${RUN}` });
     const found = await principalForUser(id);
     expect(found?.id).toBe(id);
     expect(found?.kind).toBe("human");

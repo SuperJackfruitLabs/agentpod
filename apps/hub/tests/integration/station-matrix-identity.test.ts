@@ -21,7 +21,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/db/schema/tenants";
  * Registering an agent's Matrix identity, without an admin credential on a node.
  *
  * Today `hermes-agents onboard` holds a homeserver admin token in a file on
- * molt-bot and can create, deactivate or take over ANY account on that
+ * golf and can create, deactivate or take over ANY account on that
  * homeserver — including a human's. An Application Service needs no such rights
  * to register users inside its own namespace, so the ordinary path drops the
  * admin credential entirely.
@@ -139,7 +139,7 @@ beforeAll(async () => {
     VALUES (${NODE}, ${tenant}, ${OWNER}, 'sm-box', 'sm-box', 'linux', 'amd64', 2, 'online', 'x', now())`;
   await rawSql`
     INSERT INTO stations (id, tenant_id, user_id, node_id, harness, station_key, kind, display_name, capabilities, principal_id, adopted_at, created_at)
-    VALUES (${STATION}, ${tenant}, ${OWNER}, ${NODE}, 'hermes', 'hermes:analyst-echo', 'leaf', 'analyst-echo',
+    VALUES (${STATION}, ${tenant}, ${OWNER}, ${NODE}, 'hermes', 'hermes:analyst-hazel', 'leaf', 'analyst-hazel',
             '["acp"]'::jsonb, ${AGENT_PRINCIPAL}, now(), now())`;
   process.env.ENFORCE_CONTROL_PAIR = "true";
 });
@@ -179,7 +179,7 @@ describe("POST /api/stations/:id/matrix/identity", () => {
     // The mxid is built from the occupying agent's principal handle, not from
     // where the station runs (`charter` → the-mission decisions on an
     // agent-is-a-principal) — and so, since fix round 3, is the room's alias.
-    // This asserted the station-derived `#agentpod_sm-box_hermes-analyst-echo`
+    // This asserted the station-derived `#agentpod_sm-box_hermes-analyst-hazel`
     // until fix round 5, which is an address no room this endpoint can answer
     // for has ever held: it 409s below unless the station HAS an occupant, and
     // an occupied station's room is created at `bridgeAliasForHandle`.
@@ -216,7 +216,7 @@ describe("POST /api/stations/:id/matrix/identity", () => {
     // Re-deriving would misreport every one of them; the stored alias is the
     // only thing that is true about where the room actually is.
     const tenant = BOOTSTRAP_TENANT_ID;
-    const storedAlias = "#agentpod_sm-box_hermes-analyst-echo-legacy:id.agentpod.dev";
+    const storedAlias = "#agentpod_sm-box_hermes-analyst-hazel-legacy:id.agentpod.dev";
     await rawSql`DELETE FROM matrix_rooms WHERE station_id = ${STATION}`;
     await rawSql`
       INSERT INTO matrix_rooms (room_id, tenant_id, station_id, alias, principal_id, created_at)
@@ -514,7 +514,7 @@ describe("POST /api/stations/:id/matrix/authorize-move", () => {
         // hub's redemption endpoint is keyed by the station's database ID.
         // Sending only one or the other leaves the node unable to build a
         // URL the hub can resolve.
-        expect(adopts[0]!.params).toEqual({ key: "hermes:analyst-echo", stationId: STATION });
+        expect(adopts[0]!.params).toEqual({ key: "hermes:analyst-hazel", stationId: STATION });
       } finally {
         connectionManager.unregister(NODE);
       }
@@ -555,7 +555,7 @@ describe("POST /api/stations/:id/matrix/authorize-move", () => {
    * hook, and the boot listener from `index.ts`.
    */
   describe("convergence, from the node's answer", () => {
-    const OLD_MXID = "@agent_guild_hermes-analyst-echo:id.agentpod.dev";
+    const OLD_MXID = "@agent_foxtrot_hermes-analyst-hazel:id.agentpod.dev";
     const NEW_MXID = "@agent_station-matrix-it-agent:id.agentpod.dev";
 
     /** What `retireOldIdentity` was asked to do, so step 6 is observable. */
@@ -773,7 +773,7 @@ describe("POST /api/stations/:id/matrix/authorize-move", () => {
    * the fleet's 14 harness stations no move at all.
    */
   describe("GET /api/stations/:id/matrix/move-state", () => {
-    const OLD_MXID = "@agent_guild_hermes-analyst-echo:id.agentpod.dev";
+    const OLD_MXID = "@agent_foxtrot_hermes-analyst-hazel:id.agentpod.dev";
     const NEW_MXID = "@agent_station-matrix-it-agent:id.agentpod.dev";
 
     const getState = (path: string) => app().request(`/api${path}`);

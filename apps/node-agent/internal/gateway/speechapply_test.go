@@ -26,7 +26,7 @@ type speechRecorder struct {
 func speechDeps(t *testing.T, rec *speechRecorder, cfg SpeechConfig, autoSpeak bool) SpeechApplyDeps {
 	t.Helper()
 	return SpeechApplyDeps{
-		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/root/.hermes/profiles/writer-quill", nil }),
+		Resolver:        WorkspaceFunc(func(string) (string, error) { return "/root/.hermes/profiles/writer-jasmine", nil }),
 		HarnessFor:      func(string) (string, error) { return "hermes", nil },
 		CapabilitiesFor: func(string) ([]string, error) { return []string{"health", "lifecycle"}, nil },
 		Fetch: func(_ context.Context, stationID string) (SpeechConfig, error) {
@@ -46,11 +46,11 @@ func speechDeps(t *testing.T, rec *speechRecorder, cfg SpeechConfig, autoSpeak b
 }
 
 var speechOn = SpeechConfig{
-	Enabled: true, URL: "http://100.78.52.87:8841", APIKey: speechTestKey,
+	Enabled: true, URL: "http://192.0.2.87:8841", APIKey: speechTestKey,
 	Voice: "af_heart:60+af_bella:40", SpeakMode: "always",
 }
 
-const speechParams = `{"key":"hermes:writer-quill","stationId":"st_db_1"}`
+const speechParams = `{"key":"hermes:writer-jasmine","stationId":"st_db_1"}`
 
 func TestSpeechApplyPassesOtherVerbsThrough(t *testing.T) {
 	rec := &speechRecorder{}
@@ -73,11 +73,11 @@ func TestSpeechApplyWritesThenRestarts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
-	want := []string{"fetch:st_db_1", "write", "restart:hermes:writer-quill"}
+	want := []string{"fetch:st_db_1", "write", "restart:hermes:writer-jasmine"}
 	if strings.Join(rec.calls, ",") != strings.Join(want, ",") {
 		t.Errorf("calls = %v, want %v", rec.calls, want)
 	}
-	if rec.dir != "/root/.hermes/profiles/writer-quill" || rec.written != speechOn {
+	if rec.dir != "/root/.hermes/profiles/writer-jasmine" || rec.written != speechOn {
 		t.Errorf("wrote %+v into %q", rec.written, rec.dir)
 	}
 	b, _ := json.Marshal(res)

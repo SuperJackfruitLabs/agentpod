@@ -92,13 +92,13 @@ const json = (method: string, body: unknown, headers: Record<string, string> = {
 
 describe("GET/PUT /api/admin/settings/transcription", () => {
   test("reads the env fallback before anything is saved", async () => {
-    const { admin } = setup({ env: { TRANSCRIBE_URL: "http://100.78.52.87:8840", TRANSCRIBE_API_KEY: KEY } });
+    const { admin } = setup({ env: { TRANSCRIBE_URL: "http://192.0.2.87:8840", TRANSCRIBE_API_KEY: KEY } });
     const res = await admin.request("/settings/transcription");
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual({
       enabled: true,
-      url: "http://100.78.52.87:8840",
+      url: "http://192.0.2.87:8840",
       model: "large-v3-turbo",
       maxSeconds: 300,
       hasApiKey: true,

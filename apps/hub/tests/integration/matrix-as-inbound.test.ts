@@ -151,7 +151,7 @@ beforeAll(async () => {
 
   await rawSql`
     INSERT INTO stations (id, tenant_id, user_id, node_id, harness, station_key, kind, display_name, capabilities, principal_id, adopted_at, created_at)
-    VALUES (${STATION}, ${tenant}, ${OWNER}, ${NODE}, 'openclaw', 'openclaw:krishna', 'leaf', 'krishna',
+    VALUES (${STATION}, ${tenant}, ${OWNER}, ${NODE}, 'openclaw', 'openclaw:fern', 'leaf', 'fern',
             '["acp"]'::jsonb, ${AGENT_PRINCIPAL}, now(), now())`;
 
   // Both people are linked to their Matrix ids at the plane.
@@ -177,7 +177,7 @@ beforeEach(async () => {
   await rawSql`
     INSERT INTO matrix_rooms (room_id, tenant_id, station_id, alias, created_at)
     VALUES (${ROOM}, (SELECT tenant_id FROM stations WHERE id = ${STATION}), ${STATION},
-            '#agentpod_inbound-box_openclaw-krishna:id.agentpod.dev', now())`;
+            '#agentpod_inbound-box_openclaw-fern:id.agentpod.dev', now())`;
   await rawSql`UPDATE stations SET matrix_identity_mode = 'bridge' WHERE id = ${STATION}`;
 });
 
@@ -464,7 +464,7 @@ describe("a voice note", () => {
   }
 
   test("is transcribed: the agent gets the words, and the room gets the transcript under the note", async () => {
-    // The 2026-09-24 report: a voice note reached Krishna as its file name.
+    // The 2026-09-24 report: a voice note reached Fern as its file name.
     await setGrant(OWNER_PRINCIPAL, { mayDispatch: [AGENT_PRINCIPAL], mayGrantReach: false });
     const { deps: d, notices } = voiceDeps("send the report by Friday");
 
@@ -607,7 +607,7 @@ describe("a voice note", () => {
 
 /**
  * A voice note that has to wait. Transcription takes seconds, and the appservice
- * hands the hub a room's events one after another — so on krishna, 2026-09-30,
+ * hands the hub a room's events one after another — so on fern, 2026-09-30,
  * the voice turn ran first and "Hi?" typed a second later waited in the room
  * queue, and was prompted the moment the voice turn went idle. Whatever the
  * order, the voice flag must reach the turn the voice note is in.

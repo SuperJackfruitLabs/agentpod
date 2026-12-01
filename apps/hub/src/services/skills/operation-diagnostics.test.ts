@@ -13,10 +13,10 @@ test("keeps broker transport states distinguishable without claiming an outcome"
 test("retains a bounded node rejection while redacting local paths", () => {
   const reason = unconfirmedNodeOperationReason(
     "plan",
-    "skills: native activation refused at /Users/rakeshgangwar/new-game/.agents/skills",
+    "skills: native activation refused at /Users/robin/new-game/.agents/skills",
   );
   expect(reason).toContain("Node rejected plan: skills: native activation refused at [path redacted]");
-  expect(reason).not.toContain("rakeshgangwar");
+  expect(reason).not.toContain("/Users/robin");
 });
 
 // A node that refuses for a stateable reason is not a node that failed.
@@ -47,10 +47,10 @@ test("transport failures stay a bad gateway, because the node did not answer", (
 
 test("a node conflict is bounded and redacts local paths like every other node text", () => {
   const outcome = nodeRefusal(
-    "skill installation conflict: retained generation at /Users/rakeshgangwar/sjl-pi-canary/.agentpod-skills/abc is not removable",
+    "skill installation conflict: retained generation at /Users/robin/pi-canary/.agentpod-skills/abc is not removable",
   );
   expect(outcome.status).toBe(409);
-  expect(outcome.message).not.toContain("rakeshgangwar");
+  expect(outcome.message).not.toContain("/Users/robin");
   expect(outcome.message).toContain("[path redacted]");
   expect(outcome.message.length).toBeLessThanOrEqual(600);
 });

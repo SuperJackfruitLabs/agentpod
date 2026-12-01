@@ -14,7 +14,7 @@ import (
 // every other profile too.
 //
 // It used to be resolved by `pgrep -f hermes` taking the first hit. That matches any
-// process with the word in its command line, and on guild the first hit was a
+// process with the word in its command line, and on foxtrot the first hit was a
 // `hermes dashboard` 34 days old and ~83 MB, so the root station reported the
 // dashboard's uptime and memory. Harmless-looking while one station used it; after
 // multiplexed profiles began reporting through the root gateway it became fifteen

@@ -99,7 +99,7 @@ func TestHarnessCommandPutsTheBinarysDirectoryOnPath(t *testing.T) {
 }
 
 // npm's documented prefix for global installs without sudo is ~/.npm-global
-// (npm docs, "Resolving EACCES permissions errors"). ashram's openclaw and pi
+// (npm docs, "Resolving EACCES permissions errors"). alpha's openclaw and pi
 // live in ~/.npm-global/bin. A node whose service PATH lacks it found them
 // only by luck, and `apn openclaw-errors` run under sudo -u openclaw reported
 // OpenClaw "not installed" (2026-09-25).

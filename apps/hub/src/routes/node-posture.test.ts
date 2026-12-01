@@ -40,7 +40,7 @@ import { BOOTSTRAP_TENANT_ID } from "../db/schema/tenants";
 const TEST_USER = "test-user-posture-001";
 
 const REPORT = {
-  hostname: "molt-bot",
+  hostname: "golf",
   stations: 15,
   findings: [
     {
@@ -48,11 +48,11 @@ const REPORT = {
       status: "fail",
       severity: "critical",
       harness: "hermes",
-      station: "hermes:analyst-echo",
+      station: "hermes:analyst-hazel",
       title: "Credentials readable by other users",
       detail: "mode 0644 and reachable",
-      path: "/root/.hermes/profiles/analyst-echo/auth.json",
-      remedy: "chmod 600 /root/.hermes/profiles/analyst-echo/auth.json",
+      path: "/root/.hermes/profiles/analyst-hazel/auth.json",
+      remedy: "chmod 600 /root/.hermes/profiles/analyst-hazel/auth.json",
     },
   ],
   grade: "F",
@@ -127,7 +127,7 @@ async function connectFakeNode(
   ws.send(
     JSON.stringify({
       type: "hello",
-      hostInfo: { hostname: "molt-bot", os: "linux", arch: "amd64", cpuCount: 2 },
+      hostInfo: { hostname: "golf", os: "linux", arch: "amd64", cpuCount: 2 },
       version: "v0.1.22",
       ...(capabilities ? { capabilities } : {}),
     })

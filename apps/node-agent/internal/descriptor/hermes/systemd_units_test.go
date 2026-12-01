@@ -7,14 +7,14 @@ import (
 
 func TestOnlyAPerProfileHermesKeyNamesAUserUnit(t *testing.T) {
 	for key, want := range map[string]string{
-		"hermes:press":        "hermes-gateway-press.service",
-		"hermes:analyst-echo": "hermes-gateway-analyst-echo.service",
-		"hermes":              "", // the root gateway may serve several stations
-		"hermes:":             "",
-		"hermes:../x":         "",
-		"hermes:a b":          "",
-		"openclaw":            "", // one gateway for every agent
-		"claude-code:work":    "",
+		"hermes:press":         "hermes-gateway-press.service",
+		"hermes:analyst-hazel": "hermes-gateway-analyst-hazel.service",
+		"hermes":               "", // the root gateway may serve several stations
+		"hermes:":              "",
+		"hermes:../x":          "",
+		"hermes:a b":           "",
+		"openclaw":             "", // one gateway for every agent
+		"claude-code:work":     "",
 	} {
 		if got := hermesProfileUnit(key); got != want {
 			t.Errorf("hermesProfileUnit(%q) = %q, want %q", key, got, want)

@@ -5,7 +5,7 @@ An OpenAI-compatible `POST /v1/audio/transcriptions`, so the hub has one
 client for this and for any hosted provider that speaks the same API
 (OpenAI, Groq, ...). Runs faster-whisper's batched pipeline on CPU.
 
-Why these choices (benchmarked on foundry, 2026-09-26, Ryzen 5 3600, no GPU):
+Why these choices (benchmarked on delta, 2026-09-26, Ryzen 5 3600, no GPU):
 - `large-v3-turbo`, not `small`: `small` dropped whole sentences of Hindi and
   Thai and was no faster on long audio. Turbo was near-exact across ten
   languages.

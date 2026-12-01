@@ -21,7 +21,7 @@ const INHERITED: StationSpeech = {
   inheritedVoiceSource: "assigned",
   effective: {
     enabled: true,
-    url: "http://100.78.52.87:8841",
+    url: "http://192.0.2.87:8841",
     voice: "bf_emma",
     voiceSource: "assigned",
     speakMode: "voice_in",

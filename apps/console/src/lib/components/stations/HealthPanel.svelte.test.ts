@@ -187,7 +187,7 @@ test("HealthPanel: renders Matrix row with matrix.to link when matrixId is set",
   const { getByRole, getByText } = render(HealthPanel, {
     props: {
       stationId: "station_mx",
-      matrixId: "@analyst-echo:id.agentpod.dev",
+      matrixId: "@analyst-hazel:id.agentpod.dev",
     },
   });
 
@@ -197,10 +197,10 @@ test("HealthPanel: renders Matrix row with matrix.to link when matrixId is set",
   expect(getByText(/matrix/i)).toBeTruthy();
 
   // A link pointing to the matrix.to deep-link must exist
-  const link = getByRole("link", { name: /@analyst-echo:id\.agentpod\.dev/ });
+  const link = getByRole("link", { name: /@analyst-hazel:id\.agentpod\.dev/ });
   expect(link).toBeTruthy();
   expect(link.getAttribute("href")).toBe(
-    "https://matrix.to/#/@analyst-echo:id.agentpod.dev",
+    "https://matrix.to/#/@analyst-hazel:id.agentpod.dev",
   );
   expect(link.getAttribute("rel")).toContain("noopener");
 });

@@ -191,7 +191,7 @@ export interface Attachment {
    * failed attempt and then retries on the next model. Posted at once, the
    * first attempt's error reached the room as the outcome — "This agent
    * reported an error: weekly usage limit" and a ❌ on the message — and the
-   * real answer from the fallback arrived underneath it (Krishna, 2026-09-26,
+   * real answer from the fallback arrived underneath it (Fern, 2026-09-26,
    * issue #583). Held, it is dropped if the agent says anything after it, and
    * posted exactly as before if the turn ends with nothing more.
    */
@@ -304,7 +304,7 @@ export const TYPING_REFRESH_MS = 20_000;
  * stop, the ✅. A turn queued behind it (`RoomQueue`) is prompted on the same
  * `idle` fan-out, so its `working` arrived while the previous turn was still
  * ending and overwrote that turn's trigger and voice flag before it was
- * spoken: krishna, 2026-09-30, a voice note answered in text only, because
+ * spoken: fern, 2026-09-30, a voice note answered in text only, because
  * "Hi?" typed a second later started its turn 51 ms after the voice turn went
  * idle. The ✅ went on the wrong message too.
  *

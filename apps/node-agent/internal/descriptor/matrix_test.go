@@ -10,11 +10,11 @@ import (
 func TestMatrixIDFromProfile(t *testing.T) {
 	dir := t.TempDir()
 	// auth.json holds user_id + a token; we must extract ONLY user_id.
-	if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(`{"user_id":"@analyst-echo:id.agentpod.dev","access_token":"SECRET"}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(`{"user_id":"@analyst-hazel:id.agentpod.dev","access_token":"SECRET"}`), 0600); err != nil {
 		t.Fatalf("write auth.json: %v", err)
 	}
 	got := MatrixIDFromProfile(dir, "id.agentpod.dev")
-	if got == nil || *got != "@analyst-echo:id.agentpod.dev" {
+	if got == nil || *got != "@analyst-hazel:id.agentpod.dev" {
 		t.Fatalf("want mxid, got %v", got)
 	}
 	// a profile with no matrix config → nil
@@ -81,9 +81,9 @@ platforms:
     enabled: true
     home_channel:
       platform: matrix
-      chat_id: '!6HOezBXFk71L5hqwm9:id.agentpod.dev'
-      name: writer-quill
-      user_id: '@rakesh:id.agentpod.dev'
+      chat_id: '!examplehomeroom00:id.agentpod.dev'
+      name: writer-jasmine
+      user_id: '@robin:id.agentpod.dev'
       scope_id: id.agentpod.dev
 `
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg), 0600); err != nil {
@@ -100,15 +100,15 @@ func TestMatrixIDFromMatrixSection(t *testing.T) {
 	const cfg = `platforms:
   matrix:
     enabled: true
-    user_id: '@agent_guild_hermes-writer-quill:id.agentpod.dev'
+    user_id: '@agent_foxtrot_hermes-writer-jasmine:id.agentpod.dev'
     home_channel:
-      user_id: '@rakesh:id.agentpod.dev'
+      user_id: '@robin:id.agentpod.dev'
 `
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg), 0600); err != nil {
 		t.Fatalf("write config.yaml: %v", err)
 	}
 	got := MatrixIDFromProfile(dir, "id.agentpod.dev")
-	if got == nil || *got != "@agent_guild_hermes-writer-quill:id.agentpod.dev" {
+	if got == nil || *got != "@agent_foxtrot_hermes-writer-jasmine:id.agentpod.dev" {
 		t.Fatalf("an immediate child of matrix: is the station's own identity, got %v", got)
 	}
 }
@@ -121,17 +121,17 @@ func TestMatrixIDPrefersEnvOverNestedNoise(t *testing.T) {
   matrix:
     enabled: true
     home_channel:
-      user_id: '@rakesh:id.agentpod.dev'
+      user_id: '@robin:id.agentpod.dev'
 `
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg), 0600); err != nil {
 		t.Fatalf("write config.yaml: %v", err)
 	}
-	env := "MATRIX_USER_ID=@agent_guild_hermes-writer-quill:id.agentpod.dev\nMATRIX_ACCESS_TOKEN=secret\n"
+	env := "MATRIX_USER_ID=@agent_foxtrot_hermes-writer-jasmine:id.agentpod.dev\nMATRIX_ACCESS_TOKEN=secret\n"
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(env), 0600); err != nil {
 		t.Fatalf("write .env: %v", err)
 	}
 	got := MatrixIDFromProfile(dir, "id.agentpod.dev")
-	if got == nil || *got != "@agent_guild_hermes-writer-quill:id.agentpod.dev" {
+	if got == nil || *got != "@agent_foxtrot_hermes-writer-jasmine:id.agentpod.dev" {
 		t.Fatalf("want the .env identity once config.yaml offers nothing usable, got %v", got)
 	}
 }

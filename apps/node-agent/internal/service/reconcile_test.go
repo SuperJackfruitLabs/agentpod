@@ -122,14 +122,14 @@ func TestReconcileLegacyBecomesCurrent(t *testing.T) {
 func TestReconcileKeepsOperatorUserGroup(t *testing.T) {
 	e := newReconcileEnv(t)
 	legacy := mustRender(t, legacySystemUnitTemplateV1, reconcileTestBin)
-	legacy = strings.Replace(legacy, "User=root\n", "User=rakesh\nGroup=rakesh\n", 1)
+	legacy = strings.Replace(legacy, "User=root\n", "User=robin\nGroup=robin\n", 1)
 	e.write(t, legacy)
 	res := ReconcileUnit(e.opts(false, false))
 	if res.State != "reconciled" {
 		t.Fatalf("state = %v (%s)", res.State, res.Detail)
 	}
 	got := e.read(t)
-	if !strings.Contains(got, "User=rakesh\nGroup=rakesh\n") || strings.Contains("\n"+got, "\nUser=root\n") {
+	if !strings.Contains(got, "User=robin\nGroup=robin\n") || strings.Contains("\n"+got, "\nUser=root\n") {
 		t.Fatalf("user/group not preserved:\n%s", got)
 	}
 	if !strings.Contains(got, "EnvironmentFile=-/etc/agentpod-node/otel.env") {

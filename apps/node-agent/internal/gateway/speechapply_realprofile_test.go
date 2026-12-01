@@ -15,7 +15,7 @@ import (
 )
 
 // TestSpeechApplyWritesARealHermesProfile uses the live-host shape of
-// ~/.hermes/profiles/writer-quill on guild (2026-09-30), after
+// ~/.hermes/profiles/writer-jasmine on foxtrot (2026-09-30), after
 // transcription.apply has run on it: the handler, the production adapter and
 // the real writer, over a real directory, byte-for-byte.
 func TestSpeechApplyWritesARealHermesProfile(t *testing.T) {
@@ -33,7 +33,7 @@ func TestSpeechApplyWritesARealHermesProfile(t *testing.T) {
 		"      timeout: 90\n" +
 		"      voice_compatible: true\n" +
 		"      max_text_length: 5000\n"
-	env := "MATRIX_USER_ID=@a:h\nMATRIX_ACCESS_TOKEN=syt_x\nSTT_OPENAI_BASE_URL=http://100.78.52.87:8840/v1\nVOICE_TOOLS_OPENAI_KEY=sk-stt\n"
+	env := "MATRIX_USER_ID=@a:h\nMATRIX_ACCESS_TOKEN=syt_x\nSTT_OPENAI_BASE_URL=http://192.0.2.87:8840/v1\nVOICE_TOOLS_OPENAI_KEY=sk-stt\n"
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestSpeechApplyWritesARealHermesProfile(t *testing.T) {
 		CapabilitiesFor: func(string) ([]string, error) { return []string{"lifecycle"}, nil },
 		Fetch: func(context.Context, string) (gateway.SpeechConfig, error) {
 			return gateway.SpeechConfig{
-				Enabled: true, URL: "http://100.78.52.87:8841", APIKey: "sk-tts",
+				Enabled: true, URL: "http://192.0.2.87:8841", APIKey: "sk-tts",
 				Voice: "af_heart:60+af_bella:40", SpeakMode: "always",
 			}, nil
 		},
@@ -56,7 +56,7 @@ func TestSpeechApplyWritesARealHermesProfile(t *testing.T) {
 		Restart: func(string) error { restarted = true; return nil },
 	})
 
-	res, _, err := h.Handle(t.Context(), "speech.apply", json.RawMessage(`{"key":"hermes:writer-quill","stationId":"st_1"}`), nil)
+	res, _, err := h.Handle(t.Context(), "speech.apply", json.RawMessage(`{"key":"hermes:writer-jasmine","stationId":"st_1"}`), nil)
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestSpeechApplyWritesARealHermesProfile(t *testing.T) {
 		"      voice_compatible: true\n" +
 		"      max_text_length: 5000\n" +
 		"  openai:\n" +
-		"    base_url: http://100.78.52.87:8841/v1\n" +
+		"    base_url: http://192.0.2.87:8841/v1\n" +
 		"    model: kokoro\n" +
 		"    voice: af_heart:60+af_bella:40\n" +
 		"    api_key: ${AGENTPOD_TTS_API_KEY}\n" +

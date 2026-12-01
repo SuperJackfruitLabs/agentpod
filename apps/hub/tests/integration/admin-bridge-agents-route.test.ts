@@ -48,7 +48,7 @@ import { ensurePgMigrations } from "../helpers/pg-migrations";
 
 const NODE_ID = "node_bridge_routes_test";
 const STATION_ID = "station_bridge_routes_test";
-const BOARD_ID = "brd_6a899b0f0d054046";
+const BOARD_ID = "brd_0a1b2c3d4e5f6a7b";
 const TOKEN = `spa_${"a1b2c3d4".repeat(6)}`;
 const MCP_TOKEN = `spa_${"f0e1d2c3".repeat(6)}`;
 
@@ -79,7 +79,7 @@ const patch = (key: string, body: unknown) =>
   });
 
 const valid = () => ({
-  key: "coder-kai",
+  key: "coder-elm",
   boardId: BOARD_ID,
   stationId: STATION_ID,
   token: TOKEN,
@@ -157,7 +157,7 @@ describe("no response carries a credential", () => {
   test("not the patch that rotated one", async () => {
     await post(valid());
     const rotated = `spa_${"9876543a".repeat(6)}`;
-    const text = await (await patch("coder-kai", { token: rotated })).text();
+    const text = await (await patch("coder-elm", { token: rotated })).text();
     expect(text).not.toContain(rotated);
     // It really did rotate — the bridge's own read surface sees the new one.
     expect((await readBridgeRoster(BOOTSTRAP_TENANT_ID))[0]!.token).toBe(
@@ -213,12 +213,12 @@ describe("editing one", () => {
 
   test("an empty patch is refused — it is a mistake, not a no-op", async () => {
     await post(valid());
-    expect((await patch("coder-kai", {})).status).toBe(400);
+    expect((await patch("coder-elm", {})).status).toBe(400);
   });
 
   test("disabling stops it being rostered without destroying its credential", async () => {
     await post({ ...valid(), mcpToken: MCP_TOKEN });
-    const res = await patch("coder-kai", { enabled: false });
+    const res = await patch("coder-elm", { enabled: false });
 
     expect(res.status).toBe(200);
     expect((await jsonField(res, "agent"))).toMatchObject({
@@ -231,7 +231,7 @@ describe("editing one", () => {
 
   test("clearing the mcp token takes the board tools away and leaves the agent", async () => {
     await post({ ...valid(), mcpToken: MCP_TOKEN });
-    const res = await patch("coder-kai", { mcpToken: null });
+    const res = await patch("coder-elm", { mcpToken: null });
 
     expect((await jsonField(res, "agent"))).toMatchObject({
       hasToken: true,
@@ -293,7 +293,7 @@ describe("giving a legacy row a credential source", () => {
     try {
       await post({ ...valid(), mcpToken: MCP_TOKEN });
 
-      const foreign = await patch("coder-kai", {
+      const foreign = await patch("coder-elm", {
         credentialSource: source("https://app.superpipeline.dev"),
       });
       expect(foreign.status).toBe(400);
@@ -302,7 +302,7 @@ describe("giving a legacy row a credential source", () => {
       );
       expect((await readBridgeRoster(BOOTSTRAP_TENANT_ID))[0]?.token).toBe(TOKEN);
 
-      const stranger = await patch("coder-kai", {
+      const stranger = await patch("coder-elm", {
         credentialSource: { ...source("https://staging-app.superpipeline.dev"), principalId: "prn_ffffffffffffffffffff" },
       });
       expect(stranger.status).toBe(400);
@@ -310,13 +310,13 @@ describe("giving a legacy row a credential source", () => {
         "Station-plane source: the principal is not this station's occupant",
       );
 
-      const arbitrary = await patch("coder-kai", {
+      const arbitrary = await patch("coder-elm", {
         credentialSource: source("https://attacker.test/path"),
       });
       expect(arbitrary.status).toBe(400);
 
       // A grant with no `claim` scope: refused with a 400 that names the scope, row unchanged.
-      const unscoped = await patch("coder-kai", {
+      const unscoped = await patch("coder-elm", {
         credentialSource: source("https://staging-app.superpipeline.dev"),
       });
       expect(unscoped.status).toBe(400);
@@ -326,7 +326,7 @@ describe("giving a legacy row a credential source", () => {
       expect((await readBridgeRoster(BOOTSTRAP_TENANT_ID))[0]?.token).toBe(TOKEN);
 
       scope = "claim run";
-      const res = await patch("coder-kai", {
+      const res = await patch("coder-elm", {
         credentialSource: source("https://staging-app.superpipeline.dev"),
       });
       expect(res.status).toBe(200);
@@ -347,11 +347,11 @@ describe("giving a legacy row a credential source", () => {
       );
 
       // A claim token is still refused on the source row, as a 400 that says which token is kept.
-      const claim = await patch("coder-kai", { token: TOKEN });
+      const claim = await patch("coder-elm", { token: TOKEN });
       expect(claim.status).toBe(400);
       expect(await jsonField(claim, "error")).toContain("cannot store a claim token");
       // An MCP token alone is accepted on a source row and never echoed.
-      const rotated = await patch("coder-kai", { mcpToken: MCP_TOKEN });
+      const rotated = await patch("coder-elm", { mcpToken: MCP_TOKEN });
       expect(rotated.status).toBe(200);
       const rotatedText = await rotated.text();
       expect(rotatedText).not.toContain(MCP_TOKEN);
@@ -406,13 +406,13 @@ describe("a source row the hub derives, with no token", () => {
     }, { preconnect: realFetch.preconnect });
     try {
       // No occupant yet: the one missing fact is named, and nothing is stored.
-      const vacant = await post({ key: "bench-kai", boardId: BOARD_ID, stationId: STATION_ID, credentialSource: derive });
+      const vacant = await post({ key: "bench-elm", boardId: BOARD_ID, stationId: STATION_ID, credentialSource: derive });
       expect(vacant.status).toBe(400);
       expect(await jsonField(vacant, "error")).toBe("Station-plane source: the station has no occupant");
       expect(await readBridgeRoster(BOOTSTRAP_TENANT_ID)).toHaveLength(0);
 
       await db.update(stations).set({ principalId }).where(eq(stations.id, STATION_ID));
-      const res = await post({ key: "bench-kai", boardId: BOARD_ID, stationId: STATION_ID, credentialSource: derive });
+      const res = await post({ key: "bench-elm", boardId: BOARD_ID, stationId: STATION_ID, credentialSource: derive });
       expect(res.status).toBe(201);
       const full = { ...derive, principalId, organizationId, audience: STAGING };
       expect(JSON.parse(await res.text()).agent).toMatchObject({ hasToken: false, credentialSource: full });
@@ -421,8 +421,8 @@ describe("a source row the hub derives, with no token", () => {
       expect(secret?.credentialSource).toEqual(full);
 
       // A legacy row upgrades the same way through PATCH.
-      await post({ ...valid(), key: "coder-kai" });
-      const upgraded = await patch("coder-kai", { credentialSource: derive });
+      await post({ ...valid(), key: "coder-elm" });
+      const upgraded = await patch("coder-elm", { credentialSource: derive });
       expect(upgraded.status).toBe(200);
       expect(JSON.parse(await upgraded.text()).agent).toMatchObject({ hasToken: false, credentialSource: full });
     } finally {
@@ -441,7 +441,7 @@ describe("a source row the hub derives, with no token", () => {
 describe("removing one", () => {
   test("it goes, and says so", async () => {
     await post(valid());
-    const res = await app().request("/bridge/agents/coder-kai", {
+    const res = await app().request("/bridge/agents/coder-elm", {
       method: "DELETE",
     });
     expect(res.status).toBe(200);
@@ -461,7 +461,7 @@ test("terminal Salaam operator settlement requires explicit process quiescence a
   try {
     process.env.ENABLE_SUPERPIPELINE_BRIDGE = "true";
     const request = (body: unknown) =>
-      app().request("/bridge/agents/coder-kai/salaam-settle", {
+      app().request("/bridge/agents/coder-elm/salaam-settle", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
@@ -513,7 +513,7 @@ test("expired approval settlement forwards the exact decision behind existing op
     decisionRequestId,
   };
   const request = (value: unknown) =>
-    app().request("/bridge/agents/coder-kai/salaam-settle", {
+    app().request("/bridge/agents/coder-elm/salaam-settle", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(value),
@@ -545,7 +545,7 @@ test("expired approval settlement forwards the exact decision behind existing op
       false,
       false,
     ]);
-    await patch("coder-kai", { enabled: false });
+    await patch("coder-elm", { enabled: false });
     expect((await request(body)).status).toBe(404);
     expect(settle).toHaveBeenCalledTimes(1);
   } finally {

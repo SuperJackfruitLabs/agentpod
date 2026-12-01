@@ -92,7 +92,7 @@ const (
 
 	// PiBinaryEnv names the Pi executable explicitly, mirroring CODEX_PATH in
 	// codex.go. It exists because Pi is an npm package and the npm prefix is
-	// frequently user-local: on the fleet host `superchotu` (observed
+	// frequently user-local: on the fleet host `hotel` (observed
 	// 2026-08-12) `pi` resolves to /home/openclaw/.npm-global/bin/pi, not to
 	// /usr/local or /opt/homebrew. Hardcoding a location would miss it, and a
 	// node-agent running as a service may have a PATH that misses it too.
@@ -457,7 +457,7 @@ const (
 	// PiACPBinaryEnv names the adapter executable explicitly, the same escape
 	// hatch PI_PATH provides for Pi itself and for the same reason: pi-acp is
 	// an npm bin, and the npm prefix is routinely user-local (on the fleet host
-	// `superchotu`, observed 2026-08-12, Pi's own npm prefix is
+	// `hotel`, observed 2026-08-12, Pi's own npm prefix is
 	// /home/openclaw/.npm-global/bin). A node-agent running as a systemd user
 	// service inherits a minimal PATH that misses such a prefix entirely.
 	PiACPBinaryEnv = "PI_ACP_PATH"
@@ -655,7 +655,7 @@ func (p *Descriptor) piEntryPaths() []string {
 //     which occurs inside countless unrelated command lines.
 //
 //  2. It requires "--mode rpc" as well. `pgrep -x pi` cannot substitute:
-//     measured on macOS and on Linux (superchotu, 2026-08-12), Pi's `comm` is
+//     measured on macOS and on Linux (hotel, 2026-08-12), Pi's `comm` is
 //     "node" — process.title = "pi" does not rewrite comm — so -x matches
 //     nothing and only -f can see the arguments.
 //

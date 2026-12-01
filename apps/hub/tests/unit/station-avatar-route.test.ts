@@ -20,10 +20,10 @@ const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 
 const HERMES: AvatarTarget = {
   id: "st_1",
   nodeId: "node_1",
-  stationKey: "hermes:coder-kai",
+  stationKey: "hermes:coder-elm",
   harness: "hermes",
   matrixIdentityMode: "harness",
-  matrixId: "@agent_coder-kai:id.agentpod.dev",
+  matrixId: "@agent_coder-elm:id.agentpod.dev",
   principalId: null,
 };
 
@@ -95,7 +95,7 @@ describe("POST /api/stations/:id/matrix-avatar — harness mode", () => {
     const res = await post();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ matrixId: HERMES.matrixId, mxc: "mxc://id.agentpod.dev/abc" });
-    expect(calls).toEqual([{ nodeId: "node_1", verb: "matrix.avatar.set", params: { key: "hermes:coder-kai", path: "pfp.png" } }]);
+    expect(calls).toEqual([{ nodeId: "node_1", verb: "matrix.avatar.set", params: { key: "hermes:coder-elm", path: "pfp.png" } }]);
   });
 
   test("someone else's station is a 404 and reaches no node", async () => {

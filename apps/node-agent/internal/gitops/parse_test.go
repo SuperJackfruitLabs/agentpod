@@ -190,7 +190,7 @@ func TestParseNameStatusZ(t *testing.T) {
 func TestParseCommitsZ(t *testing.T) {
 	// --format uses %x1f between fields; -z puts a NUL between commits.
 	in := "9f1c2ab0000000000000000000000000000000aa\x1f9f1c2ab\x1fwire the thing up\x1fcodex\x1f2026-08-11T09:15:00Z\x00" +
-		"1111111000000000000000000000000000000bb\x1f1111111\x1ffix: subject with, punctuation\x1fRakesh\x1f2026-08-10T22:01:00Z\x00"
+		"1111111000000000000000000000000000000bb\x1f1111111\x1ffix: subject with, punctuation\x1fRobin\x1f2026-08-10T22:01:00Z\x00"
 	got, err := ParseCommitsZ([]byte(in))
 	if err != nil {
 		t.Fatalf("ParseCommitsZ: %v", err)

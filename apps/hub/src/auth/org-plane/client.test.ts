@@ -129,7 +129,7 @@ describe("OrgPlaneClient", () => {
 
   test("getPrincipal returns the principal and its grant", async () => {
     const p = {
-      id: "prn_aaaaaaaaaaaaaaaaaaaa", kind: "agent", handle: "cody", displayName: "Cody", organizationId: "org_00000000000000000000",
+      id: "prn_aaaaaaaaaaaaaaaaaaaa", kind: "agent", handle: "clover", displayName: "Clover", organizationId: "org_00000000000000000000",
       suspended: false, grant: { mayDispatch: [], mayGrantReach: false, scopes: ["runs:write"] },
     };
     const { seen, client } = fake(() => json(200, p));
@@ -172,9 +172,9 @@ describe("OrgPlaneClient", () => {
 
   test("createAgent, putGrant, linkIdentity, suspend, unsuspend shapes", async () => {
     const { seen, client } = fake((s) => (s.method === "POST" && s.url.endsWith("/api/principals") ? json(201, { id: "prn_bbbbbbbbbbbbbbbbbbbb" }) : json(200, {})));
-    expect(await client.createAgent({ handle: "cody", displayName: "Cody" })).toEqual({ id: "prn_bbbbbbbbbbbbbbbbbbbb" });
+    expect(await client.createAgent({ handle: "clover", displayName: "Clover" })).toEqual({ id: "prn_bbbbbbbbbbbbbbbbbbbb" });
     await client.putGrant("prn_bbbbbbbbbbbbbbbbbbbb", { mayDispatch: ["prn_cccccccccccccccccccc"], mayGrantReach: true, scopes: ["runs:write"] });
-    await client.linkIdentity("prn_bbbbbbbbbbbbbbbbbbbb", "matrix", "@agent_cody:id.agentpod.dev");
+    await client.linkIdentity("prn_bbbbbbbbbbbbbbbbbbbb", "matrix", "@agent_clover:id.agentpod.dev");
     await client.suspend("prn_bbbbbbbbbbbbbbbbbbbb");
     await client.unsuspend("prn_bbbbbbbbbbbbbbbbbbbb");
     expect(seen.map((s) => `${s.method} ${s.url.replace(TEST_PLANE.url, "")}`)).toEqual([
@@ -184,9 +184,9 @@ describe("OrgPlaneClient", () => {
       "POST /api/principals/prn_bbbbbbbbbbbbbbbbbbbb/suspend",
       "POST /api/principals/prn_bbbbbbbbbbbbbbbbbbbb/unsuspend",
     ]);
-    expect(seen[0]!.body).toEqual({ kind: "agent", handle: "cody", displayName: "Cody" });
+    expect(seen[0]!.body).toEqual({ kind: "agent", handle: "clover", displayName: "Clover" });
     expect(seen[1]!.body).toEqual({ mayDispatch: ["prn_cccccccccccccccccccc"], mayGrantReach: true, scopes: ["runs:write"] });
-    expect(seen[2]!.body).toEqual({ externalId: "@agent_cody:id.agentpod.dev" });
+    expect(seen[2]!.body).toEqual({ externalId: "@agent_clover:id.agentpod.dev" });
     expect(seen.every((s) => s.auth === "Bearer svc_0123456789abcdef0123:s3cret")).toBe(true);
   });
 

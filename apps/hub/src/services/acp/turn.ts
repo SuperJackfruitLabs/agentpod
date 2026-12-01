@@ -183,7 +183,7 @@ async function auditPrompt(
  * said at `initialize` that it takes images, and its node reads frames that
  * large. A node from before "frames.large" closes its whole hub connection
  * on any frame over 32 KiB — every station on it, mid-turn — which is what
- * the first image sent to Krishna did (ashram, 2026-09-24).
+ * the first image sent to Fern did (alpha, 2026-09-24).
  */
 async function imageRefusalFor(live: LiveSession, images: PromptImage[]): Promise<string | null> {
   let imageRefusal: string | null = null;
@@ -367,8 +367,8 @@ async function settleCurrentTurn(turn: Turn, response: unknown): Promise<void> {
   // A plugin already said why, during the turn — unless the agent spoke
   // after that report. OpenClaw's plugin reports a failed model once its
   // attempts go quiet, and the next model in the chain can still answer
-  // (krishna, 2026-09-26 08:09: Kimi's quota, then a fallback's "Hey
-  // Rakesh"). Words after the report mean the chain recovered; a report
+  // (fern, 2026-09-26 08:09: Kimi's quota, then a fallback's "Hey
+  // Robin"). Words after the report mean the chain recovered; a report
   // after the last words (a partial answer, or Pi reporting at settled
   // after "Retrying…") is the turn's error.
   if (

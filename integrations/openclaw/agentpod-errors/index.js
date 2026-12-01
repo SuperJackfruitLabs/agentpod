@@ -24,8 +24,8 @@ import path from "node:path";
  * agent_end for every fallback attempt and every retry; waiting lets one report
  * carry the whole chain.
  *
- * 750 ms was measured against a fake provider that failed instantly. On ashram
- * (2026-09-26, krishna, run 26fed3f8) real attempts landed 0.8–1.6 s apart, so
+ * 750 ms was measured against a fake provider that failed instantly. On alpha
+ * (2026-09-26, fern, run 26fed3f8) real attempts landed 0.8–1.6 s apart, so
  * 750 ms sent a report after nearly every one: the room got the last model's
  * error twice and never the first's. 2.5 s clears the widest real gap with room
  * to spare; the hub waits 5 s after the prompt resolves.
@@ -137,7 +137,7 @@ export function attemptFrom(event, ctx = {}) {
 /**
  * The report for a failed run. It leads with the first attempt — the model the
  * agent was configured to use — because the fallbacks failing is a consequence;
- * the first failure is usually the cause (krishna: Kimi's quota).
+ * the first failure is usually the cause (fern: Kimi's quota).
  */
 /** The contract's bound on attempts in one report (TurnErrorReport). */
 export const MAX_ATTEMPTS = 16;
@@ -191,7 +191,7 @@ function send(socket, report) {
 /** Collects failed attempts per run and reports each failed run once. */
 /**
  * OpenClaw's silent-reply tokens: a model that has nothing to say answers
- * with one, and OpenClaw sends nothing (krishna, 2026-09-26: "NO_REPLY" to
+ * with one, and OpenClaw sends nothing (fern, 2026-09-26: "NO_REPLY" to
  * "Okay."). An empty answer is the same.
  */
 const SILENT_REPLIES = new Set(["", "NO_REPLY", "HEARTBEAT_OK"]);

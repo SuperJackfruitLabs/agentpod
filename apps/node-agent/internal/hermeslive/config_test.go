@@ -58,7 +58,7 @@ func TestEnableConfigEditsOnlyItsKeysAndReversesExactly(t *testing.T) {
 	}
 }
 
-// strategy-sam's config after the manual trial: already enabled, flag already
+// strategy-sage's config after the manual trial: already enabled, flag already
 // true. Enabling is a no-op, and a no-op records nothing to undo.
 func TestEnableConfigIsANoOpWhereTheManualTrialAlreadyEnabledIt(t *testing.T) {
 	before := "plugins:\n  enabled:\n    - agentpod-live\n  disabled: []\n  entries:\n    agentpod-live:\n      allow_tool_override: false\n  stream_reasoning_deltas: true\n_config_version: 45\n"

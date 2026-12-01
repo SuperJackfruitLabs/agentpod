@@ -16,7 +16,7 @@ import (
 )
 
 // TestTranscriptionApplyWritesARealHermesProfile uses the live-host shape of
-// ~/.hermes/profiles/analyst-echo: the handler, the production adapter and
+// ~/.hermes/profiles/analyst-hazel: the handler, the production adapter and
 // the real writer, over a real directory.
 func TestTranscriptionApplyWritesARealHermesProfile(t *testing.T) {
 	dir := t.TempDir()
@@ -36,13 +36,13 @@ func TestTranscriptionApplyWritesARealHermesProfile(t *testing.T) {
 		HarnessFor:      func(string) (string, error) { return "hermes", nil },
 		CapabilitiesFor: func(string) ([]string, error) { return []string{"lifecycle"}, nil },
 		Fetch: func(context.Context, string) (gateway.TranscriptionConfig, error) {
-			return gateway.TranscriptionConfig{Enabled: true, URL: "http://100.78.52.87:8840", APIKey: "sk-real", Model: "large-v3-turbo"}, nil
+			return gateway.TranscriptionConfig{Enabled: true, URL: "http://192.0.2.87:8840", APIKey: "sk-real", Model: "large-v3-turbo"}, nil
 		},
 		Write:   hermes.WriteHermesTranscription,
 		Restart: func(string) error { restarted = true; return nil },
 	})
 
-	res, _, err := h.Handle(t.Context(), "transcription.apply", json.RawMessage(`{"key":"hermes:analyst-echo","stationId":"st_1"}`), nil)
+	res, _, err := h.Handle(t.Context(), "transcription.apply", json.RawMessage(`{"key":"hermes:analyst-hazel","stationId":"st_1"}`), nil)
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestTranscriptionApplyWritesARealHermesProfile(t *testing.T) {
 	}
 
 	gotEnv, _ := os.ReadFile(filepath.Join(dir, ".env"))
-	wantEnv := env + "STT_OPENAI_BASE_URL=http://100.78.52.87:8840/v1\nVOICE_TOOLS_OPENAI_KEY=sk-real\n"
+	wantEnv := env + "STT_OPENAI_BASE_URL=http://192.0.2.87:8840/v1\nVOICE_TOOLS_OPENAI_KEY=sk-real\n"
 	if string(gotEnv) != wantEnv {
 		t.Errorf(".env = %q, want %q", gotEnv, wantEnv)
 	}

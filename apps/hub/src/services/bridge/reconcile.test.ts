@@ -16,7 +16,7 @@ import type { BridgeAgentSecrets } from "./roster";
 
 const agent = (key: string, over: Partial<BridgeAgentSecrets> = {}): BridgeAgentSecrets => ({
   key,
-  boardId: "brd_6a899b0f0d054046",
+  boardId: "brd_0a1b2c3d4e5f6a7b",
   stationId: `station_${key}`,
   hubUserId: "usr_1",
   mode: "full-auto",
@@ -54,8 +54,8 @@ function fakeRegistry() {
 describe("bringing the fleet of loops to match the table", () => {
   test("a key in the table with no loop is started", async () => {
     const r = fakeRegistry();
-    await reconcileRoster(r.registry, [agent("coder-kai"), agent("writer-quill")]);
-    expect(r.started.sort()).toEqual(["coder-kai", "writer-quill"]);
+    await reconcileRoster(r.registry, [agent("coder-elm"), agent("writer-jasmine")]);
+    expect(r.started.sort()).toEqual(["coder-elm", "writer-jasmine"]);
     expect(r.stopped).toEqual([]);
   });
 
@@ -63,42 +63,42 @@ describe("bringing the fleet of loops to match the table", () => {
     // The tick runs every few seconds forever. A reconciler that restarted a loop because it
     // ran again would never let an agent finish a card.
     const r = fakeRegistry();
-    await reconcileRoster(r.registry, [agent("coder-kai")]);
-    await reconcileRoster(r.registry, [agent("coder-kai")]);
-    expect(r.started).toEqual(["coder-kai"]);
+    await reconcileRoster(r.registry, [agent("coder-elm")]);
+    await reconcileRoster(r.registry, [agent("coder-elm")]);
+    expect(r.started).toEqual(["coder-elm"]);
     expect(r.stopped).toEqual([]);
   });
 
   test("a loop whose row vanished is stopped", async () => {
     const r = fakeRegistry();
-    await reconcileRoster(r.registry, [agent("coder-kai"), agent("writer-quill")]);
-    await reconcileRoster(r.registry, [agent("coder-kai")]);
-    expect(r.stopped).toEqual(["writer-quill"]);
+    await reconcileRoster(r.registry, [agent("coder-elm"), agent("writer-jasmine")]);
+    await reconcileRoster(r.registry, [agent("coder-elm")]);
+    expect(r.stopped).toEqual(["writer-jasmine"]);
   });
 
   test("a disabled agent is simply absent from the roster, so its loop is stopped the same way", async () => {
     // `readBridgeRoster` filters `enabled` out, so disabling and deleting look identical here —
     // deliberately: the difference matters to a human reading the list, not to the supervisor.
     const r = fakeRegistry();
-    await reconcileRoster(r.registry, [agent("coder-kai")]);
+    await reconcileRoster(r.registry, [agent("coder-elm")]);
     await reconcileRoster(r.registry, []);
-    expect(r.stopped).toEqual(["coder-kai"]);
+    expect(r.stopped).toEqual(["coder-elm"]);
   });
 
   test("an edited row is stopped and started again, in that order", async () => {
     const r = fakeRegistry();
-    await reconcileRoster(r.registry, [agent("coder-kai")]);
-    await reconcileRoster(r.registry, [agent("coder-kai", { revision: "rev-coder-kai-2", mode: "ask" })]);
+    await reconcileRoster(r.registry, [agent("coder-elm")]);
+    await reconcileRoster(r.registry, [agent("coder-elm", { revision: "rev-coder-elm-2", mode: "ask" })]);
 
-    expect(r.started).toEqual(["coder-kai", "coder-kai"]);
-    expect(r.stopped).toEqual(["coder-kai"]);
+    expect(r.started).toEqual(["coder-elm", "coder-elm"]);
+    expect(r.stopped).toEqual(["coder-elm"]);
     // The new loop carries the new configuration, which is the entire point of restarting it.
-    expect(r.live.get("coder-kai")!.revision).toBe("rev-coder-kai-2");
+    expect(r.live.get("coder-elm")!.revision).toBe("rev-coder-elm-2");
   });
 
   test("the stop is awaited before the restart — a card must not be worked by two loops", async () => {
     const order: string[] = [];
-    const live = new Map<string, string>([["coder-kai", "rev-1"]]);
+    const live = new Map<string, string>([["coder-elm", "rev-1"]]);
     const registry: LoopRegistry = {
       running: () => new Map(live),
       start: (a) => {
@@ -113,7 +113,7 @@ describe("bringing the fleet of loops to match the table", () => {
       },
     };
 
-    await reconcileRoster(registry, [agent("coder-kai", { revision: "rev-2" })]);
+    await reconcileRoster(registry, [agent("coder-elm", { revision: "rev-2" })]);
     expect(order).toEqual(["stop:begin", "stop:end", "start"]);
   });
 
@@ -131,11 +131,11 @@ describe("bringing the fleet of loops to match the table", () => {
     };
 
     const failures: Array<{ key: string; error: string }> = [];
-    await reconcileRoster(registry, [agent("broken"), agent("coder-kai")], {
+    await reconcileRoster(registry, [agent("broken"), agent("coder-elm")], {
       onError: (key, error) => failures.push({ key, error }),
     });
 
-    expect(started).toEqual(["coder-kai"]);
+    expect(started).toEqual(["coder-elm"]);
     expect(failures).toHaveLength(1);
     expect(failures[0]!.key).toBe("broken");
   });
@@ -165,7 +165,7 @@ describe("the quiet-board signal the boot-time check used to give", () => {
     const state: ReconcileState = {};
 
     await reconcileRoster(r.registry, [], { onEmpty, state });
-    await reconcileRoster(r.registry, [agent("coder-kai")], { onEmpty, state });
+    await reconcileRoster(r.registry, [agent("coder-elm")], { onEmpty, state });
     await reconcileRoster(r.registry, [], { onEmpty, state });
 
     expect(empties).toHaveLength(2);
@@ -177,7 +177,7 @@ describe("ticks keep coming while a loop drains (#776)", () => {
     // The supervisor ticks every ten seconds whatever the last tick is doing. A drain lasts as long
     // as the card. Every tick that saw the old loop still registered used to stop it again and
     // start its own loop afterwards: seven drivers on one strict run within 5 ms on staging.
-    const live = new Map<string, string>([["coder-kai", "rev-1"]]);
+    const live = new Map<string, string>([["coder-elm", "rev-1"]]);
     const starts: string[] = [];
     const stops: Array<string | undefined> = [];
     let drained!: () => void;
@@ -195,16 +195,16 @@ describe("ticks keep coming while a loop drains (#776)", () => {
       },
     };
     const state: ReconcileState = {};
-    const edited = [agent("coder-kai", { revision: "rev-2" })];
+    const edited = [agent("coder-elm", { revision: "rev-2" })];
     const ticks = [1, 2, 3, 4, 5, 6, 7].map(() => reconcileRoster(registry, edited, { state }));
     // Another agent's edit is not held back by this one's drain.
-    await reconcileRoster(registry, [...edited, agent("writer-quill")], { state });
-    expect(starts).toEqual(["rev-writer-quill-1"]);
+    await reconcileRoster(registry, [...edited, agent("writer-jasmine")], { state });
+    expect(starts).toEqual(["rev-writer-jasmine-1"]);
     drained();
     await Promise.all(ticks);
     expect(stops).toEqual(["rebuild"]);
-    expect(starts).toEqual(["rev-writer-quill-1", "rev-2"]);
+    expect(starts).toEqual(["rev-writer-jasmine-1", "rev-2"]);
     await reconcileRoster(registry, edited, { state });
-    expect(starts).toEqual(["rev-writer-quill-1", "rev-2"]);
+    expect(starts).toEqual(["rev-writer-jasmine-1", "rev-2"]);
   });
 });

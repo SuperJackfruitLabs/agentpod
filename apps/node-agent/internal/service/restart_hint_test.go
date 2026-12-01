@@ -9,7 +9,7 @@ import (
 
 // What to tell an operator when the binary swapped and the restart did not.
 //
-// `apn update` on ashram printed "systemctl restart agentpod-node" at a host whose node runs as a
+// `apn update` on alpha printed "systemctl restart agentpod-node" at a host whose node runs as a
 // USER unit under `openclaw`. That command fails there, so the advice sent the operator to a
 // second dead end after the first one — and the scope was already known to this package, which
 // probes `systemctl --user is-active` to decide how to restart in the first place.

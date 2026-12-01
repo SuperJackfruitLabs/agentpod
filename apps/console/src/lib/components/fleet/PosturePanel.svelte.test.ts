@@ -8,7 +8,7 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(cleanup);
 
 const CLEAN: api.PostureReportResult = {
-  hostname: "molt-bot",
+  hostname: "golf",
   stations: 15,
   findings: [
     {
@@ -24,7 +24,7 @@ const CLEAN: api.PostureReportResult = {
 };
 
 const BAD: api.PostureReportResult = {
-  hostname: "molt-bot",
+  hostname: "golf",
   stations: 15,
   findings: [
     {
@@ -32,11 +32,11 @@ const BAD: api.PostureReportResult = {
       status: "fail",
       severity: "critical",
       harness: "hermes",
-      station: "hermes:analyst-echo",
+      station: "hermes:analyst-hazel",
       title: "Credentials readable by other users",
       detail: "mode 0644 and reachable",
-      path: "/root/.hermes/profiles/analyst-echo/auth.json",
-      remedy: "chmod 600 /root/.hermes/profiles/analyst-echo/auth.json",
+      path: "/root/.hermes/profiles/analyst-hazel/auth.json",
+      remedy: "chmod 600 /root/.hermes/profiles/analyst-hazel/auth.json",
     },
     {
       check: "listen.public",
@@ -90,7 +90,7 @@ test("a failing finding names the station it belongs to", async () => {
   vi.spyOn(api, "nodePosture").mockResolvedValue(BAD);
   const { getByRole, container } = render(PosturePanel, { props: { nodeId: "node_1" } });
   void fireEvent.click(getByRole("button", { name: /scan/i }));
-  await waitFor(() => expect(container.textContent).toMatch(/hermes:analyst-echo/));
+  await waitFor(() => expect(container.textContent).toMatch(/hermes:analyst-hazel/));
 });
 
 test("a clean machine says so rather than showing nothing", async () => {

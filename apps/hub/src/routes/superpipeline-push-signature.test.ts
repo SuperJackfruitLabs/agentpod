@@ -96,7 +96,9 @@ describe("the signature the push carries", () => {
   });
 
   test("the signature binds the event id: the same body under another ce-id is refused", async () => {
-    const headers = { ...work.http.headers, "ce-id": "brd_134a0ddb6d434478:999" };
+    // Another event on the same board: the corpus's own board, another sequence number.
+    const board = String(work.http.headers["ce-id"]).split(":")[0];
+    const headers = { ...work.http.headers, "ce-id": `${board}:999` };
     expect((await send(deps(work.secret, work.t), headers, work.http.body)).status).toBe(401);
   });
 

@@ -40,13 +40,13 @@ func adoptPassthrough() gateway.Handler {
 // reader over a real profile directory, so it fails if the writer and the
 // reader ever stop agreeing about where a Hermes identity lives.
 func TestAdoptReportsTheIdentityTheProfileNowReadsAs(t *testing.T) {
-	const newMxid = "@agent_writer-quill:id.agentpod.dev"
+	const newMxid = "@agent_writer-jasmine:id.agentpod.dev"
 
 	// A realistic Hermes profile: both credential keys present with stale
 	// values (which is every station this slice moves), plus adjacent config.
 	dir := t.TempDir()
 	env := "" +
-		"MATRIX_USER_ID=@agent_guild_hermes-writer-quill:id.agentpod.dev\n" +
+		"MATRIX_USER_ID=@agent_foxtrot_hermes-writer-jasmine:id.agentpod.dev\n" +
 		"MATRIX_ACCESS_TOKEN=syt_old\n" +
 		"ANTHROPIC_API_KEY=sk-seeded\n"
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(env), 0o600); err != nil {
@@ -75,7 +75,7 @@ func TestAdoptReportsTheIdentityTheProfileNowReadsAs(t *testing.T) {
 		},
 	})
 
-	res, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-quill","stationId":"station_db_id"}`), nil)
+	res, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-jasmine","stationId":"station_db_id"}`), nil)
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestAdoptReportsNoIdentityWhenTheWriteLandedWhereTheReaderDoesNotLook(t *te
 			}, true
 		},
 		Fetch: func(context.Context, string) (gateway.MatrixCredential, error) {
-			return gateway.MatrixCredential{UserID: "@agent_writer-quill:id.agentpod.dev", AccessToken: "syt_new"}, nil
+			return gateway.MatrixCredential{UserID: "@agent_writer-jasmine:id.agentpod.dev", AccessToken: "syt_new"}, nil
 		},
 		Restart: func(string) error { return nil },
 		ReadIdentity: func(profileDir string) *string {
@@ -124,7 +124,7 @@ func TestAdoptReportsNoIdentityWhenTheWriteLandedWhereTheReaderDoesNotLook(t *te
 		},
 	})
 
-	res, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-quill","stationId":"station_db_id"}`), nil)
+	res, _, err := h.Handle(t.Context(), "matrix.adopt", json.RawMessage(`{"key":"hermes:writer-jasmine","stationId":"station_db_id"}`), nil)
 	if err != nil {
 		t.Fatalf("Handle: %v", err)
 	}

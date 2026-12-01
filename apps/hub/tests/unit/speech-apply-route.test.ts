@@ -18,7 +18,7 @@ const OWNER = "user-owner";
 const HERMES: TranscriptionApplyTarget = {
   id: "st_1",
   nodeId: "node_1",
-  stationKey: "hermes:writer-quill",
+  stationKey: "hermes:writer-jasmine",
   harness: "hermes",
   matrixIdentityMode: "harness",
 };
@@ -77,7 +77,7 @@ describe("POST /api/stations/:id/speech/apply", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.nodeId).toBe("node_1");
     expect(calls[0]!.verb).toBe("speech.apply");
-    expect(calls[0]!.params).toEqual({ key: "hermes:writer-quill", stationId: "st_1" });
+    expect(calls[0]!.params).toEqual({ key: "hermes:writer-jasmine", stationId: "st_1" });
     expect(calls[0]!.opts?.timeoutMs).toBeGreaterThanOrEqual(60_000);
   });
 
@@ -113,7 +113,7 @@ describe("POST /api/stations/:id/speech/apply", () => {
 
   test("a node failure is a 502 carrying the node's error", async () => {
     const { post } = setup({
-      answer: { ok: false, error: 'speech.apply: "hermes:writer-quill": the speech setting IS written to the profile, but the harness could not be restarted' },
+      answer: { ok: false, error: 'speech.apply: "hermes:writer-jasmine": the speech setting IS written to the profile, but the harness could not be restarted' },
     });
     const res = await post();
     expect(res.status).toBe(502);

@@ -7,7 +7,7 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(cleanup);
 
 const REPORT: api.PostureReportResult = {
-  hostname: "molt-bot",
+  hostname: "golf",
   stations: 15,
   findings: [
     {
@@ -15,17 +15,17 @@ const REPORT: api.PostureReportResult = {
       status: "fail",
       severity: "critical",
       harness: "hermes",
-      station: "hermes:analyst-echo",
+      station: "hermes:analyst-hazel",
       title: "Credentials readable by other users",
       detail: "mode 0644",
-      remedy: "chmod 600 /root/.hermes/profiles/analyst-echo/auth.json",
+      remedy: "chmod 600 /root/.hermes/profiles/analyst-hazel/auth.json",
     },
     {
       check: "creds.world-readable",
       status: "fail",
       severity: "critical",
       harness: "hermes",
-      station: "hermes:coder-kai",
+      station: "hermes:coder-elm",
       title: "Credentials readable by other users",
       detail: "mode 0644",
     },
@@ -45,7 +45,7 @@ const REPORT: api.PostureReportResult = {
 test("shows a warning when a finding names this station", async () => {
   vi.spyOn(api, "nodePosture").mockResolvedValue(REPORT);
   const { container } = render(PostureBanner, {
-    props: { nodeId: "node_1", stationKey: "hermes:analyst-echo" },
+    props: { nodeId: "node_1", stationKey: "hermes:analyst-hazel" },
   });
   await waitFor(() => expect(container.textContent).toMatch(/readable by other users/i));
   expect(container.textContent).toMatch(/chmod 600/);
@@ -54,10 +54,10 @@ test("shows a warning when a finding names this station", async () => {
 test("shows only this station's finding, not its neighbour's", async () => {
   vi.spyOn(api, "nodePosture").mockResolvedValue(REPORT);
   const { container } = render(PostureBanner, {
-    props: { nodeId: "node_1", stationKey: "hermes:analyst-echo" },
+    props: { nodeId: "node_1", stationKey: "hermes:analyst-hazel" },
   });
   await waitFor(() => expect(container.textContent).toMatch(/readable by other users/i));
-  expect(container.textContent).not.toMatch(/coder-kai/);
+  expect(container.textContent).not.toMatch(/coder-elm/);
 });
 
 test("host-level findings are not repeated here", async () => {
@@ -65,7 +65,7 @@ test("host-level findings are not repeated here", async () => {
   // A banner that appears on all of them is a banner nobody reads.
   vi.spyOn(api, "nodePosture").mockResolvedValue(REPORT);
   const { container } = render(PostureBanner, {
-    props: { nodeId: "node_1", stationKey: "hermes:analyst-echo" },
+    props: { nodeId: "node_1", stationKey: "hermes:analyst-hazel" },
   });
   await waitFor(() => expect(container.textContent).toMatch(/readable by other users/i));
   expect(container.textContent).not.toMatch(/every network interface/);
@@ -74,7 +74,7 @@ test("host-level findings are not repeated here", async () => {
 test("stays silent for a station with no findings", async () => {
   vi.spyOn(api, "nodePosture").mockResolvedValue(REPORT);
   const { container } = render(PostureBanner, {
-    props: { nodeId: "node_1", stationKey: "hermes:writer-quill" },
+    props: { nodeId: "node_1", stationKey: "hermes:writer-jasmine" },
   });
   await waitFor(() => expect(api.nodePosture).toHaveBeenCalled());
   expect(container.textContent?.trim()).toBe("");
@@ -85,7 +85,7 @@ test("stays silent when the scan fails", async () => {
   // put an error where they did not ask for one.
   vi.spyOn(api, "nodePosture").mockRejectedValue(new Error("node offline"));
   const { container } = render(PostureBanner, {
-    props: { nodeId: "node_1", stationKey: "hermes:analyst-echo" },
+    props: { nodeId: "node_1", stationKey: "hermes:analyst-hazel" },
   });
   await waitFor(() => expect(api.nodePosture).toHaveBeenCalled());
   expect(container.textContent?.trim()).toBe("");

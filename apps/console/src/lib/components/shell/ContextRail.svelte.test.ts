@@ -151,7 +151,7 @@ test("an admin sees the principals holding this agent, named by handle", async (
     {
       id: "prn_aaaaaaaaaaaaaaaaaaaa",
       kind: "human" as const,
-      handle: "rakesh",
+      handle: "robin",
       displayName: null,
       userId: null,
       suspendedAt: null,
@@ -170,7 +170,7 @@ test("an admin sees the principals holding this agent, named by handle", async (
 
   await waitFor(() => {
     const rows = getByTestId("rail-dispatchers").textContent ?? "";
-    expect(rows).toContain("rakesh");
+    expect(rows).toContain("robin");
     // The grant that names a different agent is not this agent's business.
     expect(rows).not.toContain("prn_bbbb");
   });
@@ -228,9 +228,9 @@ test("the rail root is positioned, so an sr-only descendant can't widen the docu
 
 // --- the address a bridge-mode station answers on ---------------------------
 //
-// Reported from the fleet: every openclaw station on ashram showed "—" for its
+// Reported from the fleet: every openclaw station on alpha showed "—" for its
 // Matrix address while Supermessage was talking to
-// @agent_annapurna:id.agentpod.dev quite happily. Two columns, and this panel
+// @agent_aster:id.agentpod.dev quite happily. Two columns, and this panel
 // read the wrong one. `matrixId` is what the HARNESS reports, null for a bridge
 // station; `bridgeMatrixId` is what the appservice minted. The hub sends both —
 // the stations route is a bare db.select().
@@ -240,14 +240,14 @@ test("a bridge-mode station shows the address the appservice minted for it", () 
     props: {
       station: station({
         matrixId: null,
-        bridgeMatrixId: "@agent_annapurna:id.agentpod.dev",
+        bridgeMatrixId: "@agent_aster:id.agentpod.dev",
         matrixIdentityMode: "bridge",
       }),
       node,
     },
   });
 
-  expect(getByTestId("rail-mxid").textContent?.trim()).toBe("@agent_annapurna:id.agentpod.dev");
+  expect(getByTestId("rail-mxid").textContent?.trim()).toBe("@agent_aster:id.agentpod.dev");
 });
 
 // The subtler half: credential mode was inferred from `matrixId === null`,
@@ -321,7 +321,7 @@ test("the rail carries the station's voice replies, with the harness note and ap
     inheritedVoiceSource: "assigned" as const,
     effective: {
       enabled: true,
-      url: "http://100.78.52.87:8841",
+      url: "http://192.0.2.87:8841",
       voice: "bf_emma",
       voiceSource: "assigned" as const,
       speakMode: "voice_in" as const,

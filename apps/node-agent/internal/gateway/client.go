@@ -229,7 +229,7 @@ func connectOnce(parent context.Context, cfg config.Config, h Handler, onConnect
 	// connection. Every frame used to be small; then an image sent to an agent
 	// arrived as one ~2.7 MB ACP prompt, the read loop failed with "message
 	// too big: read limited at 32769 bytes", and the node dropped every
-	// station's connection mid-turn (ashram, 2026-09-24). The same generous
+	// station's connection mid-turn (alpha, 2026-09-24). The same generous
 	// finite cap the ACP proxy has used all along.
 	c.SetReadLimit(gatewayReadLimitBytes)
 

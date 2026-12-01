@@ -12,10 +12,10 @@ import (
 
 const ttsTestKey = "sk-tts-secret-never-in-errors"
 
-// guildWriterQuill is the tts section of ~/.hermes/profiles/writer-quill on
-// the guild host (read 2026-09-30): the operator's cloudflare-aura command
+// foxtrotWriterJasmine is the tts section of ~/.hermes/profiles/writer-jasmine on
+// the foxtrot host (read 2026-09-30): the operator's cloudflare-aura command
 // provider, which must survive every write byte-for-byte in meaning.
-const guildWriterQuill = "model:\n" +
+const foxtrotWriterJasmine = "model:\n" +
 	"  default: claude-sonnet   # the model this agent runs\n" +
 	"stt:\n" +
 	"  enabled: true\n" +
@@ -38,7 +38,7 @@ const guildWriterQuill = "model:\n" +
 func ttsOn(mode string) HermesTTSSetting {
 	return HermesTTSSetting{
 		Enabled:   true,
-		URL:       "http://100.78.52.87:8841/",
+		URL:       "http://192.0.2.87:8841/",
 		APIKey:    ttsTestKey,
 		Voice:     "af_heart:60+af_bella:40",
 		SpeakMode: mode,
@@ -68,7 +68,7 @@ func section(doc map[string]any, keys ...string) any {
 }
 
 func TestHermesTTSPointsTheProfileAtTheSpeechService(t *testing.T) {
-	dir := sttProfile(t, guildWriterQuill, true, "MATRIX_ACCESS_TOKEN=syt_x\n", true)
+	dir := sttProfile(t, foxtrotWriterJasmine, true, "MATRIX_ACCESS_TOKEN=syt_x\n", true)
 	auto, err := WriteHermesTTS(dir, ttsOn("voice_in"))
 	if err != nil {
 		t.Fatalf("WriteHermesTTS: %v", err)
@@ -78,7 +78,7 @@ func TestHermesTTSPointsTheProfileAtTheSpeechService(t *testing.T) {
 		t.Errorf("tts.provider = %v, want openai", got)
 	}
 	wantOpenAI := map[string]any{
-		"base_url": "http://100.78.52.87:8841/v1",
+		"base_url": "http://192.0.2.87:8841/v1",
 		"model":    "kokoro",
 		"voice":    "af_heart:60+af_bella:40",
 		"api_key":  "${AGENTPOD_TTS_API_KEY}",
@@ -153,7 +153,7 @@ func TestHermesTTSSpeakModes(t *testing.T) {
 }
 
 func TestHermesTTSDisabled(t *testing.T) {
-	config := guildWriterQuill + "voice:\n  auto_tts: true\n"
+	config := foxtrotWriterJasmine + "voice:\n  auto_tts: true\n"
 	env := "MATRIX_ACCESS_TOKEN=syt_x\nAGENTPOD_TTS_API_KEY=old\n"
 	dir := sttProfile(t, config, true, env, true)
 	auto, err := WriteHermesTTS(dir, HermesTTSSetting{Enabled: false})
@@ -179,7 +179,7 @@ func TestHermesTTSDisabled(t *testing.T) {
 
 func TestHermesTTSEnv(t *testing.T) {
 	env := "# comment\nexport MATRIX_ACCESS_TOKEN=syt_x\nVOICE_TOOLS_OPENAI_KEY=sk-stt\nAGENTPOD_TTS_API_KEY=old\nTAIL=1"
-	dir := sttProfile(t, guildWriterQuill, true, env, true)
+	dir := sttProfile(t, foxtrotWriterJasmine, true, env, true)
 	if err := os.Chmod(filepath.Join(dir, ".env"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestHermesTTSEnv(t *testing.T) {
 }
 
 func TestHermesTTSIsIdempotent(t *testing.T) {
-	dir := sttProfile(t, guildWriterQuill, true, "A=1\n", true)
+	dir := sttProfile(t, foxtrotWriterJasmine, true, "A=1\n", true)
 	if _, err := WriteHermesTTS(dir, ttsOn("always")); err != nil {
 		t.Fatal(err)
 	}

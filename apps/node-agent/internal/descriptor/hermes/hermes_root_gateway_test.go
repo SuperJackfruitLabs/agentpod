@@ -8,7 +8,7 @@ import (
 //
 // `hermesPattern("hermes")` returned the bare string "hermes", so `pgrep -f hermes`
 // matched anything with the word in its command line and `hermesPID` took the FIRST
-// hit. On guild that was a `hermes dashboard` process 34 days old and ~83 MB, so every
+// hit. On foxtrot that was a `hermes dashboard` process 34 days old and ~83 MB, so every
 // station reported the dashboard's uptime and memory instead of the gateway's.
 //
 // It mattered little while only the root station used that pattern. After the
@@ -24,9 +24,9 @@ func TestPickRootGateway(t *testing.T) {
 		dashboard   = "/usr/local/lib/hermes-agent/venv/bin/python3 /usr/local/bin/hermes dashboard --host 127.0.0.1 --port 9119 --no-open --insecure"
 		moduleForm  = "/usr/local/lib/hermes-agent/venv/bin/python -m hermes_cli.main gateway run"
 		scriptForm  = "/usr/local/bin/hermes gateway run"
-		profileLong = "/usr/local/bin/hermes --profile coder-kai gateway run"
-		profileShrt = "/usr/local/bin/hermes -p coder-kai gateway run --replace"
-		profileEq   = "/usr/local/bin/hermes --profile=coder-kai gateway run"
+		profileLong = "/usr/local/bin/hermes --profile coder-elm gateway run"
+		profileShrt = "/usr/local/bin/hermes -p coder-elm gateway run --replace"
+		profileEq   = "/usr/local/bin/hermes --profile=coder-elm gateway run"
 		shellWrap   = `bash -c pgrep -af "gateway run" | head -2; echo done`
 		updater     = "/bin/sh -c hermes update --backup && hermes gateway run"
 	)
@@ -38,7 +38,7 @@ func TestPickRootGateway(t *testing.T) {
 		found bool
 	}{
 		{
-			// The exact guild situation: the dashboard is listed first and must lose.
+			// The exact foxtrot situation: the dashboard is listed first and must lose.
 			name:  "dashboard first, gateway second",
 			procs: []procInfo{{2004703, dashboard}, {3743876, moduleForm}},
 			want:  3743876, found: true,
@@ -104,10 +104,10 @@ const dashboardPID = 2004703
 // root station's metrics would then silently describe one arbitrary agent.
 func TestProfileSelectorSpellings(t *testing.T) {
 	for _, args := range []string{
-		"hermes -p coder-kai gateway run",
-		"hermes --profile coder-kai gateway run",
-		"hermes --profile=coder-kai gateway run",
-		"hermes -p=coder-kai gateway run",
+		"hermes -p coder-elm gateway run",
+		"hermes --profile coder-elm gateway run",
+		"hermes --profile=coder-elm gateway run",
+		"hermes -p=coder-elm gateway run",
 	} {
 		if !hasProfileSelector(args) {
 			t.Errorf("hasProfileSelector(%q) = false; a profile gateway would be read as the root one", args)

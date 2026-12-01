@@ -114,15 +114,15 @@ const ALLOWED = { allowed: true as const, agent_user_id: "@agent_ada:id.agentpod
 describe("POST /internal/superdial/membership", () => {
   test("answers what the check answers", async () => {
     const { app: a, asked } = membershipApp(async () => ALLOWED);
-    const res = await ask(a, { user_id: "@rakesh:id.agentpod.dev", room_id: ROOM });
+    const res = await ask(a, { user_id: "@robin:id.agentpod.dev", room_id: ROOM });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(ALLOWED);
-    expect(asked).toEqual([{ userId: "@rakesh:id.agentpod.dev", roomId: ROOM }]);
+    expect(asked).toEqual([{ userId: "@robin:id.agentpod.dev", roomId: ROOM }]);
   });
 
   test("calls off: calls_disabled", async () => {
     const { app: a } = membershipApp(async () => ALLOWED, false);
-    const res = await ask(a, { user_id: "@rakesh:id.agentpod.dev", room_id: ROOM });
+    const res = await ask(a, { user_id: "@robin:id.agentpod.dev", room_id: ROOM });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ allowed: false, reason: "calls_disabled" });
   });
@@ -153,7 +153,7 @@ describe("POST /internal/superdial/membership", () => {
     const { app: a } = membershipApp(async () => {
       throw new Error("matrix member state failed: 502");
     });
-    const res = await ask(a, { user_id: "@rakesh:id.agentpod.dev", room_id: ROOM });
+    const res = await ask(a, { user_id: "@robin:id.agentpod.dev", room_id: ROOM });
     expect(res.status).toBe(503);
     expect(await res.json()).not.toHaveProperty("allowed");
   });

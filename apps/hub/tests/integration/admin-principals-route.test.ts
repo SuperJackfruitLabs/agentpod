@@ -92,7 +92,7 @@ beforeAll(async () => {
     displayName: "Directory Person",
     userId: USER,
   });
-  AGENT = await createPrincipal({ kind: "agent", handle: AGENT_HANDLE, displayName: "Quill" });
+  AGENT = await createPrincipal({ kind: "agent", handle: AGENT_HANDLE, displayName: "Jasmine" });
 });
 
 afterAll(async () => {

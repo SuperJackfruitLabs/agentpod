@@ -13,7 +13,7 @@ const { mockConnection, mockAuth, mockPalette, mockLogout, mockGoto } = vi.hoist
     isConnected: true,
     reachable: true,
   },
-  mockAuth: { initials: "RG" },
+  mockAuth: { initials: "RE" },
   mockPalette: { toggle: vi.fn() },
   mockLogout: vi.fn(async () => {}),
   mockGoto: vi.fn(async () => {}),
@@ -30,7 +30,7 @@ beforeEach(() => {
   mockConnection.apiUrl = "https://hub.agentpod.dev";
   mockConnection.isConnected = true;
   mockConnection.reachable = true;
-  mockAuth.initials = "RG";
+  mockAuth.initials = "RE";
   mockPalette.toggle.mockClear();
   mockLogout.mockClear();
   mockGoto.mockClear();
@@ -163,7 +163,7 @@ test("the account chip sits in the bar above the phone breakpoint; on a phone Mo
   const { getByTestId } = render(TopBar);
 
   expect(getByTestId("account-slot").className).toContain("phone:hidden");
-  expect(getByTestId("account-chip").textContent).toContain("RG");
+  expect(getByTestId("account-chip").textContent).toContain("RE");
 });
 
 test("below 901px, and on any touch screen, every control in the bar is a 44px target", () => {

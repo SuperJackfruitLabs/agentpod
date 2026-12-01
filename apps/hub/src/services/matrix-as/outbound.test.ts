@@ -27,7 +27,7 @@ import {
  */
 
 const ROOM = "!room:id.agentpod.dev";
-const AGENT = "@agent_box_openclaw-krishna:id.agentpod.dev";
+const AGENT = "@agent_box_openclaw-fern:id.agentpod.dev";
 const SESSION = "acps_outbound_test";
 
 let sent: Array<{ userId: string; roomId: string; body: string; extra?: Record<string, unknown> }> = [];
@@ -440,7 +440,7 @@ describe("live feedback, so a room is not a black box", () => {
   });
 
   test("an error the harness recovers from is not reported: the answer after it wins", async () => {
-    // Krishna, 2026-09-26: Kimi's quota error, then the fallback's answer. The
+    // Fern, 2026-09-26: Kimi's quota error, then the fallback's answer. The
     // room showed the error and a ❌, then the answer underneath (#583).
     noteTurnTrigger(SESSION, "$user-msg-recovered");
     attachRoomToSession(SESSION, ROOM, AGENT, deps());
@@ -453,7 +453,7 @@ describe("live feedback, so a room is not a black box", () => {
       payload: { message: "You've reached your weekly (7-day) usage limit." },
       createdAt: new Date().toISOString(),
     });
-    emit(chunk("Hey Rakesh. I'm here."));
+    emit(chunk("Hey Robin. I'm here."));
     emit(state("idle"));
     await settle();
 
@@ -547,7 +547,7 @@ describe("streaming a turn to the reader's own devices", () => {
             deltas.push({ to: targetUserId, type: eventType, content });
           },
         },
-        readerFor: async () => "@rakesh:x.org",
+        readerFor: async () => "@robin:x.org",
       },
     };
   }
@@ -568,7 +568,7 @@ describe("streaming a turn to the reader's own devices", () => {
 
     // The live view moved more than once...
     expect(deltas.length).toBeGreaterThan(1);
-    expect(deltas.every((d) => d.to === "@rakesh:x.org")).toBe(true);
+    expect(deltas.every((d) => d.to === "@robin:x.org")).toBe(true);
     expect(deltas.every((d) => d.type === "dev.agentpod.stream.delta")).toBe(true);
 
     // ...while the room received exactly one message, unchanged by any of it.
@@ -656,7 +656,7 @@ describe("an agent's thinking and tool use", () => {
             events.push({ type: eventType, content });
           },
         },
-        readerFor: async () => "@rakesh:x.org",
+        readerFor: async () => "@robin:x.org",
       },
     };
   }
@@ -1298,7 +1298,7 @@ describe("a turn that ends without saying anything", () => {
   });
 
   test("a session ending between turns does not fail the last, answered message", async () => {
-    // krishna, 2026-09-24 10:21: a turn answered at 08:48 (✅). The node then
+    // fern, 2026-09-24 10:21: a turn answered at 08:48 (✅). The node then
     // dropped, the session went `waiting` ("node offline") and a minute later
     // `ended` ("Couldn't reach the node."). The room put ❌ on the 08:48
     // message and said it had ended without a reply — about a turn that had
@@ -1383,7 +1383,7 @@ describe("a turn that ends without saying anything", () => {
 
 
 describe("a failed turn a client can draw", () => {
-  const krishna = {
+  const fern = {
     message: "You've reached your weekly (7-day) usage limit.",
     kind: "quota",
     harness: "openclaw",
@@ -1402,7 +1402,7 @@ describe("a failed turn a client can draw", () => {
     attachRoomToSession(SESSION, ROOM, AGENT, deps() as any);
     noteTurnTrigger(SESSION, "$user-msg-card");
     emit(state("working"));
-    emit({ sessionId: SESSION, seq: 2, type: "error", payload: krishna, createdAt: new Date().toISOString() });
+    emit({ sessionId: SESSION, seq: 2, type: "error", payload: fern, createdAt: new Date().toISOString() });
     emit(state("idle"));
     await settle();
 
@@ -1432,9 +1432,9 @@ describe("a failed turn a client can draw", () => {
     noteTurnTrigger(SESSION, "$user-msg-big");
     emit(state("working"));
     const huge = {
-      ...krishna,
+      ...fern,
       message: "x".repeat(20_000),
-      attempts: Array.from({ length: 40 }, () => ({ ...krishna.attempts[1], message: "y".repeat(9_000) })),
+      attempts: Array.from({ length: 40 }, () => ({ ...fern.attempts[1], message: "y".repeat(9_000) })),
     };
     emit({ sessionId: SESSION, seq: 2, type: "error", payload: huge, createdAt: new Date().toISOString() });
     emit(state("idle"));
@@ -1447,7 +1447,7 @@ describe("a failed turn a client can draw", () => {
 
 describe("a turn that chose silence", () => {
   test("is marked done, with no notice: the agent decided to say nothing", async () => {
-    // OpenClaw's NO_REPLY (krishna, 2026-09-26 08:56, to "Okay."). The hub
+    // OpenClaw's NO_REPLY (fern, 2026-09-26 08:56, to "Okay."). The hub
     // marks such a turn's idle state `silent`; it is not a failed turn.
     attachRoomToSession(SESSION, ROOM, AGENT, deps() as any);
     noteTurnTrigger(SESSION, "$user-msg-okay");
@@ -1485,7 +1485,7 @@ describe("the fleet Live Activity", () => {
       readerFor: async () => "@owner:id.agentpod.dev",
       nameFor: async () => {
         nameLookups++;
-        return "Krishna";
+        return "Fern";
       },
       ...over,
     } as any;
@@ -1521,7 +1521,7 @@ describe("the fleet Live Activity", () => {
 
     const types = noted.map((n) => n.event.type);
     expect(noted.every((n) => n.reader === "@owner:id.agentpod.dev")).toBe(true);
-    expect(noted.every((n) => n.event.roomId === ROOM && n.event.name === "Krishna")).toBe(true);
+    expect(noted.every((n) => n.event.roomId === ROOM && n.event.name === "Fern")).toBe(true);
     expect(types[0]).toBe("turn-started");
     expect(noted.filter((n) => n.event.type === "step").map((n) => [n.event.title, n.event.completed, n.event.total])).toEqual([
       ["Read a", 0, 1],
@@ -1556,7 +1556,7 @@ describe("the fleet Live Activity", () => {
       "spoke",
       "turn-finished",
     ]);
-    expect(noted.every((n) => n.event.mxid === AGENT && n.event.roomId === ROOM && n.event.name === "Krishna")).toBe(true);
+    expect(noted.every((n) => n.event.mxid === AGENT && n.event.roomId === ROOM && n.event.name === "Fern")).toBe(true);
     // The thought's text is streamed to the reader's devices, never to the card.
     expect(JSON.stringify(noted)).not.toContain("Let me look");
   });
@@ -1603,7 +1603,7 @@ describe("the fleet Live Activity", () => {
       key: `perm:${ROOM}`,
       roomId: ROOM,
       eventId: "$evt",
-      agent: "Krishna",
+      agent: "Fern",
       kind: "permission",
       question: "git push origin main",
       options: [
@@ -1793,7 +1793,7 @@ describe("a turn's end hands its text to the voice replier", () => {
   });
 
   /**
-   * The live sequence (krishna, 2026-09-30 03:56): a voice note, then "Hi?"
+   * The live sequence (fern, 2026-09-30 03:56): a voice note, then "Hi?"
    * typed while it was being transcribed. The voice turn ran; "Hi?" waited in
    * the room queue and was prompted the moment the voice turn went idle — its
    * `working` 51 ms after that `idle`, while the voice turn's end was still

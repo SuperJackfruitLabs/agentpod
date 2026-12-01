@@ -9,16 +9,16 @@ const FINDING = {
   status: "fail" as const,
   severity: "critical" as const,
   harness: "hermes",
-  station: "hermes:analyst-echo",
+  station: "hermes:analyst-hazel",
   title: "Credentials readable by other users",
   detail: "mode 0644 and reachable",
-  path: "/root/.hermes/profiles/analyst-echo/auth.json",
-  remedy: "chmod 600 /root/.hermes/profiles/analyst-echo/auth.json",
+  path: "/root/.hermes/profiles/analyst-hazel/auth.json",
+  remedy: "chmod 600 /root/.hermes/profiles/analyst-hazel/auth.json",
 };
 
 test("a finding can name the station it belongs to", () => {
   // The console joins findings to stations by this key.
-  expect(PostureFinding.parse(FINDING).station).toBe("hermes:analyst-echo");
+  expect(PostureFinding.parse(FINDING).station).toBe("hermes:analyst-hazel");
 });
 
 test("host-level findings carry no station", () => {
@@ -34,7 +34,7 @@ test("unknown is a first-class status, distinct from pass", () => {
 
 test("a report carries the grade and the host it describes", () => {
   const r = PostureReport.parse({
-    hostname: "molt-bot",
+    hostname: "golf",
     stations: 15,
     findings: [FINDING],
     grade: "F",

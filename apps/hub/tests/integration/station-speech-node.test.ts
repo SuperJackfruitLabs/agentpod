@@ -94,9 +94,9 @@ beforeAll(async () => {
       userId: TEST_USER,
       nodeId,
       harness: "hermes",
-      stationKey: "hermes:analyst-echo",
+      stationKey: "hermes:analyst-hazel",
       kind: "composite",
-      displayName: "analyst-echo",
+      displayName: "analyst-hazel",
       matrixIdentityMode: "harness",
     },
     {
@@ -149,7 +149,7 @@ describe("POST /api/nodes/:nodeId/stations/:stationId/speech", () => {
 
   test("a resolved setting comes back with its key, voice and speak mode; asking twice answers twice", async () => {
     resolved.set(stationId, {
-      url: "http://100.78.52.87:8841",
+      url: "http://192.0.2.87:8841",
       apiKey: KEY,
       voice: "af_heart:60+af_bella:40",
       voiceSource: "station",
@@ -162,7 +162,7 @@ describe("POST /api/nodes/:nodeId/stations/:stationId/speech", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({
         enabled: true,
-        url: "http://100.78.52.87:8841",
+        url: "http://192.0.2.87:8841",
         apiKey: KEY,
         voice: "af_heart:60+af_bella:40",
         speakMode: "voice_in",

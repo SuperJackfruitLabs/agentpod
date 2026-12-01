@@ -48,16 +48,16 @@ type Door = (d: SuperpipelineEventsDeps, data: Record<string, unknown>, type: st
 
 const relay: Door = async (d, data, type) => {
   const bytes = new TextEncoder().encode(JSON.stringify(data));
-  const id = "brd_134a0ddb6d434478:1";
-  const wire = toBinary({ attributes: { specversion: "1.0", id, source: "/superpipeline/boards/brd_134a0ddb6d434478", type, datacontenttype: "application/json" } }, "http");
+  const id = "brd_1a2b3c4d5e6f7a8b:1";
+  const wire = toBinary({ attributes: { specversion: "1.0", id, source: "/superpipeline/boards/brd_1a2b3c4d5e6f7a8b", type, datacontenttype: "application/json" } }, "http");
   const headers = { ...wire.headers, "x-treaty-signature": await signDelivery(SECRET, id, bytes) };
   return createSuperpipelineEventsRoutes(d).request("/bridge/superpipeline/events", { method: "POST", headers, body: bytes });
 };
 
 const push: Door = async (d, data, type) => {
   const bytes = new TextEncoder().encode(JSON.stringify(data));
-  const id = "brd_134a0ddb6d434478:1";
-  const wire = toBinary({ attributes: { specversion: "1.0", id, source: "/superpipeline/boards/brd_134a0ddb6d434478", type, datacontenttype: "application/json" } }, "http");
+  const id = "brd_1a2b3c4d5e6f7a8b:1";
+  const wire = toBinary({ attributes: { specversion: "1.0", id, source: "/superpipeline/boards/brd_1a2b3c4d5e6f7a8b", type, datacontenttype: "application/json" } }, "http");
   const headers = { ...wire.headers, "x-treaty-signature": await signDelivery(SECRET, id, bytes) };
   const path = data.event === "work.available" ? "/bridge/superpipeline/work" : "/bridge/superpipeline/push";
   return createSuperpipelinePushRoutes({ wakeBoard: () => 0, ...d }).request(path, { method: "POST", headers, body: bytes });

@@ -223,7 +223,7 @@ describe("reading a decision", () => {
 describe("acting on a decision", () => {
   test("resolves as the human, never as this service", async () => {
     const { deps, resolved } = decisionDeps();
-    const r = await handleGateDecision({ sender: "@rakesh:id.agentpod.dev", content: decision() }, "!room", deps);
+    const r = await handleGateDecision({ sender: "@robin:id.agentpod.dev", content: decision() }, "!room", deps);
     expect(r.status).toBe("resolved");
     expect(resolved[0]).toMatchObject({
       principalId: "68jYD9VOCmXlPhIYGFOgoZVE6vDUVHPA",
@@ -242,7 +242,7 @@ describe("acting on a decision", () => {
   test("refuses when the reference and the gate id disagree", async () => {
     const { deps, resolved } = decisionDeps();
     const content = decision({ "m.relates_to": { rel_type: "m.reference", event_id: "$someOtherEvent" } });
-    const r = await handleGateDecision({ sender: "@rakesh:id.agentpod.dev", content }, "!room", deps);
+    const r = await handleGateDecision({ sender: "@robin:id.agentpod.dev", content }, "!room", deps);
     expect(r).toEqual({ status: "refused", reason: "reference-mismatch" });
     expect(resolved).toHaveLength(0);
   });
@@ -250,14 +250,14 @@ describe("acting on a decision", () => {
   test("refuses a decision with no reference at all", async () => {
     const { deps, resolved } = decisionDeps();
     const content = decision({ "m.relates_to": undefined });
-    const r = await handleGateDecision({ sender: "@rakesh:id.agentpod.dev", content }, "!room", deps);
+    const r = await handleGateDecision({ sender: "@robin:id.agentpod.dev", content }, "!room", deps);
     expect(r).toEqual({ status: "refused", reason: "reference-mismatch" });
     expect(resolved).toHaveLength(0);
   });
 
   test("refuses a gate this hub never posted", async () => {
     const { deps, resolved } = decisionDeps({ projectionFor: async () => null });
-    const r = await handleGateDecision({ sender: "@rakesh:id.agentpod.dev", content: decision() }, "!room", deps);
+    const r = await handleGateDecision({ sender: "@robin:id.agentpod.dev", content: decision() }, "!room", deps);
     expect(r).toEqual({ status: "refused", reason: "unknown-gate" });
     expect(resolved).toHaveLength(0);
   });
@@ -268,7 +268,7 @@ describe("acting on a decision", () => {
     const { deps, replies } = decisionDeps({
       resolveGate: async () => ({ ok: false, code: "GATE_NOT_PENDING" }),
     });
-    await handleGateDecision({ sender: "@rakesh:id.agentpod.dev", content: decision() }, "!room", deps);
+    await handleGateDecision({ sender: "@robin:id.agentpod.dev", content: decision() }, "!room", deps);
     expect(replies).toHaveLength(1);
     expect(replies[0]).toContain("already");
   });
@@ -280,7 +280,7 @@ describe("acting on a decision", () => {
         throw new OrgPlaneError(0, "unreachable");
       },
     });
-    const r = await handleGateDecision({ sender: "@rakesh:id.agentpod.dev", content: decision() }, "!room", deps);
+    const r = await handleGateDecision({ sender: "@robin:id.agentpod.dev", content: decision() }, "!room", deps);
     expect(r).toEqual({ status: "refused", reason: "identity-unavailable" });
     expect(resolved).toHaveLength(0);
     // Refused AND told: a silent drop reads as a broken button.
@@ -290,11 +290,11 @@ describe("acting on a decision", () => {
 
   test("the sender's mxid reaches resolveGate, so the plane can resolve the human itself", async () => {
     const { deps, resolved } = decisionDeps();
-    await handleGateDecision({ sender: "@rakesh:id.agentpod.dev", content: decision() }, "!room", deps);
+    await handleGateDecision({ sender: "@robin:id.agentpod.dev", content: decision() }, "!room", deps);
     expect(resolved).toHaveLength(1);
     expect(resolved[0]).toMatchObject({
       principalId: "68jYD9VOCmXlPhIYGFOgoZVE6vDUVHPA",
-      senderMxid: "@rakesh:id.agentpod.dev",
+      senderMxid: "@robin:id.agentpod.dev",
     });
   });
 
@@ -302,7 +302,7 @@ describe("acting on a decision", () => {
     const { deps, replies } = decisionDeps({
       resolveGate: async () => ({ ok: false, code: "IDENTITY_UNAVAILABLE" }),
     });
-    const r = await handleGateDecision({ sender: "@rakesh:id.agentpod.dev", content: decision() }, "!room", deps);
+    const r = await handleGateDecision({ sender: "@robin:id.agentpod.dev", content: decision() }, "!room", deps);
     expect(r).toEqual({ status: "refused", reason: "identity-unavailable" });
     expect(replies).toHaveLength(1);
     expect(replies[0]).toContain("cannot check who you are");
@@ -312,7 +312,7 @@ describe("acting on a decision", () => {
     "an assertion the plane refused (%s) is a failed receipt in the room, and nothing is resolved",
     async (code) => {
       const { deps, replies } = decisionDeps({ resolveGate: async () => ({ ok: false, code }) });
-      const r = await handleGateDecision({ sender: "@rakesh:id.agentpod.dev", content: decision() }, "!room", deps);
+      const r = await handleGateDecision({ sender: "@robin:id.agentpod.dev", content: decision() }, "!room", deps);
       expect(r).toEqual({ status: "refused", reason: "assertion-refused" });
       expect(replies).toHaveLength(1);
       expect(replies[0]).toContain("Nothing has changed");
@@ -363,7 +363,7 @@ describe("resolving at the board", () => {
     decision: "approve" as const,
     comment: null,
     principalId: "68jYD9VOCmXlPhIYGFOgoZVE6vDUVHPA",
-    senderMxid: "@rakesh:id.agentpod.dev",
+    senderMxid: "@robin:id.agentpod.dev",
   };
 
   test("carries a freshly minted assertion for that principal", async () => {
@@ -490,7 +490,7 @@ describe("resolving at the board", () => {
  */
 describe("who may answer a gate", () => {
   const decision = {
-    sender: "@agent_cleaner-cody:id.agentpod.dev",
+    sender: "@agent_cleaner-juniper:id.agentpod.dev",
     content: {
       suite_event_type: GATE_DECISION_SUITE_TYPE,
       gate_id: "gate_7c1f",
@@ -501,7 +501,7 @@ describe("who may answer a gate", () => {
 
   test("an agent is refused, and the gate is not resolved", async () => {
     const { deps, resolved } = decisionDeps({
-      principalForMatrixId: async () => ({ id: "prn_cody", kind: "agent" as const }),
+      principalForMatrixId: async () => ({ id: "prn_clover", kind: "agent" as const }),
     });
     const out = await handleGateDecision(decision, "!room:id.agentpod.dev", deps);
     expect(out).toEqual({ status: "refused", reason: "not-human" });
@@ -563,7 +563,7 @@ describe("saying in the room that the board accepted an answer", () => {
         outcomes.push(content);
         return null;
       },
-      displayNameFor: async () => "rakesh",
+      displayNameFor: async () => "robin",
       markOutcomePosted: async () => true,
       ...over,
     };
@@ -571,7 +571,7 @@ describe("saying in the room that the board accepted an answer", () => {
   }
 
   const decision = {
-    sender: "@rakesh:id.agentpod.dev",
+    sender: "@robin:id.agentpod.dev",
     content: {
       suite_event_type: GATE_DECISION_SUITE_TYPE,
       gate_id: "gate_4e8b",
@@ -587,14 +587,14 @@ describe("saying in the room that the board accepted an answer", () => {
     expect(out).toEqual({ status: "resolved" });
     // Prose, because a stock client renders an unknown event TYPE as nothing at all.
     expect(replies[0]).toContain("Approved");
-    expect(replies[0]).toContain("rakesh");
+    expect(replies[0]).toContain("robin");
     // …and the marker beside it, pointing at the gate's own event so a client knows
     // which card to close.
     expect(outcomes[0]).toMatchObject({
       suite_event_type: GATE_OUTCOME_TYPE,
       gate_id: "gate_4e8b",
       decision: "approve",
-      decided_by: "rakesh",
+      decided_by: "robin",
       "m.relates_to": { rel_type: "m.reference", event_id: GATE_EVENT_ID },
     });
   });
@@ -665,7 +665,7 @@ describe("saying in the room that the board accepted an answer", () => {
     const asked: string[] = [];
     const { deps, replies, outcomes } = receiptDeps({
       markOutcomePosted: async () => ++claims === 1,
-      displayNameFor: async (id) => (asked.push(id), "rakesh"),
+      displayNameFor: async (id) => (asked.push(id), "robin"),
     });
     const cancelled = {
       gateId: "gate_4e8b",

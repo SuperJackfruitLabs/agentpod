@@ -17,7 +17,7 @@ import type { HubTranscription, HubTranscriptionInput } from "$lib/api/transcrip
 
 const FROM_ENV: HubTranscription = {
   enabled: true,
-  url: "http://100.78.52.87:8840",
+  url: "http://192.0.2.87:8840",
   model: "large-v3-turbo",
   maxSeconds: 300,
   hasApiKey: true,
@@ -41,7 +41,7 @@ test("shows where the current config comes from, and a saved key only as saved",
   const { findByText, getByTestId, queryByDisplayValue } = setup();
   await findByText(/From the hub's environment/);
   expect(getByTestId("api-key-saved").textContent).toContain("•••• saved");
-  expect((document.getElementById("hub-transcription-url") as HTMLInputElement).value).toBe("http://100.78.52.87:8840");
+  expect((document.getElementById("hub-transcription-url") as HTMLInputElement).value).toBe("http://192.0.2.87:8840");
   // Nothing on the page is a key.
   expect(queryByDisplayValue(/sk-/)).toBeNull();
 });
@@ -53,7 +53,7 @@ test("saving without touching the key keeps it: the key is not in the body at al
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   const body = save.mock.calls[0]![0] as unknown as Record<string, unknown>;
   expect("apiKey" in body && body.apiKey !== undefined).toBe(false);
-  expect(body).toMatchObject({ enabled: true, url: "http://100.78.52.87:8840", model: "large-v3-turbo", maxSeconds: 300 });
+  expect(body).toMatchObject({ enabled: true, url: "http://192.0.2.87:8840", model: "large-v3-turbo", maxSeconds: 300 });
 });
 
 test("Clear sends null, and Undo takes it back before a save", async () => {
@@ -110,7 +110,7 @@ test("Test connection sends what is typed and shows the answer", async () => {
   await findByText(/From the hub's environment/);
   await fireEvent.click(getByRole("button", { name: "Test connection" }));
   await findByText(/Connected/);
-  expect(testConnection).toHaveBeenCalledWith({ url: "http://100.78.52.87:8840", model: "large-v3-turbo" });
+  expect(testConnection).toHaveBeenCalledWith({ url: "http://192.0.2.87:8840", model: "large-v3-turbo" });
 
   testConnection.mockResolvedValueOnce({ ok: false, status: 401, error: "the transcription service answered 401: bad key", elapsedMs: 90 } as never);
   await fireEvent.click(getByRole("button", { name: "Test connection" }));

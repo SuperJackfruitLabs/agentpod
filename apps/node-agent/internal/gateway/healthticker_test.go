@@ -56,7 +56,7 @@ func TestHealthTickerStopsWhenConnectionEnds(t *testing.T) {
 	var calls atomic.Int64
 	gather := func() []HealthReport {
 		calls.Add(1)
-		return []HealthReport{{Key: "hermes:coder-kai", OK: true}}
+		return []HealthReport{{Key: "hermes:coder-elm", OK: true}}
 	}
 
 	srv := droppingServer(20 * tick)

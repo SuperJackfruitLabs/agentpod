@@ -5,7 +5,7 @@
  * (Claude Code, Codex, OpenCode, Pi, Hermes and OpenClaw, probed 2026-09-24),
  * and OpenClaw hands image blocks to its model as attachments. The bridge was
  * the only link that dropped them: it read an `m.image` event's `body` — the
- * file name — and prompted with that, so Krishna was asked to discuss
+ * file name — and prompted with that, so Fern was asked to discuss
  * "03_agrarian_heartland.png" and said, correctly, that it could not see it.
  *
  * Here: find the image in the event, fetch it as the agent, decrypt it when

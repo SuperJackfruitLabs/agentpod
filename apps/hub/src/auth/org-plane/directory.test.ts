@@ -5,8 +5,8 @@ import { OrgPlaneError, type PlanePrincipal } from "./client";
 const P: PlanePrincipal = {
   id: "prn_aaaaaaaaaaaaaaaaaaaa",
   kind: "agent",
-  handle: "cody",
-  displayName: "Cody",
+  handle: "clover",
+  displayName: "Clover",
   organizationId: "org_00000000000000000000",
   suspended: false,
   grant: { mayDispatch: [], mayGrantReach: false, scopes: [] },
@@ -29,7 +29,7 @@ function setup() {
     identitiesOf: async (id: string, system: string) => {
       state.calls++;
       if (state.down) throw new OrgPlaneError(state.status, "unreachable");
-      return id === P.id ? [{ system, externalId: "@agent_cody:id.test" }] : null;
+      return id === P.id ? [{ system, externalId: "@agent_clover:id.test" }] : null;
     },
     listPrincipals: async (kind: string) => {
       state.calls++;
@@ -127,12 +127,12 @@ describe("PrincipalDirectory", () => {
 
   test("identitiesOf is cached for the TTL, stale while down, and dropped by invalidate(id)", async () => {
     const { state, dir, advance } = setup();
-    expect(await dir.identitiesOf(P.id, "matrix")).toEqual([{ system: "matrix", externalId: "@agent_cody:id.test" }]);
-    expect(await dir.identitiesOf(P.id, "matrix")).toEqual([{ system: "matrix", externalId: "@agent_cody:id.test" }]);
+    expect(await dir.identitiesOf(P.id, "matrix")).toEqual([{ system: "matrix", externalId: "@agent_clover:id.test" }]);
+    expect(await dir.identitiesOf(P.id, "matrix")).toEqual([{ system: "matrix", externalId: "@agent_clover:id.test" }]);
     expect(state.calls).toBe(1);
     advance(61_000);
     state.down = true;
-    expect(await dir.identitiesOf(P.id, "matrix")).toEqual([{ system: "matrix", externalId: "@agent_cody:id.test" }]);
+    expect(await dir.identitiesOf(P.id, "matrix")).toEqual([{ system: "matrix", externalId: "@agent_clover:id.test" }]);
     state.down = false;
     dir.invalidate(P.id);
     await dir.identitiesOf(P.id, "matrix");

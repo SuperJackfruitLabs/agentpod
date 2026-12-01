@@ -39,7 +39,7 @@ describe("planRollout", () => {
   test("skips an offline node, and says so rather than failing it", () => {
     // A node that is not connected cannot be updated, and calling that a
     // failure would make every rollout report failures for machines that are
-    // simply switched off. cloudchamber has been offline since 2026-08-13.
+    // simply switched off. charlie has been offline since 2026-08-13.
     const plan = planRollout([node({ status: "offline" })], {});
     expect(plan[0]!.action).toBe("skip");
     expect(plan[0]!.reason).toContain("offline");

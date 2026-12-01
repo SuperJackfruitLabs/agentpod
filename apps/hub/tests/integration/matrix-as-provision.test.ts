@@ -30,14 +30,14 @@ const OWNER_MXID = "@owner-provision:id.agentpod.dev";
  * node and the station, because a room is where work happens and the agent
  * that happens to be in it can move.
  */
-const KRISHNA_HANDLE = "mx-provision-krishna";
-const ECHO_HANDLE = "mx-provision-analyst-echo";
-const KRISHNA_MXID = `@agent_${KRISHNA_HANDLE}:${DOMAIN}`;
+const FERN_HANDLE = "mx-provision-fern";
+const HAZEL_HANDLE = "mx-provision-analyst-hazel";
+const FERN_MXID = `@agent_${FERN_HANDLE}:${DOMAIN}`;
 
 /** The human's own principal, which is what a `prn_`-keyed identity hangs off. */
 let OWNER_PRINCIPAL: string;
-let KRISHNA_PRINCIPAL: string;
-let ECHO_PRINCIPAL: string;
+let FERN_PRINCIPAL: string;
+let HAZEL_PRINCIPAL: string;
 
 let registered: Array<{ localpart: string; displayName: string }> = [];
 let rooms: Array<{
@@ -145,8 +145,8 @@ beforeAll(async () => {
     handle: "mx-provision-owner",
     userId: OWNER,
   });
-  KRISHNA_PRINCIPAL = await createPrincipal({ kind: "agent", handle: KRISHNA_HANDLE });
-  ECHO_PRINCIPAL = await createPrincipal({ kind: "agent", handle: ECHO_HANDLE });
+  FERN_PRINCIPAL = await createPrincipal({ kind: "agent", handle: FERN_HANDLE });
+  HAZEL_PRINCIPAL = await createPrincipal({ kind: "agent", handle: HAZEL_HANDLE });
   const tenant = BOOTSTRAP_TENANT_ID;
 
   await rawSql`DELETE FROM matrix_rooms WHERE station_id IN (${OPENCLAW}, ${HERMES})`;
@@ -157,12 +157,12 @@ beforeAll(async () => {
     VALUES (${NODE}, ${tenant}, ${OWNER}, 'prov-box', 'prov-box', 'linux', 'amd64', 2, 'online', 'x', now())`;
   await rawSql`
     INSERT INTO stations (id, tenant_id, user_id, node_id, harness, station_key, kind, display_name, capabilities, principal_id, adopted_at, created_at)
-    VALUES (${OPENCLAW}, ${tenant}, ${OWNER}, ${NODE}, 'openclaw', 'openclaw:krishna', 'leaf', 'krishna',
-            '["acp"]'::jsonb, ${KRISHNA_PRINCIPAL}, now(), now())`;
+    VALUES (${OPENCLAW}, ${tenant}, ${OWNER}, ${NODE}, 'openclaw', 'openclaw:fern', 'leaf', 'fern',
+            '["acp"]'::jsonb, ${FERN_PRINCIPAL}, now(), now())`;
   await rawSql`
     INSERT INTO stations (id, tenant_id, user_id, node_id, harness, station_key, kind, display_name, capabilities, principal_id, adopted_at, created_at)
-    VALUES (${HERMES}, ${tenant}, ${OWNER}, ${NODE}, 'hermes', 'hermes:analyst-echo', 'leaf', 'analyst-echo',
-            '["acp"]'::jsonb, ${ECHO_PRINCIPAL}, now(), now())`;
+    VALUES (${HERMES}, ${tenant}, ${OWNER}, ${NODE}, 'hermes', 'hermes:analyst-hazel', 'leaf', 'analyst-hazel',
+            '["acp"]'::jsonb, ${HAZEL_PRINCIPAL}, now(), now())`;
 
   // The owner's Matrix identity, by the owner's principal — which IS the station's user id
   // (contract §2). The plane holds it.
@@ -190,7 +190,7 @@ afterAll(async () => {
     await rawSql`DELETE FROM matrix_rooms WHERE station_id IN (${OPENCLAW}, ${HERMES})`;
     await rawSql`DELETE FROM stations WHERE id IN (${OPENCLAW}, ${HERMES})`;
     await rawSql`DELETE FROM nodes WHERE id = ${NODE}`;
-    await forgetPrincipals({ handles: ["mx-provision-owner", KRISHNA_HANDLE, ECHO_HANDLE] });
+    await forgetPrincipals({ handles: ["mx-provision-owner", FERN_HANDLE, HAZEL_HANDLE] });
     await deleteTestUser(OWNER);
   } catch {
     // cleanup only
@@ -202,13 +202,13 @@ describe("provisioning a station", () => {
     await provisionStation(OPENCLAW, deps());
 
     expect(registered).toHaveLength(1);
-    expect(registered[0]!.localpart).toBe(`agent_${KRISHNA_HANDLE}`);
+    expect(registered[0]!.localpart).toBe(`agent_${FERN_HANDLE}`);
     // The display name carries the readability a derived mxid does not have.
-    expect(registered[0]!.displayName).toBe("krishna (openclaw @ prov-box)");
+    expect(registered[0]!.displayName).toBe("fern (openclaw @ prov-box)");
     // Occupant-derived, fix round 3 — the SAME localpart as the mxid above,
     // not the station-keyed form: a room's address must not collide with a
     // predecessor's if this occupant is ever replaced.
-    expect(rooms[0]!.alias).toBe(`#agentpod_agent_${KRISHNA_HANDLE}:id.agentpod.dev`);
+    expect(rooms[0]!.alias).toBe(`#agentpod_agent_${FERN_HANDLE}:id.agentpod.dev`);
   });
 
   test("records the room, with the tenant it belongs to", async () => {
@@ -217,14 +217,14 @@ describe("provisioning a station", () => {
     const row = await roomRow(OPENCLAW);
     expect(row!.room_id).toMatch(/^!room/);
     expect(row!.tenant_id).toBeTruthy();
-    expect(row!.alias).toBe(`#agentpod_agent_${KRISHNA_HANDLE}:id.agentpod.dev`);
+    expect(row!.alias).toBe(`#agentpod_agent_${FERN_HANDLE}:id.agentpod.dev`);
   });
 
   test("records the identity it minted, without touching the harness column", async () => {
     await provisionStation(OPENCLAW, deps());
 
     const row = await stationRow(OPENCLAW);
-    expect(row.bridge_matrix_id).toBe(KRISHNA_MXID);
+    expect(row.bridge_matrix_id).toBe(FERN_MXID);
     expect(row.matrix_id).toBeNull();
     expect(row.matrix_identity_mode).toBe("bridge");
   });
@@ -290,8 +290,8 @@ describe("provisioning a station", () => {
     // carries the readability its old bespoke address used to.
     await provisionStation(HERMES, deps());
 
-    expect(registered[0]!.localpart).toBe(`agent_${ECHO_HANDLE}`);
-    expect(registered[0]!.displayName).toBe("analyst-echo (hermes @ prov-box)");
+    expect(registered[0]!.localpart).toBe(`agent_${HAZEL_HANDLE}`);
+    expect(registered[0]!.displayName).toBe("analyst-hazel (hermes @ prov-box)");
   });
 
   test("a second run changes nothing", async () => {
@@ -328,7 +328,7 @@ describe("provisioning a station", () => {
     // That station answers for itself: it has its own account and its own
     // client, and registering over it would produce two answerers.
     await rawSql`
-      UPDATE stations SET matrix_identity_mode = 'harness', matrix_id = '@analyst-echo:id.agentpod.dev'
+      UPDATE stations SET matrix_identity_mode = 'harness', matrix_id = '@analyst-hazel:id.agentpod.dev'
       WHERE id = ${HERMES}`;
 
     await provisionStation(HERMES, deps());
@@ -337,7 +337,7 @@ describe("provisioning a station", () => {
     // The room is still made, because a harness client needs somewhere to talk,
     // and it is created BY the identity that answers there.
     expect(rooms).toHaveLength(1);
-    expect(rooms[0]!.creator).toBe("@analyst-echo:id.agentpod.dev");
+    expect(rooms[0]!.creator).toBe("@analyst-hazel:id.agentpod.dev");
   });
 
   test("skips a harness-mode station that has no identity at all", async () => {
@@ -400,7 +400,7 @@ describe("an agent's face, if it has one", () => {
 
     expect(uploaded).toHaveLength(1);
     expect(avatars.at(-1)).toMatchObject({
-      userId: KRISHNA_MXID,
+      userId: FERN_MXID,
       mxcUrl: "mxc://id.agentpod.dev/abc123",
     });
   });
@@ -503,13 +503,13 @@ describe("occupancy changes — a new occupant must actually get a room", () => 
   });
 
   test("a new occupant with no room of its own gets ONE actually provisioned — never a departed occupant's", async () => {
-    // krishna occupies OPENCLAW first, provisioned as always.
+    // fern occupies OPENCLAW first, provisioned as always.
     await provisionStation(OPENCLAW, deps());
-    const [krishnaRoom] = await rawSql`
-      SELECT room_id, principal_id FROM matrix_rooms WHERE station_id = ${OPENCLAW} AND principal_id = ${KRISHNA_PRINCIPAL}`;
-    expect(krishnaRoom).toBeTruthy();
+    const [fernRoom] = await rawSql`
+      SELECT room_id, principal_id FROM matrix_rooms WHERE station_id = ${OPENCLAW} AND principal_id = ${FERN_PRINCIPAL}`;
+    expect(fernRoom).toBeTruthy();
 
-    // krishna moves on. Occupancy is exclusive as of fix round 1 — this
+    // fern moves on. Occupancy is exclusive as of fix round 1 — this
     // single write is exactly what `agents-admin.ts`'s assign-is-a-move
     // does to `stations.principal_id`; `matrix_rooms` is untouched by it,
     // same as the real endpoint (its own bind-on-assign finds no unbound
@@ -523,34 +523,34 @@ describe("occupancy changes — a new occupant must actually get a room", () => 
     await provisionStation(OPENCLAW, deps());
 
     // A room was actually created — not silently skipped because a bare
-    // `leftJoin(stationId)` still saw krishna's old room sitting here.
+    // `leftJoin(stationId)` still saw fern's old room sitting here.
     expect(rooms).toHaveLength(1);
     expect(registered.at(-1)!.localpart).toBe("agent_mx-provision-successor");
 
     const [successorRoom] = await rawSql`
       SELECT room_id, principal_id FROM matrix_rooms WHERE station_id = ${OPENCLAW} AND principal_id = ${SUCCESSOR_PRINCIPAL}`;
     expect(successorRoom, "the new occupant has its OWN bound room").toBeTruthy();
-    expect(successorRoom!.room_id).not.toBe(krishnaRoom!.room_id);
+    expect(successorRoom!.room_id).not.toBe(fernRoom!.room_id);
 
-    // krishna's own room is untouched — still exists, still bound to krishna.
-    const [krishnaRoomAfter] = await rawSql`
-      SELECT principal_id FROM matrix_rooms WHERE room_id = ${krishnaRoom!.room_id}`;
-    expect(krishnaRoomAfter!.principal_id).toBe(KRISHNA_PRINCIPAL);
+    // fern's own room is untouched — still exists, still bound to fern.
+    const [fernRoomAfter] = await rawSql`
+      SELECT principal_id FROM matrix_rooms WHERE room_id = ${fernRoom!.room_id}`;
+    expect(fernRoomAfter!.principal_id).toBe(FERN_PRINCIPAL);
 
     // Fix round 3: the alias, not only the DB row, must not collide.
     // `rooms[0]!.alias` is what THIS call asked the homeserver to create at
     // — if it were still `bridgeAlias(nodeName, stationKey)`, it would be
-    // IDENTICAL to krishna's own room's alias, and the fake's alias
+    // IDENTICAL to fern's own room's alias, and the fake's alias
     // directory (modelling real M_ROOM_IN_USE handling) would have taken
-    // the "not a member, reclaim" branch: deleting krishna's alias off his
+    // the "not a member, reclaim" branch: deleting fern's alias off his
     // still-live room. It must not have.
-    expect(reclaimedAliases, "no alias was ever stolen from krishna's live room").toEqual([]);
+    expect(reclaimedAliases, "no alias was ever stolen from fern's live room").toEqual([]);
     expect(rooms[0]!.alias, "occupant-derived, not station-derived").toBe(
       "#agentpod_agent_mx-provision-successor:id.agentpod.dev"
     );
-    const [krishnaRoomRow] = await rawSql`SELECT alias FROM matrix_rooms WHERE room_id = ${krishnaRoom!.room_id}`;
-    expect(krishnaRoomRow!.alias, "krishna's own alias is unchanged").toBe(
-      "#agentpod_agent_mx-provision-krishna:id.agentpod.dev"
+    const [fernRoomRow] = await rawSql`SELECT alias FROM matrix_rooms WHERE room_id = ${fernRoom!.room_id}`;
+    expect(fernRoomRow!.alias, "fern's own alias is unchanged").toBe(
+      "#agentpod_agent_mx-provision-fern:id.agentpod.dev"
     );
 
     // Station A now genuinely carries two rooms — the ordinary case since
@@ -560,7 +560,7 @@ describe("occupancy changes — a new occupant must actually get a room", () => 
     expect(stationRooms.length).toBe(2);
 
     // Restore for any test after this one in the file.
-    await rawSql`UPDATE stations SET principal_id = ${KRISHNA_PRINCIPAL} WHERE id = ${OPENCLAW}`;
+    await rawSql`UPDATE stations SET principal_id = ${FERN_PRINCIPAL} WHERE id = ${OPENCLAW}`;
     await rawSql`DELETE FROM matrix_rooms WHERE room_id = ${successorRoom!.room_id}`;
   });
 
@@ -573,13 +573,13 @@ describe("occupancy changes — a new occupant must actually get a room", () => 
     // closes: silent, with no error anywhere, because the fake homeserver's
     // answer is a 200 naming a room that already exists.
     await rawSql`
-      UPDATE stations SET matrix_identity_mode = 'harness', matrix_id = '@analyst-echo:id.agentpod.dev'
+      UPDATE stations SET matrix_identity_mode = 'harness', matrix_id = '@analyst-hazel:id.agentpod.dev'
       WHERE id = ${HERMES}`;
 
     await provisionStation(HERMES, deps());
-    const [echoRoom] = await rawSql`
-      SELECT room_id, principal_id FROM matrix_rooms WHERE station_id = ${HERMES} AND principal_id = ${ECHO_PRINCIPAL}`;
-    expect(echoRoom).toBeTruthy();
+    const [hazelRoom] = await rawSql`
+      SELECT room_id, principal_id FROM matrix_rooms WHERE station_id = ${HERMES} AND principal_id = ${HAZEL_PRINCIPAL}`;
+    expect(hazelRoom).toBeTruthy();
 
     await rawSql`UPDATE stations SET principal_id = ${SUCCESSOR_PRINCIPAL} WHERE id = ${HERMES}`;
     rooms = [];
@@ -589,18 +589,18 @@ describe("occupancy changes — a new occupant must actually get a room", () => 
     const [successorRoom] = await rawSql`
       SELECT room_id, principal_id FROM matrix_rooms WHERE station_id = ${HERMES} AND principal_id = ${SUCCESSOR_PRINCIPAL}`;
     expect(successorRoom, "the new occupant has its OWN bound room — not silently none at all").toBeTruthy();
-    expect(successorRoom!.room_id).not.toBe(echoRoom!.room_id);
+    expect(successorRoom!.room_id).not.toBe(hazelRoom!.room_id);
 
-    const [echoRoomAfter] = await rawSql`
-      SELECT principal_id, alias FROM matrix_rooms WHERE room_id = ${echoRoom!.room_id}`;
-    expect(echoRoomAfter!.principal_id, "echo's own room is untouched").toBe(ECHO_PRINCIPAL);
-    expect(echoRoomAfter!.alias, "echo's own alias is unchanged").toBe(
-      `#agentpod_agent_${ECHO_HANDLE}:id.agentpod.dev`
+    const [hazelRoomAfter] = await rawSql`
+      SELECT principal_id, alias FROM matrix_rooms WHERE room_id = ${hazelRoom!.room_id}`;
+    expect(hazelRoomAfter!.principal_id, "hazel's own room is untouched").toBe(HAZEL_PRINCIPAL);
+    expect(hazelRoomAfter!.alias, "hazel's own alias is unchanged").toBe(
+      `#agentpod_agent_${HAZEL_HANDLE}:id.agentpod.dev`
     );
     expect(rooms[0]!.alias).toBe("#agentpod_agent_mx-provision-successor:id.agentpod.dev");
 
     // Restore.
-    await rawSql`UPDATE stations SET principal_id = ${ECHO_PRINCIPAL} WHERE id = ${HERMES}`;
+    await rawSql`UPDATE stations SET principal_id = ${HAZEL_PRINCIPAL} WHERE id = ${HERMES}`;
     await rawSql`DELETE FROM matrix_rooms WHERE room_id = ${successorRoom!.room_id}`;
   });
 
@@ -611,8 +611,8 @@ describe("occupancy changes — a new occupant must actually get a room", () => 
     // implements the space methods; `provisionStation` calls it on every
     // run.
     await provisionStation(OPENCLAW, deps());
-    const [krishnaRoom] = await rawSql`
-      SELECT room_id FROM matrix_rooms WHERE station_id = ${OPENCLAW} AND principal_id = ${KRISHNA_PRINCIPAL}`;
+    const [fernRoom] = await rawSql`
+      SELECT room_id FROM matrix_rooms WHERE station_id = ${OPENCLAW} AND principal_id = ${FERN_PRINCIPAL}`;
 
     await rawSql`UPDATE stations SET principal_id = ${SUCCESSOR_PRINCIPAL} WHERE id = ${OPENCLAW}`;
 
@@ -633,13 +633,13 @@ describe("occupancy changes — a new occupant must actually get a room", () => 
       SELECT room_id FROM matrix_rooms WHERE station_id = ${OPENCLAW} AND principal_id = ${SUCCESSOR_PRINCIPAL}`;
     expect(successorRoom).toBeTruthy();
 
-    // Filed the NEW occupant's room — never krishna's, which stays put and
+    // Filed the NEW occupant's room — never fern's, which stays put and
     // unfiled by this run.
     expect(filed.some((f) => f.roomId === successorRoom!.room_id)).toBe(true);
-    expect(filed.some((f) => f.roomId === krishnaRoom!.room_id)).toBe(false);
+    expect(filed.some((f) => f.roomId === fernRoom!.room_id)).toBe(false);
 
     // Restore for any test after this one in the file.
-    await rawSql`UPDATE stations SET principal_id = ${KRISHNA_PRINCIPAL} WHERE id = ${OPENCLAW}`;
+    await rawSql`UPDATE stations SET principal_id = ${FERN_PRINCIPAL} WHERE id = ${OPENCLAW}`;
     await rawSql`DELETE FROM matrix_rooms WHERE room_id = ${successorRoom!.room_id}`;
   });
 });
@@ -663,7 +663,7 @@ describe("call membership power levels on a new room", () => {
     const { deps: d, ensured } = powerDeps();
     await provisionStation(OPENCLAW, d);
     const row = await roomRow(OPENCLAW);
-    expect(ensured).toEqual([{ asUserId: KRISHNA_MXID, roomId: row?.room_id }]);
+    expect(ensured).toEqual([{ asUserId: FERN_MXID, roomId: row?.room_id }]);
   });
 
   test("an existing room is left to the one-time update", async () => {
@@ -675,7 +675,7 @@ describe("call membership power levels on a new room", () => {
 
   test("a harness room is not touched", async () => {
     await rawSql`
-      UPDATE stations SET matrix_identity_mode = 'harness', matrix_id = '@analyst-echo:id.agentpod.dev'
+      UPDATE stations SET matrix_identity_mode = 'harness', matrix_id = '@analyst-hazel:id.agentpod.dev'
       WHERE id = ${HERMES}`;
     const { deps: d, ensured } = powerDeps();
     await provisionStation(HERMES, d);

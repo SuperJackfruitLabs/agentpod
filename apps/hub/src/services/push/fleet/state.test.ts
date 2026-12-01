@@ -64,22 +64,22 @@ describe("the shared fixture", () => {
       // Echo finished earlier and is still inside the active window: counted in `more`.
       { type: "turn-started", roomId: "!echo:hs", name: "Analyst Echo", at: s(1790669300) },
       { type: "turn-finished", roomId: "!echo:hs", name: "Analyst Echo", total: 2, failed: 0, at: s(1790669400) },
-      { type: "turn-started", roomId: "!quill:hs", name: "Writer Quill", at: s(1790669450) },
-      { type: "step", roomId: "!quill:hs", name: "Writer Quill", title: "Build", completed: 3, total: 4, at: s(1790669480) },
+      { type: "turn-started", roomId: "!jasmine:hs", name: "Writer Jasmine", at: s(1790669450) },
+      { type: "step", roomId: "!jasmine:hs", name: "Writer Jasmine", title: "Build", completed: 3, total: 4, at: s(1790669480) },
       {
         type: "turn-finished",
-        roomId: "!quill:hs",
-        name: "Writer Quill",
+        roomId: "!jasmine:hs",
+        name: "Writer Jasmine",
         total: 7,
         failed: 1,
         failedAt: 4,
         at: s(1790669500),
       },
-      { type: "turn-started", roomId: "!lyra:hs", name: "Artistic Lyra", at: s(1790669880) },
+      { type: "turn-started", roomId: "!iris:hs", name: "Artistic Iris", at: s(1790669880) },
       {
         type: "step",
-        roomId: "!lyra:hs",
-        name: "Artistic Lyra",
+        roomId: "!iris:hs",
+        name: "Artistic Iris",
         title: "Running the tests",
         completed: 3,
         total: 7,
@@ -114,7 +114,7 @@ describe("the shared fixture", () => {
 
 describe("transitions", () => {
   const room = "!a:hs";
-  const name = "Lyra";
+  const name = "Iris";
 
   test("a turn starting makes the agent working, since the turn's start", () => {
     const { state, changes } = run([{ type: "turn-started", roomId: room, name, at: s(100) }]);
@@ -247,7 +247,7 @@ describe("transitions", () => {
           key: "gate:g1",
           roomId: "!board:hs",
           eventId: "$gate",
-          agent: "lyra",
+          agent: "iris",
           kind: "gate",
           question: 'Approve "Ship it"?',
           options: inlineGateOptions([
@@ -273,7 +273,7 @@ describe("transitions", () => {
           key: "gate:g1",
           roomId: "!board:hs",
           eventId: "$gate",
-          agent: "lyra",
+          agent: "iris",
           kind: "gate",
           question: "Approve?",
           options: [],
@@ -300,8 +300,8 @@ describe("transitions", () => {
 
 describe("the turn's phase, the avatar key and the finish time (spec 2026-09-30 A1)", () => {
   const room = "!a:hs";
-  const name = "Lyra";
-  const mxid = "@agent_artistic-lyra:hs";
+  const name = "Iris";
+  const mxid = "@agent_artistic-iris:hs";
   const phaseOf = (events: FleetEvent[], now = s(1_000)) => contentState(run(events).state, now).agents[0]!.phase;
   const started = { type: "turn-started", roomId: room, mxid, name, at: s(100) } as const;
   const step = (at: number, completed = 0, total = 1) =>
@@ -453,10 +453,10 @@ describe("quiet", () => {
     // decision keeps the card up; a finished agent is still listed while
     // the card lingers.
     const { state } = run([
-      { type: "turn-started", roomId: room, name: "Lyra", at: s(100) },
-      { type: "turn-finished", roomId: room, name: "Lyra", total: 1, failed: 0, at: s(200) },
+      { type: "turn-started", roomId: room, name: "Iris", at: s(100) },
+      { type: "turn-finished", roomId: room, name: "Iris", total: 1, failed: 0, at: s(200) },
     ]);
-    expect(isFleetActive(run([{ type: "turn-started", roomId: room, name: "Lyra", at: s(100) }]).state, s(199))).toBe(true);
+    expect(isFleetActive(run([{ type: "turn-started", roomId: room, name: "Iris", at: s(100) }]).state, s(199))).toBe(true);
     expect(isFleetActive(state, s(200))).toBe(false);
     expect(contentState(state, s(200) + ACTIVE_WITHIN_MS).agents[0]).toMatchObject({ state: "done" });
     expect(contentState(state, s(200) + ACTIVE_WITHIN_MS + 1).agents).toEqual([]);
@@ -466,38 +466,38 @@ describe("quiet", () => {
 
   test("one agent finishing leaves the fleet active while another still works", () => {
     const { state } = run([
-      { type: "turn-started", roomId: room, name: "Lyra", at: s(100) },
+      { type: "turn-started", roomId: room, name: "Iris", at: s(100) },
       { type: "turn-started", roomId: "!b:hs", name: "Ray", at: s(110) },
-      { type: "turn-finished", roomId: room, name: "Lyra", total: 1, failed: 0, at: s(200) },
+      { type: "turn-finished", roomId: room, name: "Iris", total: 1, failed: 0, at: s(200) },
     ]);
     expect(isFleetActive(state, s(201))).toBe(true);
   });
 
   test("an agent that only spoke, with no turn running, does not keep the fleet active", () => {
     const { state } = run([
-      { type: "turn-started", roomId: room, name: "Lyra", at: s(100) },
-      { type: "turn-finished", roomId: room, name: "Lyra", total: 0, failed: 0, at: s(200) },
+      { type: "turn-started", roomId: room, name: "Iris", at: s(100) },
+      { type: "turn-finished", roomId: room, name: "Iris", total: 0, failed: 0, at: s(200) },
     ]);
     expect(isFleetActive(state, s(201))).toBe(false);
   });
 
   test("a working turn keeps the fleet active past the window, but not forever", () => {
-    const { state } = run([{ type: "turn-started", roomId: room, name: "Lyra", at: s(100) }]);
+    const { state } = run([{ type: "turn-started", roomId: room, name: "Iris", at: s(100) }]);
     expect(isFleetActive(state, s(100) + ACTIVE_WITHIN_MS + 60_000)).toBe(true);
     expect(isFleetActive(state, s(100) + TURN_SILENT_MAX_MS + 1)).toBe(false);
     expect(nextExpiry(state, s(101))).toBe(s(100) + TURN_SILENT_MAX_MS + 1);
   });
 
   test("a pending decision keeps the fleet active however long it waits", () => {
-    const { state } = run([permission(room, "Lyra", s(100))]);
+    const { state } = run([permission(room, "Iris", s(100))]);
     expect(isFleetActive(state, s(100) + 10 * TURN_SILENT_MAX_MS)).toBe(true);
     expect(nextExpiry(state, s(101))).toBeNull();
   });
 
   test("the last thing being words, not a finished turn, ends at once", () => {
     const { state } = run([
-      { type: "turn-started", roomId: room, name: "Lyra", at: s(100) },
-      { type: "turn-finished", roomId: room, name: "Lyra", total: 0, failed: 0, at: s(200) },
+      { type: "turn-started", roomId: room, name: "Iris", at: s(100) },
+      { type: "turn-finished", roomId: room, name: "Iris", total: 0, failed: 0, at: s(200) },
     ]);
     expect(endedOnFinish(state)).toBe(false);
   });
@@ -506,7 +506,7 @@ describe("quiet", () => {
     const { state } = run([
       { type: "turn-started", roomId: "!old:hs", name: "Old", at: s(100) },
       { type: "turn-finished", roomId: "!old:hs", name: "Old", total: 1, failed: 0, at: s(100) },
-      { type: "turn-started", roomId: room, name: "Lyra", at: s(1_000) },
+      { type: "turn-started", roomId: room, name: "Iris", at: s(1_000) },
     ]);
     const pruned = pruneFleet(state, s(100) + ACTIVE_WITHIN_MS + 1);
     expect([...pruned.agents.keys()]).toEqual([room]);
@@ -540,8 +540,8 @@ describe("bounds", () => {
 
   test("whitespace in a step title is collapsed to one line", () => {
     const { state } = run([
-      { type: "turn-started", roomId: "!a:hs", name: "Lyra", at: s(100) },
-      { type: "step", roomId: "!a:hs", name: "Lyra", title: "  Run\n\n tests  ", completed: 0, total: 1, at: s(101) },
+      { type: "turn-started", roomId: "!a:hs", name: "Iris", at: s(100) },
+      { type: "step", roomId: "!a:hs", name: "Iris", title: "  Run\n\n tests  ", completed: 0, total: 1, at: s(101) },
     ]);
     expect(contentState(state, s(102)).agents[0]!.step).toBe("Run tests");
   });

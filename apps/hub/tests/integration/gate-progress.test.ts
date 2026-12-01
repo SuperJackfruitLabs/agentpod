@@ -57,7 +57,7 @@ function fakeDeps(over: Partial<GateProgressDeps> = {}) {
       events.push({ userId, roomId, type, content });
       return `$progress-event${events.length}`;
     },
-    displayNameFor: async (id) => (id === "prn_first" ? "rakesh" : id === "prn_second" ? "asha" : null),
+    displayNameFor: async (id) => (id === "prn_first" ? "robin" : id === "prn_second" ? "asha" : null),
     tenantsForBoard: async () => [BOOTSTRAP_TENANT_ID],
     ...over,
   };
@@ -100,7 +100,7 @@ describe("an approval short of the quorum", () => {
     expect(await handleGateApprovalRecorded(recorded(), deps)).toEqual({ status: "sent" });
 
     expect(texts).toHaveLength(1);
-    expect(texts[0]).toMatchObject({ userId: SPEAKER, roomId: ROOM, body: "Approved by rakesh — 1 of 3. Waiting for 2 more." });
+    expect(texts[0]).toMatchObject({ userId: SPEAKER, roomId: ROOM, body: "Approved by robin — 1 of 3. Waiting for 2 more." });
     expect(texts[0]?.extra?.["m.relates_to"]).toEqual({ "m.in_reply_to": { event_id: PROSE_EVENT } });
 
     expect(events).toHaveLength(1);
@@ -109,7 +109,7 @@ describe("an approval short of the quorum", () => {
       suite_event_type: GATE_PROGRESS_TYPE,
       gate_id: GATE,
       board_id: BOARD,
-      approved_by: "rakesh",
+      approved_by: "robin",
       quorum: { required: 3, from: "admins", approvals: [{ principal_id: "prn_first", at: AT1 }] },
       "m.relates_to": { rel_type: "m.reference", event_id: GATE_EVENT },
     });

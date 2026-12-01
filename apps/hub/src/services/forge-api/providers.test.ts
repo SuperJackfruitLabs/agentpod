@@ -16,7 +16,7 @@ function grant(over: Partial<ForgeGrantRef> = {}): ForgeGrantRef {
     provider: "forgejo" as ForgeApiProvider,
     instance: "https://forge.test",
     mode: "minted" as ForgeApiMode,
-    account: "coder-kai",
+    account: "coder-elm",
     expectedLogin: null,
     preset: "read" as ForgeApiPreset,
     repositories: ["Org/repo"],
@@ -42,13 +42,13 @@ describe("forgejo provider", () => {
 
   test("mint sends scopes and repositories as {owner,name} objects and returns the sha1 as secret", async () => {
     const { fetchImpl, calls } = scripted([[201, { id: 9, name: "agentpod-g1-g1", sha1: SECRET }]]);
-    const out = await p(fetchImpl).mint!("coder-kai", {
+    const out = await p(fetchImpl).mint!("coder-elm", {
       name: "agentpod-g1-g1",
       scopes: ["read:repository"],
       repositories: [{ owner: "Org", name: "repo" }],
     });
     expect(out).toEqual({ id: 9, name: "agentpod-g1-g1", secret: SECRET });
-    expect(calls[0]!.url).toBe("https://forge.test/api/v1/admin/users/coder-kai/tokens");
+    expect(calls[0]!.url).toBe("https://forge.test/api/v1/admin/users/coder-elm/tokens");
     const sent = calls[0]!.body as Record<string, unknown>;
     expect(sent.scopes).toEqual(["read:repository"]);
     expect(sent.repositories).toEqual([{ owner: "Org", name: "repo" }]);
@@ -58,7 +58,7 @@ describe("forgejo provider", () => {
   test("mint without repositories throws before any request", async () => {
     const { fetchImpl, calls } = scripted([[201, { id: 1, name: "n", sha1: SECRET }]]);
     await expect(
-      p().mint!("coder-kai", { name: "n", scopes: ["read:repository"], repositories: [] }),
+      p().mint!("coder-elm", { name: "n", scopes: ["read:repository"], repositories: [] }),
     ).rejects.toThrow(/repositor/i);
     expect(calls.length).toBe(0);
   });
@@ -72,7 +72,7 @@ describe("forgejo provider", () => {
       return new Response(JSON.stringify({ message: `body-marker ${auth} ${SECRET}` }), { status: 400 });
     };
     const err = await p(fetchImpl)
-      .mint!("coder-kai", { name: "n", scopes: ["read:repository"], repositories: [{ owner: "o", name: "r" }] })
+      .mint!("coder-elm", { name: "n", scopes: ["read:repository"], repositories: [{ owner: "o", name: "r" }] })
       .catch((e) => e);
     expect(err).toBeInstanceOf(Error);
     const text = String((err as Error).message) + String((err as Error).stack ?? "");
@@ -84,7 +84,7 @@ describe("forgejo provider", () => {
 
   test("mint returns id undefined when forge sends none, never a fake 0", async () => {
     const { fetchImpl } = scripted([[201, { name: "n", sha1: SECRET }]]);
-    const out = await p(fetchImpl).mint!("coder-kai", {
+    const out = await p(fetchImpl).mint!("coder-elm", {
       name: "n",
       scopes: ["read:repository"],
       repositories: [{ owner: "o", name: "r" }],
@@ -137,11 +137,11 @@ describe("forgejo provider", () => {
 
   test("revoke deletes by name and treats 404 as success", async () => {
     const a = scripted([[404, { message: "no" }]]);
-    await p(a.fetchImpl).revoke!("coder-kai", { name: "tok" });
+    await p(a.fetchImpl).revoke!("coder-elm", { name: "tok" });
     expect(a.calls[0]!.method).toBe("DELETE");
-    expect(a.calls[0]!.url).toBe("https://forge.test/api/v1/admin/users/coder-kai/tokens/tok");
+    expect(a.calls[0]!.url).toBe("https://forge.test/api/v1/admin/users/coder-elm/tokens/tok");
     const b = scripted([[500, { message: SECRET }]]);
-    const err = await p(b.fetchImpl).revoke!("coder-kai", { name: "tok" }).catch((e) => e);
+    const err = await p(b.fetchImpl).revoke!("coder-elm", { name: "tok" }).catch((e) => e);
     expect(String(err)).toContain("500");
     expect(String(err)).not.toContain(SECRET);
   });
@@ -154,17 +154,17 @@ describe("forgejo provider", () => {
       [200, [{ id: 99, name: "laptop", token_last_eight: "zzzz9999" }]],
       [200, []],
     ]);
-    const out = await p(a.fetchImpl).listTokens!("coder-kai");
+    const out = await p(a.fetchImpl).listTokens!("coder-elm");
     expect(a.calls.map((c) => [c.method, c.url])).toEqual([
-      ["GET", "https://forge.test/api/v1/admin/users/coder-kai/tokens?page=1&limit=50"],
-      ["GET", "https://forge.test/api/v1/admin/users/coder-kai/tokens?page=2&limit=50"],
-      ["GET", "https://forge.test/api/v1/admin/users/coder-kai/tokens?page=3&limit=50"],
+      ["GET", "https://forge.test/api/v1/admin/users/coder-elm/tokens?page=1&limit=50"],
+      ["GET", "https://forge.test/api/v1/admin/users/coder-elm/tokens?page=2&limit=50"],
+      ["GET", "https://forge.test/api/v1/admin/users/coder-elm/tokens?page=3&limit=50"],
     ]);
     expect(out.length).toBe(51);
     expect(out[50]).toEqual({ id: 99, name: "laptop" });
     expect(JSON.stringify(out)).not.toContain(SECRET);
     const b = scripted([[403, { message: SECRET }]]);
-    const err = await p(b.fetchImpl).listTokens!("coder-kai").catch((e) => e);
+    const err = await p(b.fetchImpl).listTokens!("coder-elm").catch((e) => e);
     expect(String(err)).toContain("403");
     expect(String(err)).not.toContain(SECRET);
   });
@@ -176,7 +176,7 @@ describe("forgejo provider", () => {
   });
 
   test("expectedIdentity: account for minted, declared login for supplied", () => {
-    expect(p().expectedIdentity(grant())).toBe("coder-kai");
+    expect(p().expectedIdentity(grant())).toBe("coder-elm");
     expect(p().expectedIdentity(grant({ mode: "supplied", expectedLogin: "machine" }))).toBe("machine");
     expect(() => p().expectedIdentity(grant({ mode: "supplied", expectedLogin: null }))).toThrow(/login/i);
   });
@@ -229,10 +229,10 @@ describe("checkToken (hub-side validity check before sealing)", () => {
     const seen: { url: string; auth: string }[] = [];
     const fetchImpl: FetchLike = async (url, init) => {
       seen.push({ url, auth: String((init?.headers as Record<string, string>).Authorization) });
-      return new Response(JSON.stringify({ login: "coder-kai", id: 3 }), { status: 200 });
+      return new Response(JSON.stringify({ login: "coder-elm", id: 3 }), { status: 200 });
     };
-    const out = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-kai", SECRET);
-    expect(out).toEqual({ login: "coder-kai" });
+    const out = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-elm", SECRET);
+    expect(out).toEqual({ login: "coder-elm" });
     expect(seen).toEqual([{ url: "https://forge.test/api/v1/user", auth: `token ${SECRET}` }]);
   });
 
@@ -241,7 +241,7 @@ describe("checkToken (hub-side validity check before sealing)", () => {
       const auth = (init?.headers as Record<string, string>).Authorization;
       return new Response(JSON.stringify({ message: `body-marker ${auth}` }), { status: 401 });
     };
-    const err = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-kai", SECRET).catch((e) => e);
+    const err = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-elm", SECRET).catch((e) => e);
     expect(err).toBeInstanceOf(Error);
     const text = String(err.message) + String(err.stack ?? "");
     expect(text).toContain("401");
@@ -253,7 +253,7 @@ describe("checkToken (hub-side validity check before sealing)", () => {
     const fetchImpl: FetchLike = async () => {
       throw new Error(`connect failed token ${SECRET}`);
     };
-    const err = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-kai", SECRET).catch((e) => e);
+    const err = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-elm", SECRET).catch((e) => e);
     expect(String(err.message) + String(err.stack ?? "")).not.toContain(SECRET);
   });
 

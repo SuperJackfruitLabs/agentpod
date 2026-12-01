@@ -1,4 +1,4 @@
-"""Shared harness for the English TTS benchmark on foundry.
+"""Shared harness for the English TTS benchmark on delta.
 
 Each model adapter calls run(name, load_fn, synth_fn, sr, stream_fn=None, meta={}).
   load_fn()        -> builds the model (timed as load time)

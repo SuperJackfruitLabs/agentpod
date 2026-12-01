@@ -35,7 +35,7 @@ describe("agentEmail", () => {
   test("puts an agent in the identity domain it already lives in", () => {
     // Agents are `@agent_…:id.agentpod.dev` in Matrix. A second invented domain would split one
     // principal across two namespaces.
-    expect(agentEmail("coder-kai")).toBe("coder-kai@id.agentpod.dev");
+    expect(agentEmail("coder-elm")).toBe("coder-elm@id.agentpod.dev");
   });
 });
 
@@ -43,13 +43,13 @@ describe("ensureAgentUser", () => {
   test("creates an account that does not exist, with a password it never returns", async () => {
     const { fetchImpl, at } = scripted([
       [404, { message: "user does not exist" }],
-      [201, { id: 3, login: "coder-kai", email: "coder-kai@id.agentpod.dev" }],
+      [201, { id: 3, login: "coder-elm", email: "coder-elm@id.agentpod.dev" }],
     ]);
 
-    const result = await ensureAgentUser(cfg, "coder-kai", fetchImpl);
+    const result = await ensureAgentUser(cfg, "coder-elm", fetchImpl);
 
     expect(result.created).toBe(true);
-    expect(result.user.login).toBe("coder-kai");
+    expect(result.user.login).toBe("coder-elm");
     expect(at(1).method).toBe("POST");
     expect(at(1).url).toBe("https://forge.test/api/v1/admin/users");
 
@@ -64,8 +64,8 @@ describe("ensureAgentUser", () => {
   });
 
   test("is idempotent: an existing account is not created again", async () => {
-    const { fetchImpl, calls, at } = scripted([[200, { id: 3, login: "coder-kai", email: "x@y" }]]);
-    const result = await ensureAgentUser(cfg, "coder-kai", fetchImpl);
+    const { fetchImpl, calls, at } = scripted([[200, { id: 3, login: "coder-elm", email: "x@y" }]]);
+    const result = await ensureAgentUser(cfg, "coder-elm", fetchImpl);
     expect(result.created).toBe(false);
     expect(calls).toHaveLength(1);
     expect(at(0).method).toBe("GET");
@@ -81,14 +81,14 @@ describe("mintAgentToken", () => {
 
     const minted = await mintAgentToken(
       cfg,
-      "coder-kai",
+      "coder-elm",
       { name: "station-x", scopes: ["write:repository"], repositories: repos },
       fetchImpl,
     );
 
     expect(minted.secret).toBe("a".repeat(40));
     expect(minted.name).toBe("station-x");
-    expect(at(0).url).toBe("https://forge.test/api/v1/admin/users/coder-kai/tokens");
+    expect(at(0).url).toBe("https://forge.test/api/v1/admin/users/coder-elm/tokens");
     const sent = at(0).body as Record<string, unknown>;
     expect(sent.scopes).toEqual(["write:repository"]);
     // Confined to the repositories it works on, which the API supports and nothing else enforces.
@@ -99,7 +99,7 @@ describe("mintAgentToken", () => {
     // Omitted would mean every repository the account can reach.
     const { fetchImpl, calls } = scripted([[201, { id: 4, name: "x", sha1: "a".repeat(40) }]]);
     await expect(
-      mintAgentToken(cfg, "coder-kai", { name: "x", scopes: ["read:repository"], repositories: [] }, fetchImpl),
+      mintAgentToken(cfg, "coder-elm", { name: "x", scopes: ["read:repository"], repositories: [] }, fetchImpl),
     ).rejects.toThrow(/repositor/i);
     expect(calls.length).toBe(0);
   });
@@ -107,7 +107,7 @@ describe("mintAgentToken", () => {
   test("a 2xx carrying no token is a failure, not an empty credential", async () => {
     const { fetchImpl } = scripted([[201, { id: 4, name: "station-x" }]]);
     await expect(
-      mintAgentToken(cfg, "coder-kai", { name: "station-x", scopes: ["read:repository"], repositories: repos }, fetchImpl),
+      mintAgentToken(cfg, "coder-elm", { name: "station-x", scopes: ["read:repository"], repositories: repos }, fetchImpl),
     ).rejects.toThrow(/token/i);
   });
 
@@ -117,7 +117,7 @@ describe("mintAgentToken", () => {
     const { fetchImpl } = scripted([[400, { message: "%!s(<nil>)" }]]);
     const err = await mintAgentToken(
       cfg,
-      "coder-kai",
+      "coder-elm",
       { name: "x", scopes: ["read:repository"], repositories: repos },
       fetchImpl,
     ).catch((e) => e);
@@ -129,8 +129,8 @@ describe("mintAgentToken", () => {
 describe("revokeAgentToken", () => {
   test("deletes by name, so a station's credential can be withdrawn on its own", async () => {
     const { fetchImpl, at } = scripted([[204, {}]]);
-    await revokeAgentToken(cfg, "coder-kai", "station-x", fetchImpl);
+    await revokeAgentToken(cfg, "coder-elm", "station-x", fetchImpl);
     expect(at(0).method).toBe("DELETE");
-    expect(at(0).url).toBe("https://forge.test/api/v1/admin/users/coder-kai/tokens/station-x");
+    expect(at(0).url).toBe("https://forge.test/api/v1/admin/users/coder-elm/tokens/station-x");
   });
 });

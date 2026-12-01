@@ -141,7 +141,7 @@ func (r *Registry) SetForgeAPIProbe(usable func() bool) { r.forgeAPIUsable = usa
 
 // For resolves the Descriptor responsible for key.
 //
-// Keys follow the form "<harness>:<id>" (e.g. "hermes:coder-kai"). A bare
+// Keys follow the form "<harness>:<id>" (e.g. "hermes:coder-elm"). A bare
 // harness name (e.g. "hermes") is also accepted. The harness segment is
 // extracted as everything before the first ':'.
 func (r *Registry) For(key string) (Descriptor, error) {

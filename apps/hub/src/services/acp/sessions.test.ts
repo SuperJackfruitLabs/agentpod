@@ -721,7 +721,7 @@ test("promptSession keeps the words a harness put in the error's data (Codex quo
 /**
  * A rejection that said nothing, and the node knows why.
  *
- * ashram, 2026-10-03: an OpenClaw agent restarted the gateway hosting its own session.
+ * alpha, 2026-10-03: an OpenClaw agent restarted the gateway hosting its own session.
  * The bridge stayed up holding a dead socket and rejected three prompts with a bare
  * "Internal error". `pgrep` said the gateway was running the whole time, so nothing in
  * the hub could tell — and the person was shown the generic three times.
@@ -2527,7 +2527,7 @@ test(
 
 // ─── Images from a bridged room ─────────────────────────────────────────────
 //
-// 2026-09-24: an image sent to Krishna reached it as its file name. The room
+// 2026-09-24: an image sent to Fern reached it as its file name. The room
 // side now fetches the picture; these pin the session side — the picture goes
 // as an ACP image block only to an agent that said, at `initialize`, that it
 // takes one, and the transcript never holds the bytes.
@@ -2613,7 +2613,7 @@ test(
   async () => {
     // The adapter takes images; the node does not advertise "frames.large",
     // as no node did before this fix. Sending the image anyway is what
-    // dropped ashram's whole hub connection on 2026-09-24.
+    // dropped alpha's whole hub connection on 2026-09-24.
     const { server, fake, station } = await setupRig("acpsess-image-oldnode", {
       stationKey: "acp-image-oldnode",
       promptCapabilities: { image: true },
@@ -2644,8 +2644,8 @@ test(
 
 // ─── Turn errors a harness plugin reports (spec §2–3) ──────────────────────────
 
-/** What krishna's plugin would have sent at 2026-09-25 05:47. */
-function krishnaReport(key: { harnessSessionKey?: string; acpSessionId?: string }) {
+/** What fern's plugin would have sent at 2026-09-25 05:47. */
+function fernReport(key: { harnessSessionKey?: string; acpSessionId?: string }) {
   return {
     type: "turn.error",
     report: {
@@ -2679,14 +2679,14 @@ test("a plugin's report becomes a silent turn's error, arriving after the prompt
   const { server, fake, station } = await setupRig("acpsess-plugin-late", {
     stationKey: "acp-plugin-late-station",
     silentPrompt: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "Are you here?");
     await pollForEvent(row.id, sawSessionKey);
     await new Promise((r) => setTimeout(r, 150));
-    fake.ws.send(JSON.stringify(krishnaReport({ harnessSessionKey: "agent:krishna:main" })));
+    fake.ws.send(JSON.stringify(fernReport({ harnessSessionKey: "agent:fern:main" })));
 
     const { all } = await pollForEvent(row.id, (e) => e.type === "error", 8_000);
     await new Promise((r) => setTimeout(r, 200)); // a second error would land here
@@ -2714,13 +2714,13 @@ test("a report during the turn is used as soon as the turn ends, with no wait", 
   const { server, fake, station } = await setupRig("acpsess-plugin-early", {
     stationKey: "acp-plugin-early-station",
     hangPrompt: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "Are you here?");
     await pollForEvent(row.id, sawSessionKey);
-    fake.ws.send(JSON.stringify(krishnaReport({ harnessSessionKey: "agent:krishna:main" })));
+    fake.ws.send(JSON.stringify(fernReport({ harnessSessionKey: "agent:fern:main" })));
     await new Promise((r) => setTimeout(r, 150));
     const releasedAt = Date.now();
     fake.releasePrompt("end_turn");
@@ -2746,7 +2746,7 @@ test("a report keyed by the hub session id matches that session (Pi's way)", asy
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "hello");
     await new Promise((r) => setTimeout(r, 150));
-    fake.ws.send(JSON.stringify(krishnaReport({ acpSessionId: row.id })));
+    fake.ws.send(JSON.stringify(fernReport({ acpSessionId: row.id })));
 
     const { all } = await pollForEvent(row.id, (e) => e.type === "error", 8_000);
     await new Promise((r) => setTimeout(r, 200)); // a second error would land here
@@ -2772,7 +2772,7 @@ test("a node cannot report into a session on another node", async () => {
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "hello");
-    intruder.ws.send(JSON.stringify(krishnaReport({ acpSessionId: row.id })));
+    intruder.ws.send(JSON.stringify(fernReport({ acpSessionId: row.id })));
 
     const { all } = await pollForEvent(row.id, (e) => e.type === "error", 8_000);
     await new Promise((r) => setTimeout(r, 200)); // a second error would land here
@@ -2793,7 +2793,7 @@ test("with no report, the wait ends in the error the hub already had", async () 
   const { server, fake, station } = await setupRig("acpsess-plugin-none", {
     stationKey: "acp-plugin-none-station",
     silentPrompt: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
@@ -2857,7 +2857,7 @@ test("a node lost between turns is not a failed turn", async () => {
   }
 });
 
-// ─── One turn, one error (krishna, ashram, 2026-09-26 05:05) ───────────────────
+// ─── One turn, one error (fern, alpha, 2026-09-26 05:05) ───────────────────
 
 function report(key: string, provider: string, model: string, message: string) {
   return {
@@ -2873,15 +2873,15 @@ test("two reports during one turn become one error, led by the first, with every
   const { server, fake, station } = await setupRig("acpsess-merge-reports", {
     stationKey: "acp-merge-reports-station",
     hangPrompt: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "All good?");
     await pollForEvent(row.id, sawSessionKey);
-    fake.ws.send(JSON.stringify(report("agent:krishna:main", "kimi-coding", "k2p6", "You've reached your weekly (7-day) usage limit.")));
+    fake.ws.send(JSON.stringify(report("agent:fern:main", "kimi-coding", "k2p6", "You've reached your weekly (7-day) usage limit.")));
     await new Promise((r) => setTimeout(r, 150));
-    fake.ws.send(JSON.stringify(report("agent:krishna:main", "opencode-go", "qwen3.7-plus", "Request is missing x-opencode-session")));
+    fake.ws.send(JSON.stringify(report("agent:fern:main", "opencode-go", "qwen3.7-plus", "Request is missing x-opencode-session")));
     await new Promise((r) => setTimeout(r, 150));
     fake.releasePrompt("end_turn");
 
@@ -2908,17 +2908,17 @@ test("a second report after the turn already shows the plugin's error is not pos
   const { server, fake, station } = await setupRig("acpsess-dup-report", {
     stationKey: "acp-dup-report-station",
     silentPrompt: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "All good?");
     await pollForEvent(row.id, sawSessionKey);
     await new Promise((r) => setTimeout(r, 150));
-    fake.ws.send(JSON.stringify(report("agent:krishna:main", "opencode-go", "qwen3.7-plus", "Request is missing x-opencode-session")));
+    fake.ws.send(JSON.stringify(report("agent:fern:main", "opencode-go", "qwen3.7-plus", "Request is missing x-opencode-session")));
     await pollForEvent(row.id, (e) => e.type === "error", 5_000);
     await new Promise((r) => setTimeout(r, 300));
-    fake.ws.send(JSON.stringify(report("agent:krishna:main", "opencode-go", "qwen3.7-plus", "Request is missing x-opencode-session")));
+    fake.ws.send(JSON.stringify(report("agent:fern:main", "opencode-go", "qwen3.7-plus", "Request is missing x-opencode-session")));
     await new Promise((r) => setTimeout(r, 500));
 
     expect(errorEvents(await eventsFor(row.id))).toHaveLength(1);
@@ -3403,13 +3403,13 @@ test("a report after the generic error still follows it: it says why", async () 
   const { server, fake, station } = await setupRig("acpsess-late-after-generic", {
     stationKey: "acp-late-after-generic-station",
     silentPrompt: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "All good?");
     await pollForEvent(row.id, (e) => e.type === "error", 5_000);
-    fake.ws.send(JSON.stringify(report("agent:krishna:main", "kimi-coding", "k2p6", "You've reached your weekly (7-day) usage limit.")));
+    fake.ws.send(JSON.stringify(report("agent:fern:main", "kimi-coding", "k2p6", "You've reached your weekly (7-day) usage limit.")));
     await new Promise((r) => setTimeout(r, 500));
 
     const errors = errorEvents(await eventsFor(row.id));
@@ -3422,7 +3422,7 @@ test("a report after the generic error still follows it: it says why", async () 
   }
 });
 
-// ─── A fallback that answered after the plugin reported (krishna, 2026-09-26 08:09) ───
+// ─── A fallback that answered after the plugin reported (fern, 2026-09-26 08:09) ───
 
 test("an answer after the plugin's report means the fallback recovered: no error", async () => {
   // Kimi failed; the OpenClaw plugin reported after its quiet window while the
@@ -3433,15 +3433,15 @@ test("an answer after the plugin's report means the fallback recovered: no error
     stationKey: "acp-recovered-after-report-station",
     hangPrompt: true,
     quietHang: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "Hi");
     await pollForEvent(row.id, sawSessionKey);
-    fake.ws.send(JSON.stringify(report("agent:krishna:main", "kimi-coding", "k2p6", "You've reached your weekly (7-day) usage limit.")));
+    fake.ws.send(JSON.stringify(report("agent:fern:main", "kimi-coding", "k2p6", "You've reached your weekly (7-day) usage limit.")));
     await new Promise((r) => setTimeout(r, 150));
-    fake.agentSays("Hey Rakesh. I'm here. What is it?");
+    fake.agentSays("Hey Robin. I'm here. What is it?");
     await new Promise((r) => setTimeout(r, 150));
     fake.releasePrompt("end_turn");
 
@@ -3464,7 +3464,7 @@ test("a report after the agent's last words is still the turn's error", async ()
     stationKey: "acp-report-after-words-station",
     hangPrompt: true,
     quietHang: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
@@ -3472,7 +3472,7 @@ test("a report after the agent's last words is still the turn's error", async ()
     await pollForEvent(row.id, sawSessionKey);
     fake.agentSays("Retrying (attempt 1/2, waiting 1s)...");
     await new Promise((r) => setTimeout(r, 150));
-    fake.ws.send(JSON.stringify(report("agent:krishna:main", "fakeq", "flaky", "Overloaded")));
+    fake.ws.send(JSON.stringify(report("agent:fern:main", "fakeq", "flaky", "Overloaded")));
     await new Promise((r) => setTimeout(r, 150));
     fake.releasePrompt("end_turn");
 
@@ -3500,15 +3500,15 @@ test("a failure the plugin then says ended in deliberate silence is no error, an
     stationKey: "acp-resolved-silent-station",
     hangPrompt: true,
     quietHang: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "Okay.");
     await pollForEvent(row.id, sawSessionKey);
-    fake.ws.send(JSON.stringify(report("agent:krishna:main", "kimi-coding", "k2p6", "You've reached your weekly (7-day) usage limit.")));
+    fake.ws.send(JSON.stringify(report("agent:fern:main", "kimi-coding", "k2p6", "You've reached your weekly (7-day) usage limit.")));
     await new Promise((r) => setTimeout(r, 150));
-    fake.ws.send(JSON.stringify(resolution("agent:krishna:main", "silent")));
+    fake.ws.send(JSON.stringify(resolution("agent:fern:main", "silent")));
     await new Promise((r) => setTimeout(r, 150));
     fake.releasePrompt("end_turn");
 
@@ -3530,7 +3530,7 @@ test("a silence that arrives while the hub waits for a report ends the wait at o
   const { server, fake, station } = await setupRig("acpsess-silent-during-wait", {
     stationKey: "acp-silent-during-wait-station",
     silentPrompt: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
@@ -3538,7 +3538,7 @@ test("a silence that arrives while the hub waits for a report ends the wait at o
     await pollForEvent(row.id, sawSessionKey);
     await new Promise((r) => setTimeout(r, 150));
     const sentAt = Date.now();
-    fake.ws.send(JSON.stringify(resolution("agent:krishna:main", "silent")));
+    fake.ws.send(JSON.stringify(resolution("agent:fern:main", "silent")));
     const { hit } = await pollForEvent(row.id, (e) => stateWith("idle")(e) && e.seq > 3, 5_000);
     expect(Date.now() - sentAt).toBeLessThan(3_000);
     expect(hit.payload).toMatchObject({ silent: true });
@@ -3557,15 +3557,15 @@ test("'answered' clears a reported failure too", async () => {
     stationKey: "acp-resolved-answered-station",
     hangPrompt: true,
     quietHang: true,
-    harnessSessionKey: "agent:krishna:main",
+    harnessSessionKey: "agent:fern:main",
   });
   try {
     const row = await createSession({ tenantId: BOOTSTRAP_TENANT_ID, stationId: station.id, userId: TEST_USER, mode: "ask" });
     await promptSession(TEST_USER, row.id, "Hi");
     await pollForEvent(row.id, sawSessionKey);
-    fake.ws.send(JSON.stringify(report("agent:krishna:main", "kimi-coding", "k2p6", "quota")));
+    fake.ws.send(JSON.stringify(report("agent:fern:main", "kimi-coding", "k2p6", "quota")));
     await new Promise((r) => setTimeout(r, 150));
-    fake.ws.send(JSON.stringify(resolution("agent:krishna:main", "answered")));
+    fake.ws.send(JSON.stringify(resolution("agent:fern:main", "answered")));
     await new Promise((r) => setTimeout(r, 150));
     fake.releasePrompt("end_turn");
     await pollForEvent(row.id, (e) => stateWith("idle")(e) && e.seq > 3, 5_000);

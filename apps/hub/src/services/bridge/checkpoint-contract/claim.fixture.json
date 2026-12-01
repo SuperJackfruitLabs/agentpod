@@ -4,7 +4,7 @@
     "version": "superpipeline.checkpoint-claim.v1",
     "admissionState": "pending",
     "tenantId": "tnt_example",
-    "boardId": "brd_134a0ddb6d434478",
+    "boardId": "brd_1a2b3c4d5e6f7a8b",
     "cardId": "card_0123456789abcdef",
     "stageKey": "test",
     "agentId": "agt_example",

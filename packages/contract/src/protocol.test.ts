@@ -48,8 +48,8 @@ it("station capabilities accept acp", () => {
 });
 it("matrix.adopt carries a station key AND its database id — the node needs the key, the hub's redemption endpoint needs the id", () => {
   expect(
-    VERB_PARAMS["matrix.adopt"].parse({ key: "hermes:writer-quill", stationId: "station_abc123" })
-  ).toEqual({ key: "hermes:writer-quill", stationId: "station_abc123" });
+    VERB_PARAMS["matrix.adopt"].parse({ key: "hermes:writer-jasmine", stationId: "station_abc123" })
+  ).toEqual({ key: "hermes:writer-jasmine", stationId: "station_abc123" });
 });
 it("matrix.adopt strips unknown fields — a credential cannot ride along on this channel", () => {
   // A token on this channel would put a credential on the broker.
@@ -64,9 +64,9 @@ it("matrix.adopt's RESULT carries the mxid the node read back — the move has n
   expect(
     VERB_RESULTS["matrix.adopt"].parse({
       accepted: true,
-      matrixId: "@agent_writer-quill:id.agentpod.dev",
+      matrixId: "@agent_writer-jasmine:id.agentpod.dev",
     })
-  ).toEqual({ accepted: true, matrixId: "@agent_writer-quill:id.agentpod.dev" });
+  ).toEqual({ accepted: true, matrixId: "@agent_writer-jasmine:id.agentpod.dev" });
 });
 it("matrix.adopt's result accepts a null mxid, and one from a node that predates the field", () => {
   // null: the write landed somewhere the real reader does not look — the §3
@@ -85,8 +85,8 @@ it("matrix.adopt's result strips unknown fields — the credential does not come
 });
 it("transcription.apply carries a station key AND its database id — the node needs the key, the hub's config endpoint needs the id", () => {
   expect(
-    VERB_PARAMS["transcription.apply"].parse({ key: "hermes:analyst-echo", stationId: "station_abc123" })
-  ).toEqual({ key: "hermes:analyst-echo", stationId: "station_abc123" });
+    VERB_PARAMS["transcription.apply"].parse({ key: "hermes:analyst-hazel", stationId: "station_abc123" })
+  ).toEqual({ key: "hermes:analyst-hazel", stationId: "station_abc123" });
 });
 it("transcription.apply strips unknown fields — an API key cannot ride along on this channel", () => {
   expect(
@@ -125,13 +125,13 @@ it("transcription.apply's result strips unknown fields — neither the key nor t
 it("speech.apply carries a station key AND its database id, and nothing else", () => {
   expect(
     VERB_PARAMS["speech.apply"].parse({
-      key: "hermes:writer-quill",
+      key: "hermes:writer-jasmine",
       stationId: "station_abc123",
       apiKey: "sk-secret",
       url: "http://speech.internal:8841",
       voice: "af_heart",
     })
-  ).toEqual({ key: "hermes:writer-quill", stationId: "station_abc123" });
+  ).toEqual({ key: "hermes:writer-jasmine", stationId: "station_abc123" });
   expect(() => VERB_PARAMS["speech.apply"].parse({ key: "k" })).toThrow();
 });
 it("speech.apply's result says what the profile now speaks with, when, and whether it restarted", () => {
@@ -167,17 +167,17 @@ it("speech.apply's result strips unknown fields — neither the key nor the url 
 
 it("matrix.avatar.set names a station and a workspace image — nothing else rides along", () => {
   expect(
-    VERB_PARAMS["matrix.avatar.set"].parse({ key: "hermes:coder-kai", path: "pfp.png", accessToken: "syt_x" })
-  ).toEqual({ key: "hermes:coder-kai", path: "pfp.png" });
+    VERB_PARAMS["matrix.avatar.set"].parse({ key: "hermes:coder-elm", path: "pfp.png", accessToken: "syt_x" })
+  ).toEqual({ key: "hermes:coder-elm", path: "pfp.png" });
 });
 it("matrix.avatar.set's result is the identity and the uploaded image, never the credential", () => {
   expect(
     VERB_RESULTS["matrix.avatar.set"].parse({
-      matrixId: "@agent_coder-kai:id.agentpod.dev",
+      matrixId: "@agent_coder-elm:id.agentpod.dev",
       mxc: "mxc://id.agentpod.dev/abc",
       accessToken: "syt_x",
     })
-  ).toEqual({ matrixId: "@agent_coder-kai:id.agentpod.dev", mxc: "mxc://id.agentpod.dev/abc" });
+  ).toEqual({ matrixId: "@agent_coder-elm:id.agentpod.dev", mxc: "mxc://id.agentpod.dev/abc" });
   expect(() => VERB_RESULTS["matrix.avatar.set"].parse({ matrixId: "@a:h", mxc: "https://x" })).toThrow();
 });
 

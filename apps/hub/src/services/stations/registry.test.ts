@@ -75,7 +75,7 @@ afterAll(async () => {
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 test("adopt with matrixId → returned row has matrixId set", async () => {
-  const MATRIX_ID = "@analyst-echo:id.agentpod.dev";
+  const MATRIX_ID = "@analyst-hazel:id.agentpod.dev";
 
   const detected: DetectedStation[] = [
     {
@@ -347,7 +347,7 @@ test("refresh survives a broker that throws", async () => {
 // adopted before the mxid reader worked could never gain one. In production on
 // 2026-08-15 that was every station: 32 adopted, 0 with a matrix_id, while
 // `agentpod-node detect` on the same hosts reported
-// "@buddhimaan:id.agentpod.dev" correctly and the contract carried it with
+// "@birch:id.agentpod.dev" correctly and the contract carried it with
 // tests. The node said it, the wire allowed it, and nothing wrote it down.
 //
 // It is on the critical path for the Matrix bridge: routing a room message to a
@@ -356,7 +356,7 @@ test("refresh survives a broker that throws", async () => {
 test("refresh writes a matrixId onto a station adopted without one", async () => {
   await adoptStations(TEST_USER, testNodeId, ["refresh-mxid"], [
     {
-      key: "refresh-mxid", harness: "hermes", kind: "leaf", displayName: "olivia",
+      key: "refresh-mxid", harness: "hermes", kind: "leaf", displayName: "ivy",
       parentKey: null, workspacePath: "/root/.hermes", capabilities: ["health"],
     },
   ]);
@@ -364,16 +364,16 @@ test("refresh writes a matrixId onto a station adopted without one", async () =>
   await refreshAdoptedCapabilities(testNodeId, {
     brokerRequest: detectReturning([
       {
-        key: "refresh-mxid", harness: "hermes", kind: "leaf", displayName: "olivia",
+        key: "refresh-mxid", harness: "hermes", kind: "leaf", displayName: "ivy",
         parentKey: null, workspacePath: "/root/.hermes", capabilities: ["health"],
-        matrixId: "@onboarding-olivia:id.agentpod.dev",
+        matrixId: "@onboarding-maple:id.agentpod.dev",
       },
     ]),
   });
 
   const row = await getStation({ tenantId: BOOTSTRAP_TENANT_ID }, (await listAdopted({ tenantId: BOOTSTRAP_TENANT_ID }, testNodeId))
     .find((r) => r.stationKey === "refresh-mxid")!.id);
-  expect(row!.matrixId).toBe("@onboarding-olivia:id.agentpod.dev");
+  expect(row!.matrixId).toBe("@onboarding-maple:id.agentpod.dev");
 });
 
 test("refresh clears a matrixId the node no longer reports", async () => {

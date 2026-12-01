@@ -100,7 +100,7 @@ export function unassignStationAgent(
 
 /**
  * The handle an operator would actually choose, pre-filled from a station
- * key such as `hermes:writer-quill` → `writer-quill`.
+ * key such as `hermes:writer-jasmine` → `writer-jasmine`.
  *
  * The part before the colon names the harness, which is not part of an
  * identity anyone types out loud — `charter →

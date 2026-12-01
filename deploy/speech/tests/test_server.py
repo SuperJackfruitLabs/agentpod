@@ -94,7 +94,7 @@ def voices_status(app, header: str | None) -> int:
 
 @pytest.fixture
 def env_app(engine, tmp_path, monkeypatch):
-    """An app whose tokens come from the environment, as on foundry."""
+    """An app whose tokens come from the environment, as on delta."""
 
     def build(extra: str | None):
         monkeypatch.setenv("SPEECH_TOKEN", TOKEN)

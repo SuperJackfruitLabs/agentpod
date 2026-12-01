@@ -32,7 +32,7 @@ describe("FleetContentState — the Live Activity's content, shared with the app
   });
 
   it("treats a missing optional key as none", () => {
-    const bare = { agents: [{ roomId: "!r:hs", name: "Lyra", state: "active", since: 1 }], more: 0, needsYou: 0, working: 0, updatedAt: 2 };
+    const bare = { agents: [{ roomId: "!r:hs", name: "Iris", state: "active", since: 1 }], more: 0, needsYou: 0, working: 0, updatedAt: 2 };
     expect(FleetContentState.parse(bare)).toEqual(bare);
   });
 

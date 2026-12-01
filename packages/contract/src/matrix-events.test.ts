@@ -190,8 +190,8 @@ describe("PermissionRequestEvent", () => {
 import { TURN_ERROR_CONTENT_KEY, TurnErrorCard } from "./matrix-events";
 
 describe("TurnErrorCard — a failed turn, drawable, on the room's error notice", () => {
-  // krishna, ashram, 2026-09-26 05:43: what the hub recorded for that turn.
-  const krishna = {
+  // fern, alpha, 2026-09-26 05:43: what the hub recorded for that turn.
+  const fern = {
     schema_version: 1,
     kind: "quota",
     message: "You've reached your weekly (7-day) usage limit.",
@@ -209,8 +209,8 @@ describe("TurnErrorCard — a failed turn, drawable, on the room's error notice"
     expect(TURN_ERROR_CONTENT_KEY).toBe("dev.agentpod.turn_error");
   });
 
-  it("parses krishna's failed turn", () => {
-    expect(TurnErrorCard.parse(krishna)).toEqual(krishna);
+  it("parses fern's failed turn", () => {
+    expect(TurnErrorCard.parse(fern)).toEqual(fern);
   });
 
   it("needs only what every error has", () => {
@@ -219,7 +219,7 @@ describe("TurnErrorCard — a failed turn, drawable, on the room's error notice"
   });
 
   it("is bounded: a client draws every attempt it is given", () => {
-    const many = { ...krishna, attempts: Array.from({ length: 17 }, () => krishna.attempts[0]) };
+    const many = { ...fern, attempts: Array.from({ length: 17 }, () => fern.attempts[0]) };
     expect(TurnErrorCard.safeParse(many).success).toBe(false);
   });
 });
@@ -328,7 +328,7 @@ describe("requests embedded in the prose message", () => {
 describe("an agent's question, embedded in the prose message", () => {
   const card = {
     schema_version: 1,
-    board_id: "brd_6a899b0f0d054046",
+    board_id: "brd_0a1b2c3d4e5f6a7b",
     card_id: "crd_a9619fe",
     elicitation_id: "elc_7f3c",
     run_id: "run_12",

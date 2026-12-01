@@ -52,7 +52,7 @@ import type { PrincipalSummary } from "$lib/api/grants";
 import GrantsPage from "./+page.svelte";
 
 const JO = "prn_00000000000000000001";
-const QUILL = "prn_00000000000000000002";
+const JASMINE = "prn_00000000000000000002";
 
 function user(id: string, email: string, name = "Jo") {
   return {
@@ -101,15 +101,15 @@ afterEach(cleanup);
 
 test("lists a principal's grant values", async () => {
   const { findByText } = setup({
-    grants: [{ principalId: JO, mayDispatch: [QUILL], mayGrantReach: false }],
+    grants: [{ principalId: JO, mayDispatch: [JASMINE], mayGrantReach: false }],
   });
 
   // The handle names the row; the person's name and login are the prose under it.
   expect(await findByText("jo")).toBeTruthy();
   expect(await findByText(/Jo · jo@example.com/)).toBeTruthy();
-  // QUILL is not in this fixture's directory, so there is no handle to show and
+  // JASMINE is not in this fixture's directory, so there is no handle to show and
   // the bare id survives — see the handle tests below for the joined case.
-  expect(await findByText(QUILL)).toBeTruthy();
+  expect(await findByText(JASMINE)).toBeTruthy();
 });
 
 // ── Handles, not hashes ──────────────────────────────────────────────────────
@@ -121,16 +121,16 @@ test("lists a principal's grant values", async () => {
 test("names a principal by its handle, never by its prn_ id", async () => {
   const { findByTestId } = setup({
     principals: [
-      { id: QUILL, kind: "agent", handle: "quill", displayName: "Quill", userId: null, suspendedAt: null },
+      { id: JASMINE, kind: "agent", handle: "jasmine", displayName: "Jasmine", userId: null, suspendedAt: null },
     ] satisfies PrincipalSummary[],
   });
 
   const label = await findByTestId("principal-handle");
-  expect(label.textContent!.trim()).toBe("quill");
+  expect(label.textContent!.trim()).toBe("jasmine");
   expect(label.textContent).not.toContain("prn_");
   // Still one hover away: this is the exact string the hub compares by equality,
   // and "is this even the same principal?" is the question a broken grant asks.
-  expect(label.getAttribute("title")).toBe(QUILL);
+  expect(label.getAttribute("title")).toBe(JASMINE);
 });
 
 test("a grant's values read as the handles of the agents they name", async () => {
@@ -139,15 +139,15 @@ test("a grant's values read as the handles of the agents they name", async () =>
   const { findByTestId } = setup({
     principals: [
       JO_PRINCIPAL,
-      { id: QUILL, kind: "agent", handle: "quill", displayName: "Quill", userId: null, suspendedAt: null },
+      { id: JASMINE, kind: "agent", handle: "jasmine", displayName: "Jasmine", userId: null, suspendedAt: null },
     ] satisfies PrincipalSummary[],
-    grants: [{ principalId: JO, mayDispatch: [QUILL], mayGrantReach: false }],
+    grants: [{ principalId: JO, mayDispatch: [JASMINE], mayGrantReach: false }],
   });
 
   const value = await findByTestId("grant-value");
-  expect(value.textContent).toContain("quill");
+  expect(value.textContent).toContain("jasmine");
   expect(value.textContent).not.toContain("prn_");
-  expect(value.getAttribute("title")).toBe(QUILL);
+  expect(value.getAttribute("title")).toBe(JASMINE);
 });
 
 test("a granted id the directory does not know still shows in full, and says so", async () => {
@@ -156,11 +156,11 @@ test("a granted id the directory does not know still shows in full, and says so"
   // would delete the only evidence of what was actually granted.
   const { findByTestId } = setup({
     principals: [JO_PRINCIPAL],
-    grants: [{ principalId: JO, mayDispatch: [QUILL], mayGrantReach: false }],
+    grants: [{ principalId: JO, mayDispatch: [JASMINE], mayGrantReach: false }],
   });
 
   const value = await findByTestId("grant-value");
-  expect(value.textContent).toContain(QUILL);
+  expect(value.textContent).toContain(JASMINE);
   expect(value.textContent).toMatch(/unknown/i);
 });
 
@@ -168,7 +168,7 @@ test("groups principals by kind", async () => {
   const { findByTestId, queryByTestId } = setup({
     principals: [
       JO_PRINCIPAL,
-      { id: QUILL, kind: "agent", handle: "quill", displayName: "Quill", userId: null, suspendedAt: null },
+      { id: JASMINE, kind: "agent", handle: "jasmine", displayName: "Jasmine", userId: null, suspendedAt: null },
     ] satisfies PrincipalSummary[],
   });
 
@@ -182,7 +182,7 @@ test("groups principals by kind", async () => {
 test("an orphaned grant lands in its own group, not among the people", async () => {
   const { findByTestId } = setup({
     grants: [
-      { principalId: "prn_0000000000000000dead", mayDispatch: [QUILL], mayGrantReach: false },
+      { principalId: "prn_0000000000000000dead", mayDispatch: [JASMINE], mayGrantReach: false },
     ],
   });
 
@@ -233,23 +233,23 @@ test("shows an agent, because an agent is a principal and can hold a grant too",
     principals: [
       JO_PRINCIPAL,
       {
-        id: QUILL,
+        id: JASMINE,
         kind: "agent",
-        handle: "quill",
-        displayName: "Quill",
+        handle: "jasmine",
+        displayName: "Jasmine",
         userId: null,
         suspendedAt: null,
       },
     ] satisfies PrincipalSummary[],
   });
 
-  expect(await findByText("Quill")).toBeTruthy();
+  expect(await findByText("Jasmine")).toBeTruthy();
 });
 
 test("keeps a grant whose principal this hub has no record of, and marks it", async () => {
   const { findByText } = setup({
     grants: [
-      { principalId: "prn_0000000000000000dead", mayDispatch: [QUILL], mayGrantReach: false },
+      { principalId: "prn_0000000000000000dead", mayDispatch: [JASMINE], mayGrantReach: false },
     ],
   });
 
@@ -269,7 +269,7 @@ test("distinguishes granted-nothing from never-granted", async () => {
 
 test("removing a grant asks first, then reloads", async () => {
   const { findByRole, getByRole } = setup({
-    grants: [{ principalId: JO, mayDispatch: [QUILL], mayGrantReach: false }],
+    grants: [{ principalId: JO, mayDispatch: [JASMINE], mayGrantReach: false }],
   });
 
   await fireEvent.click(await findByRole("button", { name: /remove grant for/i }));
@@ -287,10 +287,10 @@ test("an unreachable directory does not stop grant editing", async () => {
   // Every grant still has to be shown; it just shows the bare id.
   const { findByText } = setup({
     directoryFails: true,
-    grants: [{ principalId: JO, mayDispatch: [QUILL], mayGrantReach: false }],
+    grants: [{ principalId: JO, mayDispatch: [JASMINE], mayGrantReach: false }],
   });
 
-  expect(await findByText(QUILL)).toBeTruthy();
+  expect(await findByText(JASMINE)).toBeTruthy();
 });
 
 test("says what an empty directory means, rather than a bare '0 of 0'", async () => {
@@ -333,7 +333,7 @@ test("a suspended principal shows Restore in place of Suspend, and it is reversi
 test("an orphaned grant offers no suspend control — there is no principal row to suspend", async () => {
   const { findByText, queryByRole } = setup({
     grants: [
-      { principalId: "prn_0000000000000000dead", mayDispatch: [QUILL], mayGrantReach: false },
+      { principalId: "prn_0000000000000000dead", mayDispatch: [JASMINE], mayGrantReach: false },
     ],
   });
 

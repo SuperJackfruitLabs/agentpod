@@ -32,7 +32,7 @@ const delivery = (gateId: string): GatePendingDelivery => ({
   stageKey: "review",
   returnStageKey: "build",
   cardTitle: "Ship the widget",
-  producedBy: "lyra",
+  producedBy: "iris",
   options: [
     { id: "approve", label: "Approve" },
     { id: "reject", label: "Reject" },

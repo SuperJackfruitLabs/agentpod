@@ -46,7 +46,7 @@ describe("a control-pair denial is distinguishable", () => {
     // exception: charter decisions/2026-08-13-ecosystem-identity.md requires a
     // denial to come back as work activity and never be silently dropped. Both
     // fields are what make that message specific rather than "something failed".
-    const denied = new ControlPairDenied("68jYD9VOCmXlPhIYGFOgoZVE6vDUVHPA", "hermes:analyst-echo");
+    const denied = new ControlPairDenied("68jYD9VOCmXlPhIYGFOgoZVE6vDUVHPA", "hermes:analyst-hazel");
     expect(denied.principalId).toBeTruthy();
     expect(denied.stationKey).toBeTruthy();
     expect(denied.message).toMatch(/permission/i);

@@ -329,11 +329,11 @@ describe("narrowing a transaction to the agents in it", () => {
     expect(fed).toEqual([]);
   });
 
-  const BOB_CALL = { type: "m.room.encrypted", sender: "@rakesh:id.agentpod.dev", to_user_id: BOB, to_device_id: "SUPERDIAL", content: { n: 1 } };
-  const BOB_HUB = { type: "m.room.encrypted", sender: "@rakesh:id.agentpod.dev", to_user_id: BOB, to_device_id: "AGENTPOD", content: { n: 2 } };
-  const ALICE_HUB = { type: "m.room.encrypted", sender: "@rakesh:id.agentpod.dev", to_user_id: ALICE, to_device_id: "AGENTPOD", content: { n: 3 } };
-  const BOB_ALL = { type: "m.room_key_request", sender: "@rakesh:id.agentpod.dev", to_user_id: BOB, to_device_id: "*", content: { n: 4 } };
-  const UNROUTED = { type: "m.room.encrypted", sender: "@rakesh:id.agentpod.dev", content: { n: 5 } };
+  const BOB_CALL = { type: "m.room.encrypted", sender: "@robin:id.agentpod.dev", to_user_id: BOB, to_device_id: "SUPERDIAL", content: { n: 1 } };
+  const BOB_HUB = { type: "m.room.encrypted", sender: "@robin:id.agentpod.dev", to_user_id: BOB, to_device_id: "AGENTPOD", content: { n: 2 } };
+  const ALICE_HUB = { type: "m.room.encrypted", sender: "@robin:id.agentpod.dev", to_user_id: ALICE, to_device_id: "AGENTPOD", content: { n: 3 } };
+  const BOB_ALL = { type: "m.room_key_request", sender: "@robin:id.agentpod.dev", to_user_id: BOB, to_device_id: "*", content: { n: 4 } };
+  const UNROUTED = { type: "m.room.encrypted", sender: "@robin:id.agentpod.dev", content: { n: 5 } };
 
   /**
    * The appservice is pushed every to-device message for every device in its namespace — the
@@ -422,7 +422,7 @@ describe("narrowing a transaction to the agents in it", () => {
 
   test("a to-device message for somebody outside our namespace, or for the call device alone, wakes nobody", async () => {
     const { fed, crypto } = fullSpy();
-    const human = { ...BOB_HUB, to_user_id: "@rakesh:id.agentpod.dev" };
+    const human = { ...BOB_HUB, to_user_id: "@robin:id.agentpod.dev" };
     await feedAgents(
       crypto,
       { toDevice: [human, BOB_CALL, UNROUTED], deviceLists: { changed: [], left: [] }, otkCounts: {}, unusedFallbackKeys: {} },
@@ -482,7 +482,7 @@ describe("narrowing a transaction to the agents in it", () => {
 
   test("an unreported fallback list repeats the last one the hub device reported", async () => {
     const { fed, crypto } = fullSpy([ALICE]);
-    const quiet = { toDevice: [], deviceLists: { changed: ["@rakesh:id.agentpod.dev"], left: [] }, otkCounts: {}, unusedFallbackKeys: {} };
+    const quiet = { toDevice: [], deviceLists: { changed: ["@robin:id.agentpod.dev"], left: [] }, otkCounts: {}, unusedFallbackKeys: {} };
     await feedAgents(
       crypto,
       { ...quiet, deviceLists: { changed: [], left: [] }, unusedFallbackKeys: { [ALICE]: { AGENTPOD: [] } } },
@@ -491,7 +491,7 @@ describe("narrowing a transaction to the agents in it", () => {
     await feedAgents(crypto, quiet, isOurs);
     expect(fed.map((f) => f.tx.unusedFallbackKeys)).toEqual([[], []]);
     // Another agent's machine still hears of a human's device change.
-    expect(fed[1]?.tx.deviceLists?.changed).toEqual(["@rakesh:id.agentpod.dev"]);
+    expect(fed[1]?.tx.deviceLists?.changed).toEqual(["@robin:id.agentpod.dev"]);
   });
 
   test("fallback key types are read from the hub's own device", async () => {
@@ -575,7 +575,7 @@ describe("what an encrypted send did about keys", () => {
 /**
  * agentpod#604: a device that rotated its keys kept a stale identity here forever,
  * so every room key shared to it came back withheld and the send still succeeded.
- * Measured on live guild: 19 of 20 devices received the key; the operator's own
+ * Measured on live foxtrot: 19 of 20 devices received the key; the operator's own
  * phone was refused `m.no_olm` and could not read a single approval gate.
  */
 describe("a device that refused an olm session", () => {
@@ -658,7 +658,7 @@ describe("a device-list change for somebody outside our namespace", () => {
       {
         toDevice: [],
         // The shape that produced the bug: a human, named alone.
-        deviceLists: { changed: ["@rakesh:" + DOMAIN], left: [] },
+        deviceLists: { changed: ["@robin:" + DOMAIN], left: [] },
         otkCounts: {},
         unusedFallbackKeys: {},
       },
@@ -779,7 +779,7 @@ function queriesFor(seen: CryptoRequest[], user: string): number {
  * current devices, however long the machine has believed its list.
  */
 describe("a recipient's devices are asked for on every send", () => {
-  const HUMAN = `@rakesh:${DOMAIN}`;
+  const HUMAN = `@robin:${DOMAIN}`;
 
   test("a second send to someone already tracked still queries their devices", async () => {
     const { seen, send } = recorder();

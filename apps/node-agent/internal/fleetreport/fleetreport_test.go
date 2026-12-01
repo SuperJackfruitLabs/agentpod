@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const report = `{"agent":"@agent_echo:hs","roomId":"!r:hs","reader":"@me:hs","at":1,"event":{"type":"step","title":"Read notes","completed":0,"total":1}}`
+const report = `{"agent":"@agent_cypress:hs","roomId":"!r:hs","reader":"@me:hs","at":1,"event":{"type":"step","title":"Read notes","completed":0,"total":1}}`
 
 func shortDir(t *testing.T) string {
 	t.Helper()

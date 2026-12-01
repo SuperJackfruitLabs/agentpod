@@ -16,7 +16,7 @@ func TestHermesNativeReadinessOpensOnTheProbedVersion(t *testing.T) {
 	}
 	t.Setenv("PATH", binDir)
 	h := NewHermes(testdataHermesHome(t)).(*Descriptor)
-	got, err := h.NativeSkillReadiness(context.Background(), "hermes:coder-kai")
+	got, err := h.NativeSkillReadiness(context.Background(), "hermes:coder-elm")
 	// This version is the one a disposable profile was probed on, so readiness
 	// opens. It was asserted closed while Hermes had no verified placement
 	// root; the assertion moves with the behaviour.
@@ -48,7 +48,7 @@ func TestHermesNativeReadinessStaysClosedOffTheProbedVersion(t *testing.T) {
 			}
 			t.Setenv("PATH", binDir)
 			h := NewHermes(testdataHermesHome(t)).(*Descriptor)
-			got, err := h.NativeSkillReadiness(context.Background(), "hermes:coder-kai")
+			got, err := h.NativeSkillReadiness(context.Background(), "hermes:coder-elm")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +70,7 @@ func TestHermesNativeLoadingDefersToAClosedReadinessGate(t *testing.T) {
 	}
 	t.Setenv("PATH", binDir)
 	h := NewHermes(testdataHermesHome(t)).(*Descriptor)
-	got, err := h.NativeSkillLoading(context.Background(), "hermes:coder-kai", []string{"sjl-fixture"})
+	got, err := h.NativeSkillLoading(context.Background(), "hermes:coder-elm", []string{"sjl-fixture"})
 	if err != nil || got.Value != nil || got.Reason == "" {
 		t.Fatalf("loading = %+v, err = %v", got, err)
 	}

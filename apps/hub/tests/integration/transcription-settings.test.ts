@@ -223,7 +223,7 @@ describe("POST /api/stations/:id/transcription/apply over the stations table", (
     const tenant = BOOTSTRAP_TENANT_ID;
     await rawSql`
       INSERT INTO stations (id, tenant_id, user_id, node_id, harness, station_key, kind, display_name, capabilities, matrix_identity_mode, adopted_at, created_at)
-      VALUES (${HERMES}, ${tenant}, ${OWNER}, ${NODE}, 'hermes', 'hermes:analyst-echo', 'composite', 'analyst-echo', '["lifecycle"]'::jsonb, 'harness', now(), now())`;
+      VALUES (${HERMES}, ${tenant}, ${OWNER}, ${NODE}, 'hermes', 'hermes:analyst-hazel', 'composite', 'analyst-hazel', '["lifecycle"]'::jsonb, 'harness', now(), now())`;
   });
 
   beforeEach(() => {
@@ -235,7 +235,7 @@ describe("POST /api/stations/:id/transcription/apply over the stations table", (
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ applied: true, mode: "on", model: "large-v3-turbo", restarted: true });
     expect(sent).toEqual([
-      { nodeId: NODE, verb: "transcription.apply", params: { key: "hermes:analyst-echo", stationId: HERMES } },
+      { nodeId: NODE, verb: "transcription.apply", params: { key: "hermes:analyst-hazel", stationId: HERMES } },
     ]);
   });
 

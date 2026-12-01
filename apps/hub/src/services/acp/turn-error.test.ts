@@ -67,25 +67,25 @@ import {
  */
 describe("classifyText — the words a failure arrives in", () => {
   const rows: Array<[string, string, string]> = [
-    // OpenClaw log on ashram, 2026-09-25 05:47:57 (Kimi, HTTP 403).
+    // OpenClaw log on alpha, 2026-09-25 05:47:57 (Kimi, HTTP 403).
     [
       "⚠️ You've reached your weekly (7-day) usage limit. Your quota will reset when the current 7-day window ends.",
       "quota",
       "kimi-coding weekly quota",
     ],
-    // OpenClaw log on ashram, 2026-09-25 05:47:59 (opencode-go, HTTP 400).
+    // OpenClaw log on alpha, 2026-09-25 05:47:59 (opencode-go, HTTP 400).
     [
       "400 Request is missing x-opencode-session and cannot be routed efficiently.",
       "bad_request",
       "opencode-go missing session header",
     ],
-    // OpenClaw log on ashram, 2026-09-25 05:48:59 (buddhimaan).
+    // OpenClaw log on alpha, 2026-09-25 05:48:59 (birch).
     [
       'Couldn\'t sign in to kimi-coding. Your saved login looks expired or no longer works. (No API key found for provider "kimi-coding".)',
       "auth",
       "missing kimi key",
     ],
-    // OpenClaw log on ashram, 2026-09-24 (surya).
+    // OpenClaw log on alpha, 2026-09-24 (laurel).
     ["FailoverError: LLM request timed out.", "timeout", "provider timeout"],
     // claude-agent-acp 0.66.0: the CLI's result text on a 429.
     [
@@ -399,7 +399,7 @@ describe("turnErrorFromPlugin — what a harness plugin reported", () => {
 
 describe("the provider's own error type classifies before any words", () => {
   test("opencode-go's MissingSessionID is a bad request, though the sentence never says 400", () => {
-    // krishna, ashram, 2026-09-26 05:05: the room said "unknown".
+    // fern, alpha, 2026-09-26 05:05: the room said "unknown".
     const err = turnErrorFromPlugin(
       {
         message:
@@ -480,7 +480,7 @@ describe("the HTTP status decides only when type and words cannot", () => {
 /**
  * A rejection that said nothing at all.
  *
- * Observed on ashram, 2026-10-03, station `openclaw:buddhimaan`, recorded verbatim in
+ * Observed on alpha, 2026-10-03, station `openclaw:birch`, recorded verbatim in
  * `acp_events`:
  *
  *   {"kind":"unknown","source":"acp-rejection","harness":"openclaw","message":"Internal error"}
@@ -551,7 +551,7 @@ describe("turnErrorForUnreachableGateway — what the room should have been told
   });
 
   test("says the conversation survived, because it does", () => {
-    // Proven on ashram: the interrupted session's transcript was 321 lines and still
+    // Proven on alpha: the interrupted session's transcript was 321 lines and still
     // being written after the crash. Someone told "Internal error" has no way to know
     // whether their afternoon's work is gone.
     expect(err.message.toLowerCase()).toContain("conversation");

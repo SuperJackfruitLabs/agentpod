@@ -24,7 +24,7 @@ func TestWritesTheTokenAtRestrictivePermissions(t *testing.T) {
 	// A credential on disk that another user can read is not a credential. The file is the
 	// whole point of this package, so its mode is part of its contract.
 	dir := t.TempDir()
-	path := filepath.Join(dir, "sub", "chotu.jwt")
+	path := filepath.Join(dir, "sub", "cedar.jwt")
 	if err := writeToken(path, "the-token"); err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestRefreshSpendsTheNodeCredentialAndWritesTheToken(t *testing.T) {
 	defer srv.Close()
 
 	dir := t.TempDir()
-	path := filepath.Join(dir, "chotu.jwt")
+	path := filepath.Join(dir, "cedar.jwt")
 	k := &Keeper{Hub: srv.URL, NodeID: "node_1", NodeSecret: "sek", Client: srv.Client()}
 	if err := k.refresh(context.Background(), Want{StationID: "station_9", Path: path}); err != nil {
 		t.Fatalf("refresh: %v", err)
@@ -123,7 +123,7 @@ func TestARefusalLeavesTheOldTokenAlone(t *testing.T) {
 	defer srv.Close()
 
 	dir := t.TempDir()
-	path := filepath.Join(dir, "chotu.jwt")
+	path := filepath.Join(dir, "cedar.jwt")
 	existing := jwt(time.Now().Add(4 * time.Minute))
 	os.WriteFile(path, []byte(existing), 0o600)
 

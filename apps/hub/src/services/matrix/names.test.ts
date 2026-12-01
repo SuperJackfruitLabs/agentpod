@@ -19,15 +19,15 @@ describe("bridge names", () => {
     // The principle the strategy states twice: an agent is an identity, a
     // station is a location. Derived from node+station, moving an agent made
     // it a different person in chat.
-    expect(bridgeUserId("writer-quill", "id.agentpod.dev")).toBe(
-      "@agent_writer-quill:id.agentpod.dev"
+    expect(bridgeUserId("writer-jasmine", "id.agentpod.dev")).toBe(
+      "@agent_writer-jasmine:id.agentpod.dev"
     );
   });
 
   test("still lands inside the exclusive @agent_.* namespace", () => {
     // Outside it the appservice may not act — a 403 that arrives later and
     // elsewhere.
-    expect(bridgeLocalpart("Writer Quill")).toMatch(/^agent_[a-z0-9._=/-]+$/);
+    expect(bridgeLocalpart("Writer Jasmine")).toMatch(/^agent_[a-z0-9._=/-]+$/);
   });
 
   test("lowercase, because Matrix localparts are", () => {
@@ -44,15 +44,15 @@ describe("bridge names", () => {
     // Registering the bare handle creates a user OUTSIDE the exclusive
     // namespace, where the appservice may not act — and the failure surfaces
     // later and elsewhere, as a 403 at send time.
-    const userId = bridgeUserId("molt-bot", D);
-    expect(userId).toBe(`@${bridgeLocalpart("molt-bot")}:${D}`);
-    expect(bridgeLocalpart("molt-bot").startsWith("agent_")).toBe(true);
+    const userId = bridgeUserId("golf", D);
+    expect(userId).toBe(`@${bridgeLocalpart("golf")}:${D}`);
+    expect(bridgeLocalpart("golf").startsWith("agent_")).toBe(true);
   });
 
   test("are stable — the same handle always gets the same name", () => {
     // A name that drifted would strand rooms behind identities nobody answers
     // for.
-    expect(bridgeUserId("molt-bot", D)).toBe(bridgeUserId("molt-bot", D));
+    expect(bridgeUserId("golf", D)).toBe(bridgeUserId("golf", D));
   });
 });
 
@@ -63,7 +63,7 @@ describe("room names, still keyed to a station", () => {
     // different machines — the collision this suite has already undone once,
     // for grants. A room's address is not an agent's, so it stays derived from
     // where the station runs.
-    const a = bridgeAlias("cloudchamber", "opencode:c52ddf65", D);
+    const a = bridgeAlias("charlie", "opencode:c52ddf65", D);
     const b = bridgeAlias("9247e5a88cfa", "opencode:c52ddf65", D);
     expect(a).not.toBe(b);
   });
@@ -72,8 +72,8 @@ describe("room names, still keyed to a station", () => {
     // agents.yaml claims `#agentpod_.*` exclusive. A name outside it cannot be
     // acted as, and the failure arrives late — a 403 from the homeserver at
     // send time, long after provisioning "worked".
-    expect(bridgeAlias("molt-bot", "hermes:analyst-echo", D)).toBe(
-      "#agentpod_molt-bot_hermes-analyst-echo:id.agentpod.dev"
+    expect(bridgeAlias("golf", "hermes:analyst-hazel", D)).toBe(
+      "#agentpod_golf_hermes-analyst-hazel:id.agentpod.dev"
     );
   });
 
@@ -99,8 +99,8 @@ describe("room names, still keyed to a station", () => {
   });
 
   test("are stable — the same station always gets the same name", () => {
-    expect(bridgeAlias("molt-bot", "hermes:coder-kai", D)).toBe(
-      bridgeAlias("molt-bot", "hermes:coder-kai", D)
+    expect(bridgeAlias("golf", "hermes:coder-elm", D)).toBe(
+      bridgeAlias("golf", "hermes:coder-elm", D)
     );
   });
 });
@@ -118,7 +118,7 @@ describe("isBridgeUser", () => {
   });
 
   test("does not claim humans", () => {
-    expect(isBridgeUser("@rakesh:id.agentpod.dev", D)).toBe(false);
+    expect(isBridgeUser("@robin:id.agentpod.dev", D)).toBe(false);
   });
 
   test("does not claim a lookalike from another server", () => {

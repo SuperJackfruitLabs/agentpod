@@ -85,8 +85,8 @@ func TestRegistryCharacterization(t *testing.T) {
 	// Hermes and OpenClaw: the committed fixture homes.
 	hermesHome := filepath.Join(root, "hermes", ".hermes")
 	characterizationCopyTree(t, filepath.Join(fixtures, "hermes", "testdata", "hermes", ".hermes"), hermesHome)
-	characterizationWrite(t, filepath.Join(hermesHome, "profiles", "coder-kai", "config.yaml"), "model:\n  default: gpt-5\napprovals:\n  mode: manual\n")
-	characterizationWrite(t, filepath.Join(hermesHome, "profiles", "coder-kai", ".env"), "MATRIX_USER_ID=@coder-kai:id.example.dev\n")
+	characterizationWrite(t, filepath.Join(hermesHome, "profiles", "coder-elm", "config.yaml"), "model:\n  default: gpt-5\napprovals:\n  mode: manual\n")
+	characterizationWrite(t, filepath.Join(hermesHome, "profiles", "coder-elm", ".env"), "MATRIX_USER_ID=@coder-elm:id.example.dev\n")
 	openclawHome := filepath.Join(root, "openclaw", ".openclaw")
 	characterizationCopyTree(t, filepath.Join(fixtures, "openclaw", "testdata", "openclaw", ".openclaw"), openclawHome)
 

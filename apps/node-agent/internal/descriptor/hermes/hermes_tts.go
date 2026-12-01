@@ -22,7 +22,7 @@ import (
 type HermesTTSSetting struct {
 	Enabled bool
 	// URL is the speech service's base URL WITHOUT the OpenAI `/v1` path, the
-	// way the hub stores it (e.g. http://100.78.52.87:8841).
+	// way the hub stores it (e.g. http://192.0.2.87:8841).
 	URL    string
 	APIKey string
 	// Voice is a Kokoro voice id, a blend (af_heart:60+af_bella:40) or an

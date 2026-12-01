@@ -65,7 +65,7 @@ import AgentCreate from "./AgentCreate.svelte";
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
-const station = { id: "st_1", stationKey: "hermes:writer-quill", displayName: "Writer Quill", nodeName: "vps1" };
+const station = { id: "st_1", stationKey: "hermes:writer-jasmine", displayName: "Writer Jasmine", nodeName: "vps1" };
 
 test("a locked station pre-fills the handle from the station key", () => {
   const { getByLabelText } = render(AgentCreate, {
@@ -73,7 +73,7 @@ test("a locked station pre-fills the handle from the station key", () => {
   });
 
   const handleInput = getByLabelText(/handle/i) as HTMLInputElement;
-  expect(handleInput.value).toBe("writer-quill");
+  expect(handleInput.value).toBe("writer-jasmine");
 });
 
 test("the pre-filled handle stays editable before submitting", async () => {
@@ -82,15 +82,15 @@ test("the pre-filled handle stays editable before submitting", async () => {
   });
 
   const handleInput = getByLabelText(/handle/i) as HTMLInputElement;
-  await fireEvent.input(handleInput, { target: { value: "quill-2" } });
-  expect(handleInput.value).toBe("quill-2");
+  await fireEvent.input(handleInput, { target: { value: "jasmine-2" } });
+  expect(handleInput.value).toBe("jasmine-2");
 });
 
 test("creating for a locked station calls createAgent then assignStationAgent, and reports the assignment", async () => {
   vi.mocked(agentsApi.createAgent).mockResolvedValue({
     id: "prn_abc",
     kind: "agent",
-    handle: "writer-quill",
+    handle: "writer-jasmine",
     displayName: null,
     suspendedAt: null,
   });
@@ -104,7 +104,7 @@ test("creating for a locked station calls createAgent then assignStationAgent, a
   await fireEvent.submit(getByRole("button", { name: /create/i }).closest("form")!);
 
   await waitFor(() => {
-    expect(agentsApi.createAgent).toHaveBeenCalledWith({ handle: "writer-quill", displayName: undefined });
+    expect(agentsApi.createAgent).toHaveBeenCalledWith({ handle: "writer-jasmine", displayName: undefined });
     expect(agentsApi.assignStationAgent).toHaveBeenCalledWith("st_1", "prn_abc");
     expect(onCreated).toHaveBeenCalledWith({ principal: expect.objectContaining({ id: "prn_abc" }), stationId: "st_1" });
   });
@@ -114,7 +114,7 @@ test("create succeeds but the assignment fails: the agent is reported created-bu
   vi.mocked(agentsApi.createAgent).mockResolvedValue({
     id: "prn_abc",
     kind: "agent",
-    handle: "writer-quill",
+    handle: "writer-jasmine",
     displayName: null,
     suspendedAt: null,
   });
@@ -158,7 +158,7 @@ test("a taken handle surfaces the 409 as a readable message, not a generic failu
   // The generic fallback copy must not be what the operator sees instead.
   expect(queryByText(/something went wrong/i)).toBeNull();
   // The dialog must not silently move on — the handle is still what's shown.
-  expect((getByLabelText(/handle/i) as HTMLInputElement).value).toBe("writer-quill");
+  expect((getByLabelText(/handle/i) as HTMLInputElement).value).toBe("writer-jasmine");
   expect(agentsApi.assignStationAgent).not.toHaveBeenCalled();
 });
 
@@ -182,7 +182,7 @@ test("no station prop and no stationOptions: creates unassigned and explains the
   vi.mocked(agentsApi.createAgent).mockResolvedValue({
     id: "prn_xyz",
     kind: "agent",
-    handle: "quill",
+    handle: "jasmine",
     displayName: null,
     suspendedAt: null,
   });
@@ -194,11 +194,11 @@ test("no station prop and no stationOptions: creates unassigned and explains the
 
   expect(getByText(/no unassigned station/i)).toBeTruthy();
 
-  await fireEvent.input(getByLabelText(/handle/i), { target: { value: "quill" } });
+  await fireEvent.input(getByLabelText(/handle/i), { target: { value: "jasmine" } });
   await fireEvent.submit(getByRole("button", { name: /create/i }).closest("form")!);
 
   await waitFor(() => {
-    expect(agentsApi.createAgent).toHaveBeenCalledWith({ handle: "quill", displayName: undefined });
+    expect(agentsApi.createAgent).toHaveBeenCalledWith({ handle: "jasmine", displayName: undefined });
     expect(agentsApi.assignStationAgent).not.toHaveBeenCalled();
     expect(onCreated).toHaveBeenCalledWith({ principal: expect.objectContaining({ id: "prn_xyz" }), stationId: null });
   });
@@ -206,8 +206,8 @@ test("no station prop and no stationOptions: creates unassigned and explains the
 
 test("picking a station from stationOptions pre-fills the handle from its key, and picking a different one replaces it while untouched", async () => {
   const options = [
-    { id: "st_1", stationKey: "hermes:writer-quill", displayName: "Writer Quill", nodeName: "vps1" },
-    { id: "st_2", stationKey: "openclaw:kubera", displayName: "Kubera", nodeName: "vps1" },
+    { id: "st_1", stationKey: "hermes:writer-jasmine", displayName: "Writer Jasmine", nodeName: "vps1" },
+    { id: "st_2", stationKey: "openclaw:ginkgo", displayName: "Ginkgo", nodeName: "vps1" },
   ];
 
   const { getByLabelText, getByRole } = render(AgentCreate, {
@@ -216,11 +216,11 @@ test("picking a station from stationOptions pre-fills the handle from its key, a
 
   const trigger = getByRole("button", { name: /assign to station/i });
   await fireEvent.pointerDown(trigger, { pointerId: 1, button: 0, pointerType: "mouse" });
-  const kuberaOption = await waitFor(() => getByRole("option", { name: /kubera/i }));
-  await fireEvent.pointerUp(kuberaOption, { pointerId: 1, button: 0, pointerType: "mouse" });
+  const ginkgoOption = await waitFor(() => getByRole("option", { name: /ginkgo/i }));
+  await fireEvent.pointerUp(ginkgoOption, { pointerId: 1, button: 0, pointerType: "mouse" });
 
   await waitFor(() => {
-    expect((getByLabelText(/handle/i) as HTMLInputElement).value).toBe("kubera");
+    expect((getByLabelText(/handle/i) as HTMLInputElement).value).toBe("ginkgo");
   });
 });
 

@@ -232,7 +232,7 @@ The token's audiences are its client's, from `HUB_OAUTH_CLIENTS` (edit them with
 `bin/hub-audiences`, never by hand). Give a service only the planes it calls: superpipeline's run
 reporter is `superpipeline-run-reporter|urn:ietf:wg:oauth:2.0:oob|https://app.superwitness.dev`,
 with no hub and no superpipeline audience (while superwitness moves to that URL it also lists
-`http://foundry:8790`). Create it and hand its credential to the Worker without printing it:
+`http://delta:8790`). Create it and hand its credential to the Worker without printing it:
 
 ```sh
 fleet principals add-service superpipeline-run-reporter --client superpipeline-run-reporter --scope runs:write \
@@ -959,7 +959,7 @@ human needs the admin console.
 ### 7b. Admin commands
 
 tuwunel has **no Synapse-style admin HTTP API**. Its admin surface is a room —
-`!94p3O40IPw164WyxHc:id.agentpod.dev`, which `@rakesh` is a member of. Send
+`!<admin room>:id.agentpod.dev` (its id is in the operator's own records), which the operator's own account is a member of. Send
 `!admin <command>` as an ordinary message:
 
 ```
@@ -1104,28 +1104,28 @@ never spoken Matrix can be talked to from a phone. Design:
 |---|---|
 | switch | `ENABLE_MATRIX_BRIDGE` — the **literal lowercase `true`**; `1`, `TRUE` and `yes` are off |
 | config | `MATRIX_HOMESERVER_URL` (default `http://127.0.0.1:6167`), `MATRIX_SERVER_NAME`, `MATRIX_AS_TOKEN`, `MATRIX_HS_TOKEN` |
-| voice notes | Set in the console: **Admin → Transcription** (the hub default: provider, URL, model, API key, longest note, 10–600 s; *Test connection* sends one second of silence) and per station in the station page's **Voice notes** section (inherit / off / custom). API keys are stored encrypted with `ENCRYPTION_KEY` and never shown again. Until an admin saves the hub default, the hub falls back to `TRANSCRIBE_URL`, `TRANSCRIBE_API_KEY`, `TRANSCRIBE_MODEL` (default `large-v3-turbo`); once saved, the env is ignored. Any OpenAI-compatible `/v1/audio/transcriptions`: the self-hosted transcriber on foundry (`deploy/transcriber`), or a hosted provider. None configured, a voice note reaches the agent as a note that it could not be heard. Settings are cached for 30 s per hub process; a save clears the cache |
+| voice notes | Set in the console: **Admin → Transcription** (the hub default: provider, URL, model, API key, longest note, 10–600 s; *Test connection* sends one second of silence) and per station in the station page's **Voice notes** section (inherit / off / custom). API keys are stored encrypted with `ENCRYPTION_KEY` and never shown again. Until an admin saves the hub default, the hub falls back to `TRANSCRIBE_URL`, `TRANSCRIBE_API_KEY`, `TRANSCRIBE_MODEL` (default `large-v3-turbo`); once saved, the env is ignored. Any OpenAI-compatible `/v1/audio/transcriptions`: the self-hosted transcriber on delta (`deploy/transcriber`), or a hosted provider. None configured, a voice note reaches the agent as a note that it could not be heard. Settings are cached for 30 s per hub process; a save clears the cache |
 | voice replies | Set in the console: **Admin → Speech** (the hub default: URL, API key, default voice, when agents speak, longest reply spoken 100–4096 characters; *Test and play* speaks a sentence and plays it) and per station in the station page's **Voice replies** section. Until an admin saves the hub default, the hub falls back to `SPEECH_URL`, `SPEECH_API_KEY`, `SPEECH_VOICE` (empty: each agent its own), `SPEECH_MODE` (`off` \| `voice_in` \| `always`, default `voice_in`) and `SPEECH_MAX_CHARS` (default 1500). See **Voice replies** below |
 | a station's user | `@agent_<node>__<station>:id.agentpod.dev` — **two** underscores between the halves |
 | its room | `#agentpod_<node>__<station>:id.agentpod.dev` |
 
 **Finding an agent's room.** The names are derived from the node and the station
-key, so `openclaw:krishna` on `superchotu` is
-`#agentpod_superchotu__openclaw_krishna`. The member list shows the readable
-form — `krishna (openclaw @ superchotu)`.
+key, so `openclaw:fern` on `hotel` is
+`#agentpod_hotel__openclaw_fern`. The member list shows the readable
+form — `fern (openclaw @ hotel)`.
 
 **Voice notes** are transcribed before the agent sees them: the transcript is
 posted in the room as a reply to the note, and the agent gets it marked
 `[Voice note, 0:42, transcribed]`. Five minutes at most by default (the
 longest note is a setting). The self-hosted transcriber takes ~13 s for a
-short note and ~80 s for five minutes on foundry's CPU; a hosted provider is
+short note and ~80 s for five minutes on delta's CPU; a hosted provider is
 seconds. See `deploy/transcriber/README.md`.
 
 **Voice replies.** A bridge-mode agent (Claude Code, Codex, opencode, Pi, any
 ACP-bridged agent — the hub posts its messages) can answer with a voice note
 after its text. The speech service is anything with OpenAI's
-`POST /v1/audio/speech`; AgentPod's own (`deploy/speech`, Kokoro on foundry,
-`http://100.78.52.87:8841`) also returns the waveform the voice note draws.
+`POST /v1/audio/speech`; AgentPod's own (`deploy/speech`, Kokoro on delta,
+`http://192.0.2.87:8841`) also returns the waveform the voice note draws.
 
 - **Which service**, most specific first: the station's own (*custom*), the
   station saying *off*, the hub default saved in **Admin → Speech**, the
@@ -1177,7 +1177,7 @@ after its text. The speech service is anything with OpenAI's
   voice is pushed into its profile with **Apply to harness** — see *Voice
   replies from a harness-mode station* below.
 - **Fallback**: none. A Cloudflare Workers AI (Aura) fallback for when
-  foundry is down is not implemented — the hub has no Workers AI credentials
+  delta is down is not implemented — the hub has no Workers AI credentials
   (its `CLOUDFLARE_*` settings are for Sandboxes). TODO once it does.
 
 The console lists voices and plays samples through the hub
@@ -1238,7 +1238,7 @@ writes the profile and restarts the station's own unit through `lifecycle`
 - `voice.auto_tts` for the speak mode: `always` → `true`, `off` → `false`,
   `voice_in` → left as it is (see below).
 
-What Hermes then does (read from the installed Hermes on guild, 2026-09-30):
+What Hermes then does (read from the installed Hermes on foxtrot, 2026-09-30):
 with `voice.auto_tts: true` it speaks every reply — a reply to a voice note
 through the Matrix adapter's auto-TTS, a reply to text through the gateway's
 voice reply — synthesised as `.ogg`, i.e. `response_format: opus`, which the
@@ -1304,7 +1304,7 @@ granting it reach.
 ### 7e. Creating a new agent
 
 `hermes-agents onboard` created a Matrix account through the **Synapse admin
-API** with a token stored on molt-bot — a credential that could create,
+API** with a token stored on golf — a credential that could create,
 deactivate or take over any account on the homeserver, including a human's. That
 API does not exist on tuwunel, so the Matrix half of that command cannot work
 and must not be used.
@@ -1316,7 +1316,7 @@ Use `scripts/onboard-agent.sh` on the host instead:
 # 2. then, on that host:
 AGENTPOD_HUB_URL=https://hub.agentpod.dev \
 AGENTPOD_API_TOKEN=<hub token> \
-  ./onboard-agent.sh hermes:analyst-echo
+  ./onboard-agent.sh hermes:analyst-hazel
 ```
 
 It never talks to the homeserver. It waits for the node agent to detect the
@@ -1357,8 +1357,8 @@ never approve something already decided.
 ### 7g. Spaces: one per node
 
 A flat roster is fine at 32 agents and unusable at 200, so every agent's room
-hangs under a Matrix space named for the machine it runs on — `molt-bot`,
-`superchotu`, and so on. Clients that read the hierarchy group the roster by it
+hangs under a Matrix space named for the machine it runs on — `golf`,
+`hotel`, and so on. Clients that read the hierarchy group the roster by it
 for free: supermessage's space rail scopes its list this way, and Element reads
 the same edges. **You are invited to each space as it is created; accept the
 invite or you will not see it.**
@@ -1539,7 +1539,7 @@ and is on exactly when the gateway is.
 - `LOG_LEVEL=info` logs each token registered/removed (`live-activity-tokens`)
   and each refused or failed Live Activity push (`fleet-live`).
 - **Agents that are their own Matrix client** (harness-mode Hermes with
-  `agentpod-live` ≥ 0.2.0 — every Guild agent) never pass the hub's bridge, so
+  `agentpod-live` ≥ 0.2.0 — every Foxtrot agent) never pass the hub's bridge, so
   their plugin reports each turn: one JSON line to the node's
   `~/.agentpod/fleet.sock`, forwarded as a `fleet.report` frame over the
   node's gateway connection (`packages/contract/src/fleet-report.ts`). The hub
@@ -2307,7 +2307,7 @@ service); the commands below are the only supported way to change it.
 - **macOS.** launchd has no env-file hook, so telemetry cannot be configured on macOS nodes:
   `apn telemetry` refuses, and the fleet shows `unsupported`.
 
-Only hosts with a collector (infra, guild) need an endpoint.
+Only hosts with a collector (infra, foxtrot) need an endpoint.
 
 With the collector down, otel-go logs one line per failed export (at most about every 2 s
 while spans are flowing); the node keeps working and the queue drops what it cannot send.

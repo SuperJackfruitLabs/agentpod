@@ -3,7 +3,7 @@
 //
 // Every event below is shaped exactly as OpenClaw 2026.7.1-2 delivered it to a
 // probe plugin on 2026-09-25, driven over ACP (`openclaw acp --session
-// agent:krishna:main`) against a fake provider returning Kimi's real 403 and
+// agent:fern:main`) against a fake provider returning Kimi's real 403 and
 // opencode-go's real 400. agent_end fired once per fallback attempt, with
 // `success: true` both times; the failure is only in the last assistant
 // message's stopReason and errorMessage.
@@ -21,7 +21,7 @@ const KIMI_403 =
   '{"type":"error","error":{"type":"permission_error","message":"You\'ve reached your weekly (7-day) usage limit. Your quota will reset when the current 7-day window ends."}}';
 const OPENCODE_400 = "400 Request is missing x-opencode-session and cannot be routed efficiently.";
 
-const ctx = { sessionKey: "agent:krishna:main", agentId: "krishna", runId: "run-1", channel: "webchat" };
+const ctx = { sessionKey: "agent:fern:main", agentId: "fern", runId: "run-1", channel: "webchat" };
 
 function failedAttempt(provider, model, errorMessage) {
   return {
@@ -64,7 +64,7 @@ test("attemptFrom reads a failed attempt from agent_end, with the provider's err
 });
 
 test("the provider's own error type travels beside the words, not inside them", () => {
-  // opencode-go on ashram, 2026-09-26 05:05, over anthropic-messages: the body
+  // opencode-go on alpha, 2026-09-26 05:05, over anthropic-messages: the body
   // names the failure MissingSessionID; the sentence alone does not say 400.
   const body = '{"type":"error","error":{"type":"MissingSessionID","message":"Request is missing x-opencode-session and cannot be routed efficiently."}}';
   const a = attemptFrom(failedAttempt("opencode-go", "qwen3.7-plus", body));
@@ -94,8 +94,8 @@ test("reportFor leads with the first attempt, the one that was asked for, and li
     { provider: "kimi-coding", model: "k2p6", message: "quota", providerErrorType: "permission_error" },
     { provider: "opencode-go", model: "hy3-preview", message: OPENCODE_400 },
   ];
-  assert.deepEqual(reportFor("agent:krishna:main", attempts), {
-    harnessSessionKey: "agent:krishna:main",
+  assert.deepEqual(reportFor("agent:fern:main", attempts), {
+    harnessSessionKey: "agent:fern:main",
     error: { message: "quota", provider: "kimi-coding", model: "k2p6", providerErrorType: "permission_error", attempts },
   });
 });
@@ -149,7 +149,7 @@ test("a leading status in plain text is read, and the text kept whole", () => {
 });
 
 test("the quiet window outlasts the gaps OpenClaw really leaves between attempts", () => {
-  // krishna, ashram, 2026-09-26 05:05, run 26fed3f8: agent_end at 08.361,
+  // fern, alpha, 2026-09-26 05:05, run 26fed3f8: agent_end at 08.361,
   // 09.951, 11.143, 12.378, 13.194, 14.094 — a widest gap of 1.59 s. At 750 ms
   // the plugin sent after nearly every attempt, and the room got the last
   // model's error twice and never the first model's.
@@ -197,7 +197,7 @@ test("one report per failed run, after the run goes quiet, with every attempt", 
   await sleep(200);
 
   assert.equal(lines.length, 1);
-  assert.equal(lines[0].harnessSessionKey, "agent:krishna:main");
+  assert.equal(lines[0].harnessSessionKey, "agent:fern:main");
   assert.match(lines[0].error.message, /weekly \(7-day\) usage limit/);
   assert.deepEqual(
     lines[0].error.attempts.map((a) => a.provider),
@@ -205,7 +205,7 @@ test("one report per failed run, after the run goes quiet, with every attempt", 
   );
 });
 
-test("krishna's real run, replayed at a tenth of the speed, is one report of six attempts", async (t) => {
+test("fern's real run, replayed at a tenth of the speed, is one report of six attempts", async (t) => {
   const { sock, lines } = fakeIntake(t);
   const reporter = createReporter({ socket: sock, quietMs: QUIET_MS / 10 });
   const QWEN_400 = '{"type":"error","error":{"type":"MissingSessionID","message":"Request is missing x-opencode-session and cannot be routed efficiently."}}';
@@ -242,7 +242,7 @@ test("never more attempts than the contract takes: the first and the latest are 
   assert.equal(attempts.at(-1).model, "m29");
 });
 
-// krishna, 2026-09-26 08:56: Kimi failed at :25.9; the fallback succeeded at
+// fern, 2026-09-26 08:56: Kimi failed at :25.9; the fallback succeeded at
 // :29.3 with NO_REPLY (OpenClaw's deliberate silence). The quiet window had
 // already sent Kimi's failure, and nothing followed to say the run ended well.
 function succeeded(text, model = "@cf/moonshotai/kimi-k2.6") {
@@ -262,11 +262,11 @@ test("a reported run that later succeeds says it recovered", async (t) => {
   const reporter = createReporter({ socket: sock, quietMs: 30 });
   reporter.onAgentEnd(failedAttempt("kimi-coding", "k2p6", KIMI_403), ctx);
   await sleep(120); // the quiet window has already sent the failure
-  reporter.onAgentEnd(succeeded("Hey Rakesh. I'm here."), ctx);
+  reporter.onAgentEnd(succeeded("Hey Robin. I'm here."), ctx);
   await sleep(120);
   assert.equal(lines.length, 2);
   assert.equal(lines[0].error.provider, "kimi-coding");
-  assert.deepEqual(lines[1], { harnessSessionKey: "agent:krishna:main", resolution: "answered" });
+  assert.deepEqual(lines[1], { harnessSessionKey: "agent:fern:main", resolution: "answered" });
 });
 
 test("a reported run that later chooses silence says so", async (t) => {
@@ -276,7 +276,7 @@ test("a reported run that later chooses silence says so", async (t) => {
   await sleep(120);
   reporter.onAgentEnd(succeeded("NO_REPLY"), ctx);
   await sleep(120);
-  assert.deepEqual(lines[1], { harnessSessionKey: "agent:krishna:main", resolution: "silent" });
+  assert.deepEqual(lines[1], { harnessSessionKey: "agent:fern:main", resolution: "silent" });
 });
 
 test("a silent reply with no failure is said too: an empty turn is not a failed one", async (t) => {
@@ -284,7 +284,7 @@ test("a silent reply with no failure is said too: an empty turn is not a failed 
   const reporter = createReporter({ socket: sock, quietMs: 30 });
   reporter.onAgentEnd(succeeded("  NO_REPLY \n"), ctx);
   await sleep(120);
-  assert.deepEqual(lines, [{ harnessSessionKey: "agent:krishna:main", resolution: "silent" }]);
+  assert.deepEqual(lines, [{ harnessSessionKey: "agent:fern:main", resolution: "silent" }]);
 });
 
 test("one resolution per run, though OpenClaw 2026.9.6 ends a silent run twice", async (t) => {
@@ -303,7 +303,7 @@ test("one resolution per run, though OpenClaw 2026.9.6 ends a silent run twice",
 test("an ordinary answer with no failure sends nothing", async (t) => {
   const { sock, lines } = fakeIntake(t);
   const reporter = createReporter({ socket: sock, quietMs: 30 });
-  reporter.onAgentEnd(succeeded("Hey Rakesh."), ctx);
+  reporter.onAgentEnd(succeeded("Hey Robin."), ctx);
   await sleep(120);
   assert.equal(lines.length, 0);
 });

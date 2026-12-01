@@ -127,7 +127,7 @@ curl -sI https://app.agentpod.dev                # 200, serves the console
 - `https://id.agentpod.dev` still serves Matrix (Synapse untouched).
 
 ## 9. Re-point node-agents (no more tunnel)
-On each fleet host (buddhimaan, superchotu, superprocess-remote-dev), install the
+On each fleet host (birch, hotel, india), install the
 agent as a service pointed at the public hub (replaces the P2 demo tunnel setup):
 ```bash
 # copy the linux binary + run, OR use the install script from the repo:
