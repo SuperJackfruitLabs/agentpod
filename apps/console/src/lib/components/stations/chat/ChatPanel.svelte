@@ -44,12 +44,20 @@
   import Conversation from "./Conversation.svelte";
   import PromptInput from "./PromptInput.svelte";
   import SessionHistory from "./SessionHistory.svelte";
+  import type { AcpSessionRow } from "$lib/api/acp";
 
   interface Props {
     stationId: string;
+    /**
+     * A session to open instead of the station's most recent live one — the session page
+     * (`/sessions/[id]`), which resolved the row already. Read once, at mount.
+     */
+    session?: AcpSessionRow;
+    /** Told which session is on screen whenever that changes (the session page keeps its URL on it). */
+    onSessionChange?: (sessionId: string | null) => void;
   }
 
-  let { stationId }: Props = $props();
+  let { stationId, session: openSession, onSessionChange }: Props = $props();
 
   /** The composer's draft, owned here so a failed prompt can be handed back. */
   let draft = $state("");
@@ -116,10 +124,16 @@
   });
 
   onMount(() => {
-    void chat.init();
+    void chat.init(openSession);
     // Unmount (including a tab switch that drops this panel) closes the socket
     // only — the session keeps running on the hub and is re-attached on return.
     return () => chat.destroy();
+  });
+
+  // Whatever moved it — the switcher, history, a new session, a resume, a send that created one.
+  $effect(() => {
+    const id = chat.session?.id ?? null;
+    onSessionChange?.(id);
   });
 
   /**

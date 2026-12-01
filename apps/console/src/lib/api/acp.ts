@@ -8,6 +8,8 @@
  *   GET    /api/stations/:id/acp/sessions[?limit&before]  → AcpSessionRow[]
  *   DELETE /api/acp/sessions/:sessionId                   → 204
  *   POST   /api/acp/sessions/:sessionId/resume {mode?}    → 201 AcpSessionRow
+ *   GET    /api/acp/sessions/:sessionId                   → AcpSessionContext (owner only, else 404)
+ *   GET    /api/acp/sessions/:sessionId/events?after=     → AcpSessionEventsPage (owner only, else 404)
  *
  * WS (mirrors terminal.ts):
  *   /api/acp/sessions/:sessionId/ws speaking AcpClientMsg / AcpServerMsg
@@ -17,7 +19,13 @@
  */
 
 import { AcpServerMsg as AcpServerMsgSchema } from "@agentpod/contract";
-import type { AcpSessionMode, CreateAcpSessionBody } from "@agentpod/contract";
+import type {
+  AcpEvent,
+  AcpSessionContext,
+  AcpSessionEventsPage,
+  AcpSessionMode,
+  CreateAcpSessionBody,
+} from "@agentpod/contract";
 import type {
   AcpClientMsg as ContractAcpClientMsg,
   AcpServerMsg as ContractAcpServerMsg,
@@ -95,6 +103,36 @@ export const resumeAcpSession = (sessionId: string, mode?: AcpSessionMode) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(mode ? { mode } : {}),
   });
+
+// ─── A session's own page (/sessions/[id]) ────────────────────────────────────
+
+/**
+ * One of the caller's own sessions, with its station and node. The hub answers 404 for anyone
+ * else's session, an unknown id and a malformed one alike (an `ApiError` with `status: 404`).
+ *
+ * The id comes from the address bar — a link out of a chat room — so it is encoded as ONE path
+ * segment: `..` or a `/` in it must not walk to a different route on the hub.
+ */
+export const getAcpSessionContext = (sessionId: string) =>
+  http<AcpSessionContext>(`/api/acp/sessions/${encodeURIComponent(sessionId)}`);
+
+/**
+ * Every stored event of one of the caller's own sessions, in seq order — the same events its
+ * socket replays — read a page at a time until the hub says there is no more.
+ */
+export async function readAcpSessionEvents(sessionId: string): Promise<AcpEvent[]> {
+  const path = `/api/acp/sessions/${encodeURIComponent(sessionId)}/events`;
+  const events: AcpEvent[] = [];
+  let after = 0;
+  for (;;) {
+    const page = await http<AcpSessionEventsPage>(`${path}?after=${after}`);
+    events.push(...page.events);
+    if (page.nextAfter === null) return events;
+    // A cursor that does not move would loop forever; that is a hub bug, not more pages.
+    if (page.nextAfter <= after) throw new Error("Couldn't read the whole transcript.");
+    after = page.nextAfter;
+  }
+}
 
 // ─── WebSocket client ─────────────────────────────────────────────────────────
 
