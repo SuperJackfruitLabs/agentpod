@@ -206,7 +206,7 @@ function answer(o, path, query = new URLSearchParams()) {
   if (own) {
     if (own[1] !== "as_1" || CHAT === "none") return null;
     if (own[2]) return { sessionId: "as_1", events: events(CHAT), nextAfter: null };
-    const a = AGENTS.find((x) => x.stationId === "st_annapurna");
+    const a = AGENTS.find((x) => x.stationId === session(CHAT).stationId);
     const st = station(a);
     return {
       session: session(CHAT),
