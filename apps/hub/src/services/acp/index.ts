@@ -38,6 +38,7 @@ export {
   HARNESS_PERMISSION_SCHEMA,
   PERMISSION_TTL_MS,
   canonicalJson,
+  carriesAttachments,
   harnessPermissionSubject,
   permissionDigest,
   permissionKindMeaning,

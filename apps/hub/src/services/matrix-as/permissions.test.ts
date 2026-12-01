@@ -22,6 +22,14 @@ describe("the question, as it arrives in the room", () => {
     expect(text).toMatch(/reply with the number/i);
   });
 
+  test("a request whose attachments only the card shows says a typed reply can only reject it", () => {
+    const text = permissionPrompt("Write src/main.ts", OPTIONS, { cardOnly: true });
+    expect(text).toContain("1. Allow once");
+    expect(text).toMatch(/attachments/);
+    expect(text).toMatch(/typed reply can reject it but not allow it/);
+    expect(permissionPrompt("Write src/main.ts", OPTIONS)).not.toMatch(/attachments/);
+  });
+
   test("says plainly when there is nothing to choose between", () => {
     // An empty numbered list waiting for an answer that cannot exist is worse
     // than admitting the room cannot serve this one.

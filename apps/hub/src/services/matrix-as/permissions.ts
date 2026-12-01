@@ -35,6 +35,13 @@ export interface PendingPermission {
   /** The seq of the `permission-request` event, which is how the answer is addressed. */
   requestSeq: number;
   options: PermissionOption[];
+  /**
+   * Set when the request carries an attachment that only its permission.v2 card shows (a resource
+   * link, an embedded resource): the prose a typed reply answers never showed it, so a typed reply
+   * may reject the request but not allow it: `approveIds` are its options whose ACP kind allows.
+   * Absent otherwise.
+   */
+  cardOnly?: { approveIds: readonly string[] };
 }
 
 /** Keyed by room: the operator answers where the question was asked. */
@@ -67,7 +74,7 @@ export function _pendingCountForTest(): number {
  * too — the operator is approving an action, and "1" alone would make the
  * transcript unreadable afterwards.
  */
-export function permissionPrompt(title: string, options: PermissionOption[]): string {
+export function permissionPrompt(title: string, options: PermissionOption[], opts: { cardOnly?: boolean } = {}): string {
   if (options.length === 0) {
     // Nothing to choose between. Say so rather than posting an empty list and
     // waiting for an answer that cannot exist.
@@ -81,5 +88,8 @@ export function permissionPrompt(title: string, options: PermissionOption[]): st
     ...lines,
     "",
     "Reply with the number, or the option's name.",
+    ...(opts.cardOnly
+      ? ["", "It carries attachments shown only on the card in an updated app, so a typed reply can reject it but not allow it."]
+      : []),
   ].join("\n");
 }
