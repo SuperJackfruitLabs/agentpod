@@ -10,6 +10,26 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.138 — 2026-12-01
+
+### Added
+
+- `fleet token --audience URL` prints a short-lived (300 s) Accounts access token for that
+  audience, exchanged with the device credential `fleet login` stored. Only the token goes to
+  stdout, and it refuses to write to a terminal, so it is for piping, for example
+  `fleet token --audience https://HOST | bench workspace remote-credential … --id-token-file - KEY`.
+- The console has an address for an agent session, `/sessions/<session id>`, and one for its
+  transcript. The station's chat panel attaches to that session, and the address follows the panel
+  when it moves to another session.
+
+### Changed
+
+- A harness permission's preview now shows every ACP tool-call attachment that can be shown word
+  for word, links and embedded resources included. Before, any attachment other than text or a
+  field marked the preview incomplete, and consumers withheld approval.
+- Test fixtures, the e2e harness, comments and runbook examples use neutral host, agent and
+  person names. Behaviour and configuration defaults are unchanged.
+
 ## v0.1.137 — 2026-11-30
 
 ### Upgrade notes
