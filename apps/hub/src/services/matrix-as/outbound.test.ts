@@ -1106,6 +1106,30 @@ describe("a permission request a client can render", () => {
     expect(pendingPermissionFor(ROOM)?.options.map((o) => o.name)).toEqual(["Allow", "Reject"]);
   });
 
+  test("a request with an attachment says in its prose that a typed reply can only reject it, and the room remembers that", async () => {
+    // What an attachment holds is shown on the permission.v2 card alone; the prose names only the
+    // tool and the options, so a typed number must not be able to allow it (inbound's typed path).
+    const withRecords: OutboundDeps = { ...deps(), permissionRecords: { record: async () => true, noteEvent: async () => {} } };
+    attachRoomToSession(SESSION, ROOM, AGENT, withRecords);
+    const request = permission(7);
+    const attachment = { type: "content", content: { type: "resource_link", uri: "https://library.example/a/1", name: "brief" } };
+    emit({ ...request, payload: { ...request.payload, toolCall: { title: "write /etc/hosts", content: [attachment] } } });
+    await settle();
+
+    expect(sent[0]?.body).toContain("1. Allow");
+    expect(sent[0]?.body).toMatch(/typed reply can reject it but not allow it/);
+    expect(pendingPermissionFor(ROOM)?.cardOnly).toBe(true);
+  });
+
+  test("a request with no attachment, or no permission.v2 card to show one, is unchanged", async () => {
+    const withRecords: OutboundDeps = { ...deps(), permissionRecords: { record: async () => true, noteEvent: async () => {} } };
+    attachRoomToSession(SESSION, ROOM, AGENT, withRecords);
+    emit(permission(7));
+    await settle();
+    expect(sent[0]?.body).not.toMatch(/typed reply/);
+    expect(pendingPermissionFor(ROOM)).not.toHaveProperty("cardOnly");
+  });
+
   test("a permission answered anywhere settles the room's record", async () => {
     const settled: Array<{ sessionId: string; payload: unknown }> = [];
     const withSettle: OutboundDeps = {

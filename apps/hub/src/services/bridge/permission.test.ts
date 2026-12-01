@@ -164,7 +164,7 @@ describe("a board-dispatched permission carries its meanings and subject (charte
       toolCall: { ...PAYLOAD.toolCall, content: [{ type: "content", content: { type: "resource_link", uri: "https://library.example/a/art_1", name: "The brief" } }] },
     };
     const subject = boardPermissionSubject("acps_x", 3, attached, "2026-11-07T10:00:00.000Z");
-    expect(subject.preview).toContainEqual({ type: "link", label: "The brief", url: "https://library.example/a/art_1" });
+    expect(subject.preview).toContainEqual({ type: "link", label: "https://library.example/a/art_1", url: "https://library.example/a/art_1" });
     expect(subject.preview_complete).toBe(true);
   });
 

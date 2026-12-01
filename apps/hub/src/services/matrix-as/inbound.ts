@@ -711,7 +711,7 @@ export async function handleRoomMessage(rawEvent: InboundEvent, deps: InboundDep
     // A recorded request is answered under the same checks as permission.answer.v2 — the preview
     // rule included — and claimed before the agent is answered (`answerTypedPermission`).
     if (gate) {
-      const out = await answerTypedPermission(gate, optionId, { roomId: room.roomId, sessionId: waiting.sessionId, answerer }, permissionDeps);
+      const out = await answerTypedPermission(gate, optionId, { roomId: room.roomId, sessionId: waiting.sessionId, answerer }, permissionDeps, waiting);
       log.info("permission answer from a room", { principalId, room: room.roomId, optionId, status: out.status });
       return;
     }

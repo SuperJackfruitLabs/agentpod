@@ -128,8 +128,9 @@ describe("permission.v2 — the wire", () => {
       },
     };
     const subject = must(harnessPermission(SESSION, 4, attached, AT)).subject;
-    expect(subject.preview).toContainEqual({ type: "link", label: "The brief", url: "https://library.example/a/art_1" });
-    expect(subject.preview).toContainEqual({ type: "field", label: "brief.md", value: "file:///srv/brief.md" });
+    expect(subject.preview).toContainEqual({ type: "link", label: "https://library.example/a/art_1", url: "https://library.example/a/art_1" });
+    expect(subject.preview).toContainEqual({ type: "field", label: "Title", value: "The brief" });
+    expect(subject.preview).toContainEqual({ type: "field", label: "Address", value: "file:///srv/brief.md" });
     expect(subject.preview.filter((b) => b.type === "link")).toHaveLength(1);
     expect(subject.preview_complete).toBe(true);
   });

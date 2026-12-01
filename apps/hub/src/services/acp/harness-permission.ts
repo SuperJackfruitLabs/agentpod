@@ -76,23 +76,19 @@ export type PermissionPreviewBlock =
 const FIELD_MAX = 200;
 
 /**
- * The longest address drawn as a link. The contract allows 4000, but SuperMessage draws a link of
- * at most 2048 characters (`custom_events::safe_url`) and calls a preview holding a longer one
- * incomplete, which withholds approval. A longer address is shown as text instead: whole, and not
- * clickable.
- */
-const LINK_MAX = 2048;
-
-/**
- * Can every consumer draw this as a link, exactly as sent? An absolute `https://` address with a
- * host, printable ASCII without space, `<` or `>`, within `LINK_MAX`. Anything else (`http:`,
- * `file:`, a custom scheme, a bidi override, an internationalised host not punycoded) would be
- * refused as a link and is shown verbatim as text instead, never rewritten.
+ * Is this an address every consumer draws as a link exactly as sent, and one that says plainly
+ * where it goes? An absolute `https://` URL with a host, printable ASCII without space, `<`, `>`
+ * or `\`, already in canonical form (the WHATWG parser gives back the same string, so no client
+ * can read a different host into it), with no userinfo (`https://docs.example@evil.example/` goes to
+ * `evil.example`), and no second address inside it (`…#https://other.example/`). Anything else
+ * (`http:`, `file:`, a custom scheme, a bidi override, an unpunycoded host) is not drawn as a link;
+ * the preview shows it verbatim as text instead, never rewritten.
  */
 export function isDrawableLink(url: string): boolean {
-  if (url.length > LINK_MAX || !/^https:\/\/[\x21-\x7e]+$/.test(url) || /[<>]/.test(url)) return false;
+  if (!/^https:\/\/[\x21-\x7e]+$/.test(url) || /[<>\\]/.test(url) || url.indexOf("://", "https://".length) !== -1) return false;
   try {
-    return new URL(url).hostname !== "";
+    const u = new URL(url);
+    return u.href === url && u.hostname !== "" && u.username === "" && u.password === "";
   } catch {
     return false;
   }
@@ -102,26 +98,44 @@ export function isDrawableLink(url: string): boolean {
 const valueBlock = (label: string, value: string): PermissionPreviewBlock =>
   value.length <= FIELD_MAX ? { type: "field", label, value } : { type: "text", label, text: value };
 
-/** An address: a link when every consumer can draw it, else the address verbatim. */
-const uriBlock = (label: string, uri: string): PermissionPreviewBlock =>
-  isDrawableLink(uri) ? { type: "link", label, url: uri } : valueBlock(label, uri);
+/**
+ * An address. A link only when its label can be the address itself: SuperMessage's iOS and Android
+ * cards draw a link as its label alone, so any other label would let a title stand in for where the
+ * link goes. An address that is not a drawable link, or too long to be a label, is shown verbatim.
+ */
+const addressBlock = (uri: string): PermissionPreviewBlock =>
+  uri.length <= FIELD_MAX && isDrawableLink(uri) ? { type: "link", label: uri, url: uri } : valueBlock("Address", uri);
 
 const nonEmpty = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+/** An ACP content block that only the card shows: a resource link, or an embedded resource. */
+const isAttachment = (c: unknown): boolean => isRecord(c) && (c.type === "resource_link" || c.type === "resource");
+
+/**
+ * Does this tool call carry an attachment (a resource link or an embedded resource)? The prose a
+ * room reads names only the tool and the options, so what an attachment holds is seen on the card
+ * alone — and a typed reply, which answers the prose, may reject such a request but not allow it.
+ */
+export function carriesAttachments(toolCall: unknown): boolean {
+  const content = isRecord(toolCall) && Array.isArray(toolCall.content) ? toolCall.content : [];
+  return content.some((item) => isRecord(item) && item.type === "content" && isAttachment(item.content));
+}
 
 /**
  * An ACP content block (`ToolCallContent` `{type:"content"}`'s `content`) as preview blocks, or
  * null when it cannot be shown verbatim at permission time: an image, audio, a binary resource, a
- * kind this does not know, or one missing what ACP requires.
+ * kind this does not know, or one missing what ACP requires. Labels are fixed words; every value
+ * the agent sent is a field or text value, so no label is ever too long to carry.
  */
 function contentBlockPreview(c: Record<string, unknown>): PermissionPreviewBlock[] | null {
   if (c.type === "text" && typeof c.text === "string") return [{ type: "text", label: "Detail", text: c.text }];
   if (c.type === "resource_link" && typeof c.uri === "string" && typeof c.name === "string") {
-    // How an agent attaches an artifact or any other reference: where it points, and all it says
-    // about it.
+    // How an agent attaches an artifact or any other reference: where it points first, then all
+    // it says about it.
+    const blocks: PermissionPreviewBlock[] = [addressBlock(c.uri)];
     const title = nonEmpty(c.title);
-    const name = nonEmpty(c.name);
-    const blocks: PermissionPreviewBlock[] = [uriBlock(title ?? name ?? "Link", c.uri)];
-    if (title !== null && name !== null && title !== name) blocks.push(valueBlock("Name", name));
+    if (title !== null && title !== c.name) blocks.push(valueBlock("Title", title));
+    blocks.push(valueBlock("Name", c.name));
     const description = nonEmpty(c.description);
     if (description !== null) blocks.push({ type: "text", label: "Description", text: description });
     const mimeType = nonEmpty(c.mimeType);
@@ -130,10 +144,8 @@ function contentBlockPreview(c: Record<string, unknown>): PermissionPreviewBlock
     return blocks;
   }
   if (c.type === "resource" && isRecord(c.resource) && typeof c.resource.uri === "string" && typeof c.resource.text === "string") {
-    const { uri, text } = c.resource;
-    // Labelled by its address; an address too long for a label is shown on its own first.
-    const blocks: PermissionPreviewBlock[] =
-      uri.length <= FIELD_MAX ? [{ type: "text", label: uri, text }] : [uriBlock("Resource", uri), { type: "text", label: "Resource", text }];
+    // Marked as a resource, so a file's contents attached for reference cannot pass for a diff.
+    const blocks: PermissionPreviewBlock[] = [valueBlock("Resource", c.resource.uri), { type: "text", label: "Resource text", text: c.resource.text }];
     const mimeType = nonEmpty(c.resource.mimeType);
     if (mimeType !== null) blocks.push(valueBlock("Type", mimeType));
     return blocks;
@@ -141,27 +153,40 @@ function contentBlockPreview(c: Record<string, unknown>): PermissionPreviewBlock
   return null;
 }
 
-/** One ACP `ToolCallContent` item as preview blocks, or null when it cannot be shown. */
+/** " (before)": a diff's replaced text is labelled `<path> (before)` when that fits a label. */
+const BEFORE = " (before)";
+
+/**
+ * One ACP `ToolCallContent` item (`content | diff | terminal` in the pinned
+ * `@agentclientprotocol/sdk`) as preview blocks, or null when it cannot be shown.
+ */
 function toolCallContentPreview(item: unknown): PermissionPreviewBlock[] | null {
   if (!isRecord(item)) return null;
   if (item.type === "diff" && typeof item.path === "string" && typeof item.newText === "string") {
     // The new text first, so a bounded surface keeps what will be written; then what it replaces.
-    const blocks: PermissionPreviewBlock[] = [{ type: "text", label: item.path, text: item.newText }];
-    if (typeof item.oldText === "string") blocks.push({ type: "text", label: `${item.path} (before)`, text: item.oldText });
+    // A path too long for a label is shown whole on its own, under fixed labels.
+    const fits = item.path.length <= FIELD_MAX;
+    const blocks: PermissionPreviewBlock[] = fits
+      ? [{ type: "text", label: item.path, text: item.newText }]
+      : [{ type: "text", label: "File", text: item.path }, { type: "text", label: "After", text: item.newText }];
+    if (typeof item.oldText === "string") {
+      const label = item.path.length + BEFORE.length <= FIELD_MAX ? `${item.path}${BEFORE}` : "Before";
+      blocks.push({ type: "text", label, text: item.oldText });
+    }
     return blocks;
   }
   if (item.type === "content" && isRecord(item.content)) return contentBlockPreview(item.content);
-  if (item.type === "session" && typeof item.sessionId === "string") return [valueBlock("Session", item.sessionId)];
-  // A terminal's output does not exist yet when permission is asked; nothing is invented for it.
+  // A terminal's output does not exist yet when permission is asked, and a kind this does not know
+  // cannot be shown as sent; nothing is invented for either.
   return null;
 }
 
 /**
  * The preview blocks a person must see before approving (charter §5): the tool's title and kind,
  * its command or raw input, every content item ACP lets a harness attach that can be shown
- * verbatim — each diff's new and replaced text, text, a resource link (an `https` address as a
- * link, any other address as text), a text resource, a session reference — and the locations it
- * touches. `drawn` is false when the tool call carries something this cannot show (a terminal, an
+ * verbatim — each diff's new and replaced text, text, a resource link (a plain `https` address
+ * as a link labelled with itself, any other address as text), a text resource — and the locations
+ * it touches. `drawn` is false when the tool call carries something this cannot show (a terminal, an
  * image, audio, a binary resource, a kind it does not know): the preview is then incomplete
  * however short it is. A value too long for a field is shown whole as text. Unbounded otherwise:
  * each surface bounds it for its own wire, and anything it cuts makes the preview incomplete.
@@ -242,3 +267,4 @@ export function requestedAt(createdAt: unknown): Date {
   const at = typeof createdAt === "string" ? Date.parse(createdAt) : Number.NaN;
   return Number.isNaN(at) ? new Date() : new Date(at);
 }
+

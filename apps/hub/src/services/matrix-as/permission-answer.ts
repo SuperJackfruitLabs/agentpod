@@ -48,6 +48,7 @@ export type PermissionAnswerRefusal =
   | "not-pending"
   | "expired"
   | "preview-incomplete"
+  | "card-only"
   | "agent-refused";
 
 export type PermissionAnswerOutcome = { status: "answered"; requestId: string } | { status: "refused"; reason: PermissionAnswerRefusal };
@@ -82,6 +83,8 @@ const TEXT: Record<Exclude<PermissionAnswerRefusal, "not-an-answer" | "reference
   expired: "That permission request has expired, so it can no longer be answered. Nothing was sent to the agent.",
   "preview-incomplete":
     "The card could not show everything this would allow, so it cannot be allowed from here. Answer it in the console. Nothing was sent to the agent.",
+  "card-only":
+    "This request carries attachments shown only on the card, so a typed reply cannot allow it. Allow it from the card in an updated app, or in the console. Nothing was sent to the agent.",
 };
 
 const WHERE: Record<PermissionVia, string> = { room: "here", console: "in the console", board: "on the board", editor: "in the editor" };
@@ -245,13 +248,16 @@ export async function typedPermissionGate(
 /**
  * A typed answer to a recorded request, under the same checks as permission.answer.v2: the option
  * must be one it offered, an approval is refused when the card could not show everything, and the
- * row is claimed before the agent is answered, then closed naming who answered.
+ * row is claimed before the agent is answered, then closed naming who answered. One check more: a
+ * typed reply answers the prose, which never shows an attachment, so when the request carries one
+ * (`typed.cardOnly`, the pending request's own flag) a typed reply may reject it but not allow it.
  */
 export async function answerTypedPermission(
   record: PermissionRecord,
   optionId: string,
   ctx: PermissionAnswerContext,
   deps: PermissionAnswerDeps,
+  typed: { cardOnly?: boolean } = {},
 ): Promise<PermissionAnswerOutcome> {
   const option = record.options.find((o) => o.id === optionId);
   if (!option) {
@@ -261,6 +267,10 @@ export async function answerTypedPermission(
   if (option.meaning === "approve" && !record.previewComplete) {
     await deps.say(TEXT["preview-incomplete"]);
     return { status: "refused", reason: "preview-incomplete" };
+  }
+  if (option.meaning === "approve" && typed.cardOnly === true) {
+    await deps.say(TEXT["card-only"]);
+    return { status: "refused", reason: "card-only" };
   }
   return deliver(record, optionId, ctx, deps);
 }
