@@ -126,6 +126,12 @@ describe("a resource link: how an agent attaches an artifact or any reference", 
       "https://[::ffff:127.0.0.1]/",
       "https://a.example,evil.example/",
       "https://a.example;b/",
+      // A host of anything but letters, digits, dots and hyphens (or an IPv6 literal): SuperMessage
+      // refuses it as a link, and a link it cannot draw would withhold approval.
+      "https://a_b.example/",
+      "https://a~b.example/",
+      "https://a\"b.example/",
+      "https://a{b}.example/",
       "https://x.example:port/r",
     ]) {
       expect(isDrawableLink(uri)).toBe(false);

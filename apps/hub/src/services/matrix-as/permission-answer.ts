@@ -32,7 +32,7 @@ import {
   type ParsedPermissionAnswer,
   type PermissionOutcome,
 } from "@superjackfruitlabs/treaty-matrix-events";
-import { clearPendingPermission, matchPermissionAnswer, pendingPermissionFor } from "./permissions";
+import { clearPendingPermission, matchPermissionAnswer, pendingPermissionFor, type PendingPermission } from "./permissions";
 
 const log = createLogger("matrix-permissions");
 
@@ -257,7 +257,7 @@ export async function answerTypedPermission(
   optionId: string,
   ctx: PermissionAnswerContext,
   deps: PermissionAnswerDeps,
-  typed: { cardOnly?: boolean } = {},
+  typed: Pick<PendingPermission, "cardOnly"> = {},
 ): Promise<PermissionAnswerOutcome> {
   const option = record.options.find((o) => o.id === optionId);
   if (!option) {
@@ -268,11 +268,21 @@ export async function answerTypedPermission(
     await deps.say(TEXT["preview-incomplete"]);
     return { status: "refused", reason: "preview-incomplete" };
   }
-  if (option.meaning === "approve" && typed.cardOnly === true) {
+  if (option.meaning === "approve" && typed.cardOnly !== undefined) {
     await deps.say(TEXT["card-only"]);
     return { status: "refused", reason: "card-only" };
   }
   return deliver(record, optionId, ctx, deps);
+}
+
+/**
+ * The same card-only rule for a typed answer to a request with no record (recording failed): the
+ * option's ACP kind, as the room remembered it, decides. True when it was refused and said so.
+ */
+export async function refusedAsCardOnly(waiting: PendingPermission, optionId: string, deps: Pick<PermissionAnswerDeps, "say">): Promise<boolean> {
+  if (!waiting.cardOnly?.approveIds.includes(optionId)) return false;
+  await deps.say(TEXT["card-only"]);
+  return true;
 }
 
 /**

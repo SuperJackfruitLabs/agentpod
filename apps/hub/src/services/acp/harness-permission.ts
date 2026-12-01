@@ -78,8 +78,12 @@ const FIELD_MAX = 200;
 /** The longest address SuperMessage draws as a link (`custom_events::safe_url`). */
 const LINK_MAX = 2048;
 
-/** Sub-delims (RFC 3986): WHATWG keeps them in a host, so `a.example,evil.example` parses as one. */
-const HOST_SUB_DELIMS = /[!$&'()*+,;=]/;
+/**
+ * A written host SuperMessage draws: letters, digits, dots and hyphens, or an IPv6 literal. WHATWG
+ * keeps far more in a host (`a.example,evil.example`, `a_b.example`, `a{b}.example` parse as one),
+ * and a link SuperMessage refuses would leave the preview incomplete.
+ */
+const PLAIN_HOST = /^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$/;
 
 /**
  * The host a URL's raw authority names: its optional `:port` stripped, an IPv6 literal kept with
@@ -102,7 +106,8 @@ function rawHost(authority: string): string | null {
  * treaty's schema carries (`^https?://[^\s<>]+$`): a lower-case `https://` URL of printable ASCII
  * without space, `<`, `>` or `\`, at most 2048 characters, whose raw authority is non-empty, has no
  * `@` (userinfo: `https://docs.example@evil.example/` goes to `evil.example`), and — port stripped,
- * lower-cased — IS the host the WHATWG parser reads, with no sub-delims in it. That refuses a host
+ * lower-cased — is only letters, digits, dots and hyphens (or an IPv6 literal) and IS the host the
+ * WHATWG parser reads. That refuses a host
  * that is percent-encoded (`%65vil.example`), IPv4 shorthand (`2130706433`, `0x7f.1`) or otherwise
  * not what it looks like. The path, query and fragment may hold anything else printable: the link's
  * label is the whole address (see `addressBlock`). Anything refused is shown verbatim as text.
@@ -112,10 +117,10 @@ export function isDrawableLink(url: string): boolean {
   if (url.length > LINK_MAX || !/^https:\/\/[\x21-\x7e]+$/.test(url) || /[<>\\]/.test(url)) return false;
   const authority = url.slice(scheme.length).split(/[/?#]/, 1)[0] ?? "";
   if (authority === "" || authority.includes("@")) return false;
-  const host = rawHost(authority);
-  if (host === null || host === "" || HOST_SUB_DELIMS.test(host)) return false;
+  const host = rawHost(authority)?.toLowerCase() ?? "";
+  if (!PLAIN_HOST.test(host)) return false;
   try {
-    return new URL(url).hostname === host.toLowerCase();
+    return new URL(url).hostname === host;
   } catch {
     return false;
   }

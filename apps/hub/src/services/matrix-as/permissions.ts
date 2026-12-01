@@ -38,9 +38,10 @@ export interface PendingPermission {
   /**
    * Set when the request carries an attachment that only its permission.v2 card shows (a resource
    * link, an embedded resource): the prose a typed reply answers never showed it, so a typed reply
-   * may reject the request but not allow it. Absent otherwise.
+   * may reject the request but not allow it: `approveIds` are its options whose ACP kind allows.
+   * Absent otherwise.
    */
-  cardOnly?: true;
+  cardOnly?: { approveIds: readonly string[] };
 }
 
 /** Keyed by room: the operator answers where the question was asked. */
