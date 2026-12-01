@@ -16,7 +16,7 @@ func fullStatus(key, execution string, pad int) []byte {
 	for i := range 50 {
 		certs = append(certs, fmt.Sprintf(`{"serial":"%d","key":"cp_%064x","bench_id":"%032x","lease_id":"%032x","generation":1,"execution_id":"%032x","holder":"cp_%064x","fingerprint":"SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG","issued_at":"2026-11-30T10:00:00Z","valid_before":"2026-11-30T10:15:00Z","mode":"read","grant_id":"%032x","principal":"%s"}`,
 			7000000000000000000+i, i, i, i, i, i, i, principal))
-		sessions = append(sessions, fmt.Sprintf(`{"id":%d,"serial":"%d","key":"cp_%064x","bench_id":"%032x","fingerprint":"SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG","source":"100.117.226.100:60472","kind":"exec","access":"read","grant_id":"%032x","principal":"%s","command_name":"git","started_at":"2026-11-30T10:00:00Z","ended_at":"2026-11-30T10:00:01Z","bytes_in":0,"bytes_out":27,"end_reason":"exit"}`,
+		sessions = append(sessions, fmt.Sprintf(`{"id":%d,"serial":"%d","key":"cp_%064x","bench_id":"%032x","fingerprint":"SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG","source":"192.0.2.100:60472","kind":"exec","access":"read","grant_id":"%032x","principal":"%s","command_name":"git","started_at":"2026-11-30T10:00:00Z","ended_at":"2026-11-30T10:00:01Z","bytes_in":0,"bytes_out":27,"end_reason":"exit"}`,
 			i+1, 7000000000000000000+i, i, i, i, principal))
 	}
 	remote := fmt.Sprintf(`{"key":%q,"bench_id":"%032x","holder":"cp_%064x","lease_id":"%032x","execution_id":%q,"generation":1}`, key, 1, 1, 1, execution)
