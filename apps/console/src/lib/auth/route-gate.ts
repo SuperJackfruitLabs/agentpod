@@ -15,3 +15,17 @@ export function showConnecting(s: {
   if (s.isInitializing || s.autoSigningIn) return true;
   return !s.isPublicRoute && !s.isAuthenticated;
 }
+
+/**
+ * `/login`, carrying where the visitor was going so it can send them back after sign-in.
+ *
+ * The silent sign-in already returns to the address it started from; this is for the other way
+ * in, when the guard has to show `/login` (no plane, an explicit sign-out, a sign-in that failed).
+ * Without it, a link into the console (a session from a chat room) signed the visitor in and then
+ * dropped them on the home page. `/login` reads it back through `resolveReturnTo`, which only
+ * accepts this console's own paths.
+ */
+export function loginPath(returnTo: string): string {
+  if (!returnTo || returnTo === "/") return "/login";
+  return `/login?redirect=${encodeURIComponent(returnTo)}`;
+}

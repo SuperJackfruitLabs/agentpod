@@ -119,6 +119,43 @@ export const AcpEvent = z.object({
 });
 export type AcpEvent = z.infer<typeof AcpEvent>;
 
+// ─── A session's own page in the console ────────────────────────────────────
+
+// The console's addressable session (`/sessions/<id>`) and its transcript
+// (`/sessions/<id>/transcript`). The address carries only the session id, so the
+// hub resolves the rest after sign-in, and only for the session's owner: anyone
+// else, an unknown id and a malformed one all get the same 404.
+
+/** GET /api/acp/sessions/:sessionId — one of the caller's own sessions, in its station's context. */
+export const AcpSessionContext = z.object({
+  session: AcpSessionRow,
+  /** Null when the station has since been removed: the transcript outlives it. */
+  station: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      harness: z.string(),
+      nodeId: z.string(),
+      capabilities: z.array(z.string()),
+    })
+    .nullable(),
+  /** Null with the station, or when its node is gone. */
+  node: z.object({ id: z.string(), name: z.string() }).nullable(),
+});
+export type AcpSessionContext = z.infer<typeof AcpSessionContext>;
+
+/**
+ * GET /api/acp/sessions/:sessionId/events?after=&limit= — one page of a session's stored
+ * events, in seq order, the same events its socket replays.
+ */
+export const AcpSessionEventsPage = z.object({
+  sessionId: z.string(),
+  events: z.array(AcpEvent),
+  /** Pass as `after` for the next page; null when this page reached the end. */
+  nextAfter: z.number().int().nullable(),
+});
+export type AcpSessionEventsPage = z.infer<typeof AcpSessionEventsPage>;
+
 // ─── Turn error ─────────────────────────────────────────────────────────────
 
 // What went wrong in a turn, in one shape whichever harness failed. The six

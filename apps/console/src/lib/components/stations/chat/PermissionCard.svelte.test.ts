@@ -152,3 +152,22 @@ test("answered card no longer shows the awaiting-approval dot", () => {
   expect(queryByText("awaiting approval")).toBeNull();
   expect(container.querySelector(".motion-safe\\:animate-pulse")).toBeNull();
 });
+
+// ── Read-only (the transcript page) ──────────────────────────────────────────
+
+test("read-only: no answer buttons, the options it offered, and where to answer it", () => {
+  const { queryAllByRole, getByRole, getByText } = render(PermissionCard, {
+    props: { item: permissionItem(), answerHref: "/sessions/acps_1" },
+  });
+
+  expect(queryAllByRole("button")).toHaveLength(0);
+  expect(getByText("Allow once · Always allow · Reject")).toBeTruthy();
+  const link = getByRole("link", { name: "Answer it on the session page" });
+  expect(link.getAttribute("href")).toBe("/sessions/acps_1");
+});
+
+test("read-only without a link still offers nothing to click", () => {
+  const { queryAllByRole } = render(PermissionCard, { props: { item: permissionItem() } });
+  expect(queryAllByRole("button")).toHaveLength(0);
+  expect(queryAllByRole("link")).toHaveLength(0);
+});

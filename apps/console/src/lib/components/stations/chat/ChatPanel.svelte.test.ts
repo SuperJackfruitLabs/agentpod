@@ -983,3 +983,47 @@ test("unmount closes the socket but never ends the session", async () => {
   expect(u.ws.readyState).toBe(3);
   expect(end).not.toHaveBeenCalled();
 });
+
+// ─── The session page: open a given session, report which is on screen ───────
+
+test("a `session` prop opens that session, and the panel answers its permission over the socket", async () => {
+  const asked = row({ id: "s-asked", status: "waiting" });
+  vi.spyOn(api, "listAcpSessions").mockResolvedValue([row({ id: "s-live" }), asked]);
+  const onSessionChange = vi.fn<(id: string | null) => void>();
+  const u = render(ChatPanel, { props: { stationId: "st1", session: asked, onSessionChange } });
+  await waitFor(() => expect(MockWebSocket.latest()).toBeTruthy());
+  const ws = MockWebSocket.latest();
+  if (!ws) throw new Error("the panel opened no socket");
+  expect(ws.url).toContain("/api/acp/sessions/s-asked/ws");
+
+  ws.open();
+  ws.fireMessage({ t: "session", session: asked });
+  ws.fireMessage({
+    t: "event",
+    event: {
+      ...ev(1, "permission-request", {
+        toolCall: { toolCallId: "t1", title: "edit README.md" },
+        options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }],
+      }),
+      sessionId: "s-asked",
+    },
+  });
+  ws.fireMessage({ t: "replay-done", lastSeq: 1 });
+  await tick();
+
+  await fireEvent.click(u.getByRole("button", { name: "Allow" }));
+  expect(ws.frames()).toContainEqual({ t: "permission-answer", requestSeq: 1, optionId: "allow" });
+  expect(onSessionChange).toHaveBeenLastCalledWith("s-asked");
+});
+
+test("onSessionChange follows a new session started from the header", async () => {
+  const asked = row({ id: "s-asked" });
+  vi.spyOn(api, "listAcpSessions").mockResolvedValue([asked]);
+  vi.spyOn(api, "createAcpSession").mockResolvedValue(row({ id: "s-new" }));
+  const onSessionChange = vi.fn<(id: string | null) => void>();
+  const u = render(ChatPanel, { props: { stationId: "st1", session: asked, onSessionChange } });
+  await waitFor(() => expect(onSessionChange).toHaveBeenLastCalledWith("s-asked"));
+
+  await fireEvent.click(u.getByRole("button", { name: "New session" }));
+  await waitFor(() => expect(onSessionChange).toHaveBeenLastCalledWith("s-new"));
+});

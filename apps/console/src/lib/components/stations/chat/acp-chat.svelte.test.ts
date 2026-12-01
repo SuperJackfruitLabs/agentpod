@@ -186,6 +186,66 @@ test("init attaches a live session that sits past the hub's default page", async
   expect(MockWebSocket.latest()!.url).toContain("/api/acp/sessions/alive/ws");
 });
 
+// ─── init on a given session: the session page (/sessions/[id]) ──────────────
+
+test("init(row) attaches THAT session, not the station's most recent live one", async () => {
+  const live = row({ id: "s-live", status: "idle" });
+  const asked = row({ id: "s-asked", status: "waiting", lastEventAt: "2026-08-01T00:00:00.000Z" });
+  vi.spyOn(api, "listAcpSessions").mockResolvedValue([live, asked]);
+
+  const chat = new AcpChat("st1");
+  await chat.init(asked);
+
+  expect(chat.session?.id).toBe("s-asked");
+  expect(MockWebSocket.instances).toHaveLength(1);
+  expect(MockWebSocket.latest()?.url).toContain("/api/acp/sessions/s-asked/ws");
+  // The switcher still offers the station's other sessions.
+  expect(chat.sessions.map((s) => s.id)).toEqual(["s-live", "s-asked"]);
+});
+
+test("init(row) attaches an ended session too: its transcript is worth reading", async () => {
+  const ended = row({ id: "s-old", status: "ended" });
+  vi.spyOn(api, "listAcpSessions").mockResolvedValue([row({ id: "s-live" }), ended]);
+
+  const chat = new AcpChat("st1");
+  await chat.init(ended);
+
+  expect(chat.session?.id).toBe("s-old");
+  expect(MockWebSocket.latest()?.url).toContain("/api/acp/sessions/s-old/ws");
+});
+
+test("init(row) attaches a session older than the deepest page the list returns", async () => {
+  // The page resolved the row itself (GET /api/acp/sessions/:id), so it need not be in the list.
+  const old = row({ id: "s-ancient", status: "ended" });
+  vi.spyOn(api, "listAcpSessions").mockResolvedValue([row({ id: "s-live" })]);
+
+  const chat = new AcpChat("st1");
+  await chat.init(old);
+
+  expect(chat.session?.id).toBe("s-ancient");
+  expect(chat.sessions.map((s) => s.id)).toContain("s-ancient");
+});
+
+test("init(row) still attaches when the list fails: the row is already in hand", async () => {
+  vi.spyOn(api, "listAcpSessions").mockRejectedValue(new Error("Couldn't reach the hub."));
+
+  const chat = new AcpChat("st1");
+  await chat.init(row({ id: "s-asked" }));
+
+  expect(chat.session?.id).toBe("s-asked");
+  expect(MockWebSocket.latest()?.url).toContain("/api/acp/sessions/s-asked/ws");
+});
+
+test("init(row) for a session on another station is refused, never attached", async () => {
+  vi.spyOn(api, "listAcpSessions").mockResolvedValue([row({ id: "s-live" })]);
+
+  const chat = new AcpChat("st1");
+  await chat.init(row({ id: "s-elsewhere", stationId: "st2" }));
+
+  expect(chat.session?.id).not.toBe("s-elsewhere");
+  expect(MockWebSocket.instances.every((ws) => !ws.url.includes("s-elsewhere"))).toBe(true);
+});
+
 // ─── (b) init: only ended sessions → idle, no socket ─────────────────────────
 
 test("init with only ended sessions stays idle without opening a socket", async () => {
