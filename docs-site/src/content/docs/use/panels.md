@@ -126,6 +126,23 @@ Where a station has a chat identity, talking to the agent is messaging it. See
 [Stations](/use/stations/#matrix-identity) for the two identity modes, and
 [Talking to an agent in a room](/use/rooms/) for what else arrives there.
 
+### A session's own page
+
+Every agent session has an address in the console: `/sessions/<session id>` shows it on its
+station, with its status, a pending permission you can answer, and links to the agent and its
+node; `/sessions/<session id>/transcript` is the whole conversation, every tool call included, to
+read. The address names only the session. The console works out the station and node after you
+sign in, and only for the session's owner: a session is its owner's, a workspace admin's
+included, so anyone else, like an id that does not exist, is told it is not there. A visit while
+signed out goes through sign-in and comes back to the same address.
+
+```
+GET /api/acp/sessions/:sessionId                        the session, its station and its node
+GET /api/acp/sessions/:sessionId/events?after=&limit=   its stored events, in seq order (up to 1000 a page)
+```
+
+Both answer 404 for a session that is not yours, in the workspace you are signed in to.
+
 ## Skills
 
 What this station actually has (`POST /api/stations/:id/skills/inventory`, which needs the

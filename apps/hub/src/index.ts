@@ -96,6 +96,7 @@ import { nodePostureRoutes } from './routes/node-posture.ts';
 import { runtimeCallbackRoutes } from './routes/runtime-callback.ts';
 // ACP session routes (REST session management + console session WebSocket)
 import { stationAcpRoutes } from './routes/station-acp.ts';
+import { acpSessionViewRoutes } from './routes/acp-session-view.ts';
 import { acpProxyRouter } from './routes/acp-proxy.ts';
 // Middleware
 import { activityLoggerMiddleware } from './middleware/activity-logger.ts';
@@ -352,6 +353,7 @@ const app = new Hono()
   .route('/api', nodePostureRoutes)                        // POST /api/nodes/:id/posture/scan
   .route('/public', runtimeCallbackRoutes)                 // POST /public/runtimes/:id/state
   .route('/api', stationAcpRoutes)                         // POST/GET /api/stations/:id/acp/sessions, WS /api/acp/sessions/:sessionId/ws
+  .route('/api', acpSessionViewRoutes)                     // GET /api/acp/sessions/:sessionId[/events] — the console's session pages, owner only
   .route('/api', acpProxyRouter);                          // WS /api/acp/proxy — Doors: an editor's stdio, piped by `apn acp`
 
 // ── The Matrix push gateway ──────────────────────────────────────────────────
