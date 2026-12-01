@@ -75,20 +75,47 @@ export type PermissionPreviewBlock =
 /** The contract's bound on a field's value and on any label (`$defs/previewBlock`). */
 const FIELD_MAX = 200;
 
+/** The longest address SuperMessage draws as a link (`custom_events::safe_url`). */
+const LINK_MAX = 2048;
+
+/** Sub-delims (RFC 3986): WHATWG keeps them in a host, so `a.example,evil.example` parses as one. */
+const HOST_SUB_DELIMS = /[!$&'()*+,;=]/;
+
 /**
- * Is this an address every consumer draws as a link exactly as sent, and one that says plainly
- * where it goes? An absolute `https://` URL with a host, printable ASCII without space, `<`, `>`
- * or `\`, already in canonical form (the WHATWG parser gives back the same string, so no client
- * can read a different host into it), with no userinfo (`https://docs.example@evil.example/` goes to
- * `evil.example`), and no second address inside it (`…#https://other.example/`). Anything else
- * (`http:`, `file:`, a custom scheme, a bidi override, an unpunycoded host) is not drawn as a link;
- * the preview shows it verbatim as text instead, never rewritten.
+ * The host a URL's raw authority names: its optional `:port` stripped, an IPv6 literal kept with
+ * its brackets. Null when what follows the host is not a port.
+ */
+function rawHost(authority: string): string | null {
+  if (authority.startsWith("[")) {
+    const end = authority.indexOf("]");
+    if (end === -1) return null;
+    return /^(:\d*)?$/.test(authority.slice(end + 1)) ? authority.slice(0, end + 1) : null;
+  }
+  const colon = authority.lastIndexOf(":");
+  if (colon === -1) return authority;
+  return /^\d*$/.test(authority.slice(colon + 1)) ? authority.slice(0, colon) : null;
+}
+
+/**
+ * Is this an address that every consumer draws as a link exactly as sent, and whose host is plainly
+ * the host it goes to? The same rule as SuperMessage's `safe_url` (supermessage#216), within what
+ * treaty's schema carries (`^https?://[^\s<>]+$`): a lower-case `https://` URL of printable ASCII
+ * without space, `<`, `>` or `\`, at most 2048 characters, whose raw authority is non-empty, has no
+ * `@` (userinfo: `https://docs.example@evil.example/` goes to `evil.example`), and — port stripped,
+ * lower-cased — IS the host the WHATWG parser reads, with no sub-delims in it. That refuses a host
+ * that is percent-encoded (`%65vil.example`), IPv4 shorthand (`2130706433`, `0x7f.1`) or otherwise
+ * not what it looks like. The path, query and fragment may hold anything else printable: the link's
+ * label is the whole address (see `addressBlock`). Anything refused is shown verbatim as text.
  */
 export function isDrawableLink(url: string): boolean {
-  if (!/^https:\/\/[\x21-\x7e]+$/.test(url) || /[<>\\]/.test(url) || url.indexOf("://", "https://".length) !== -1) return false;
+  const scheme = "https://";
+  if (url.length > LINK_MAX || !/^https:\/\/[\x21-\x7e]+$/.test(url) || /[<>\\]/.test(url)) return false;
+  const authority = url.slice(scheme.length).split(/[/?#]/, 1)[0] ?? "";
+  if (authority === "" || authority.includes("@")) return false;
+  const host = rawHost(authority);
+  if (host === null || host === "" || HOST_SUB_DELIMS.test(host)) return false;
   try {
-    const u = new URL(url);
-    return u.href === url && u.hostname !== "" && u.username === "" && u.password === "";
+    return new URL(url).hostname === host.toLowerCase();
   } catch {
     return false;
   }
@@ -99,9 +126,10 @@ const valueBlock = (label: string, value: string): PermissionPreviewBlock =>
   value.length <= FIELD_MAX ? { type: "field", label, value } : { type: "text", label, text: value };
 
 /**
- * An address. A link only when its label can be the address itself: SuperMessage's iOS and Android
- * cards draw a link as its label alone, so any other label would let a title stand in for where the
- * link goes. An address that is not a drawable link, or too long to be a label, is shown verbatim.
+ * An address. A link only when its label can be the address itself: shipped SuperMessage iOS and
+ * Android builds draw a link as its label alone (later builds also show the URL, supermessage#216),
+ * so any other label would let a title stand in for where the link goes. An address that is not a
+ * drawable link, or too long to be a label (200), is shown verbatim instead.
  */
 const addressBlock = (uri: string): PermissionPreviewBlock =>
   uri.length <= FIELD_MAX && isDrawableLink(uri) ? { type: "link", label: uri, url: uri } : valueBlock("Address", uri);

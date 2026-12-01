@@ -58,7 +58,7 @@ describe("diffs", () => {
 
 describe("a resource link: how an agent attaches an artifact or any reference", () => {
   test("an https address is a link whose label IS the address; its title and the rest follow under fixed labels", () => {
-    // SuperMessage's iOS and Android cards draw a link as its label only, so the label must be the
+    // Shipped SuperMessage iOS and Android builds draw a link as its label only, so the label must be the
     // address itself: a title saying "Approved design doc" can never stand in for where it goes.
     const p = previewOf(
       link({
@@ -103,23 +103,30 @@ describe("a resource link: how an agent attaches an artifact or any reference", 
       "file:///home/user/notes.md",
       "http://x.example/r",
       "superlibrary://artifact/123",
+      // Lower-case scheme only: treaty's schema (`^https?://`) would drop an upper-case one.
       "HTTPS://x.example/r",
-      "https://X.example/r",
-      "https://x.example",
       "https://x.example/a b",
       "https://x.example/<b>",
-      "https://x.example/\"q\"",
       "https://x.example/é",
       "https://x.example/\u202e",
       "https://",
-      // Deceptive or non-canonical: userinfo, a backslash (parsed to different hosts by different
-      // clients), an empty authority, and a fragment or query dressed as another address.
+      "https:///evil.example",
+      // Userinfo: the host is what follows the "@".
       "https://docs.example.com@evil.example/x",
       "https://user:pass@x.example/r",
+      // A backslash anywhere: clients parse different hosts out of it.
       "https://good.example\\@evil.example/",
-      "https:///evil.example",
-      "https://good.example/#https://evil.example/x",
-      "https://good.example/?next=https://evil.example/x",
+      "https://good.example/a\\b",
+      // A raw host that is not the host a parser reads: percent-encoding, IPv4 shorthand, an
+      // IPv4-mapped IPv6 written another way, and sub-delims (which WHATWG keeps in a host).
+      "https://docs.example.com%E3%80%82evil.example/",
+      "https://%65vil.example/",
+      "https://2130706433/",
+      "https://0x7f.1/",
+      "https://[::ffff:127.0.0.1]/",
+      "https://a.example,evil.example/",
+      "https://a.example;b/",
+      "https://x.example:port/r",
     ]) {
       expect(isDrawableLink(uri)).toBe(false);
       const p = previewOf(link({ uri, name: "r" }));
@@ -129,6 +136,29 @@ describe("a resource link: how an agent attaches an artifact or any reference", 
         { type: "field", label: "Name", value: "r" },
       ]);
     }
+  });
+
+  test("a plain https address is a link, whatever its path, query or fragment hold — the label shows all of it", () => {
+    for (const uri of [
+      "https://x.example",
+      "https://X.example/r",
+      "https://x.example:8443/r",
+      "https://[::1]:8443/x",
+      "https://[::FFFF:7f00:1]/",
+      "https://x.example/{a}|^",
+      "https://x.example/\"q\"",
+      "https://good.example/#https://other.example/x",
+      "https://good.example/?next=https://other.example/x",
+    ]) {
+      expect(isDrawableLink(uri)).toBe(true);
+      expect(previewOf(link({ uri, name: "r" })).blocks[0]).toEqual({ type: "link", label: uri, url: uri });
+    }
+  });
+
+  test("no link is drawn past 2048 characters, the longest SuperMessage draws", () => {
+    const base = "https://x.example/";
+    expect(isDrawableLink(`${base}${"a".repeat(2048 - base.length)}`)).toBe(true);
+    expect(isDrawableLink(`${base}${"a".repeat(2049 - base.length)}`)).toBe(false);
   });
 
   test("an address too long for a label is shown whole as text, not as a link and not cut", () => {
