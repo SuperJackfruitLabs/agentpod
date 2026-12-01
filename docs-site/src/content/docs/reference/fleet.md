@@ -18,6 +18,7 @@ This page is generated from the binary's own command table and source, and a tes
 |---|---|
 | [`fleet login`](#fleet-login) | Sign in once; this machine keeps a device credential. |
 | [`fleet whoami`](#fleet-whoami) | Who the token says you are, read locally. |
+| [`fleet token`](#fleet-token) | Print a five-minute access token for another service's audience. |
 | [`fleet logout`](#fleet-logout) | Forget this machine's token and device credential. |
 | [`fleet devices`](#fleet-devices) | Where this machine's device credentials are listed. |
 
@@ -140,6 +141,28 @@ Reads the token's own claims — principal, kind, expiry — plus the hub it is 
 ```sh
 fleet whoami
 fleet whoami --json | jq -r .principal
+```
+
+## fleet token
+
+Print a five-minute access token for another service's audience.
+
+```text
+fleet token --audience URL
+```
+
+Exchanges this machine's device credential at the account service for a short-lived (300 s) access token whose audience is URL, and prints only the token and a newline. Pipe it into another tool, for example a bench host that names its own audience: `fleet token --audience https://HOST | bench workspace remote-credential … --id-token-file - WORKSPACE`. The stored token and its audience are not touched. It refuses to print to a terminal, and the URL must be an absolute `https://` one.
+
+| Flag | Type | Default | Meaning |
+|---|---|---|---|
+| `--audience URL` | string | — | The absolute `https://` URL of the service the token is for. **Required.** |
+
+**Needs:** A device credential from `fleet login` against an account service.
+
+**Exit status:** 0 with the token on stdout. 1 when not signed in, the account service refused, or stdout is a terminal. 2 for a missing or non-https audience.
+
+```sh
+fleet token --audience https://h-0f3a9c.hosts.example | bench workspace remote-credential … --id-token-file - WORKSPACE
 ```
 
 ## fleet logout

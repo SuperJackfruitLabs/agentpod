@@ -38,6 +38,22 @@ var fleetCommands = []clidoc.Command{
 		Example:  "fleet whoami\nfleet whoami --json | jq -r .principal",
 	},
 	{
+		Path: "token", Group: "Signing in",
+		Summary:  "Print a five-minute access token for another service's audience.",
+		Synopsis: "fleet token --audience URL",
+		Detail: "Exchanges this machine's device credential at the account service for a short-lived " +
+			"(300 s) access token whose audience is URL, and prints only the token and a newline. " +
+			"Pipe it into another tool, for example a bench host that names its own audience: " +
+			"`fleet token --audience https://HOST | bench workspace remote-credential … --id-token-file - WORKSPACE`. " +
+			"The stored token and its audience are not touched. It refuses to print to a terminal, " +
+			"and the URL must be an absolute `https://` one.",
+		Handlers: []string{"fleetToken"},
+		Flags:    []clidoc.Flag{{Name: "audience", Arg: "URL", Required: true, Usage: "the absolute `https://` URL of the service the token is for"}},
+		Auth:     "A device credential from `fleet login` against an account service.",
+		Exit:     "0 with the token on stdout. 1 when not signed in, the account service refused, or stdout is a terminal. 2 for a missing or non-https audience.",
+		Example:  "fleet token --audience https://h-0f3a9c.hosts.example | bench workspace remote-credential … --id-token-file - WORKSPACE",
+	},
+	{
 		Path: "logout", Group: "Signing in",
 		Summary:  "Forget this machine's token and device credential.",
 		Synopsis: "fleet logout",
