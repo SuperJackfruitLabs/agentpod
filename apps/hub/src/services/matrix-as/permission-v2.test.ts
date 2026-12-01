@@ -109,8 +109,34 @@ describe("permission.v2 — the wire", () => {
       { type: "field", label: "Kind", value: "edit" },
       { type: "text", label: "Input", text: '{\n  "path": "src/app.ts"\n}' },
       { type: "text", label: "src/app.ts", text: "export const answer = 42;\n" },
+      // The text the diff replaces is shown too, after the new text (charter §5).
+      { type: "text", label: "src/app.ts (before)", text: "a" },
       { type: "field", label: "Location", value: "src/app.ts:3" },
     ]);
+  });
+
+  test("an attached https reference reaches the room as a link, and the preview stays complete", () => {
+    const attached = {
+      ...PAYLOAD,
+      toolCall: {
+        ...PAYLOAD.toolCall,
+        content: [
+          ...PAYLOAD.toolCall.content,
+          { type: "content", content: { type: "resource_link", uri: "https://library.example/a/art_1", name: "art_1", title: "The brief" } },
+          { type: "content", content: { type: "resource_link", uri: "file:///srv/brief.md", name: "brief.md" } },
+        ],
+      },
+    };
+    const subject = must(harnessPermission(SESSION, 4, attached, AT)).subject;
+    expect(subject.preview).toContainEqual({ type: "link", label: "The brief", url: "https://library.example/a/art_1" });
+    expect(subject.preview).toContainEqual({ type: "field", label: "brief.md", value: "file:///srv/brief.md" });
+    expect(subject.preview.filter((b) => b.type === "link")).toHaveLength(1);
+    expect(subject.preview_complete).toBe(true);
+  });
+
+  test("an attachment that cannot be drawn still withholds approval", () => {
+    const image = { ...PAYLOAD, toolCall: { ...PAYLOAD.toolCall, content: [{ type: "content", content: { type: "image", data: "AAAA", mimeType: "image/png" } }] } };
+    expect(harnessPermission(SESSION, 4, image, AT)?.subject.preview_complete).toBe(false);
   });
 
   test("a command is shown as a command, an argv joined", () => {

@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  boardBoundedSubject,
   boardPermissionSubject,
   isAutoAnswered,
   permissionQuestion,
@@ -155,6 +156,28 @@ describe("a board-dispatched permission carries its meanings and subject (charte
     const listed = boardPermissionSubject("acps_x", 3, many, "2026-11-07T10:00:00.000Z");
     expect(listed.preview.length).toBeLessThanOrEqual(20);
     expect(listed.preview_complete).toBe(false);
+  });
+
+  test("an attached https reference reaches the board as a link, exactly as sent, and the preview stays complete", () => {
+    const attached = {
+      ...PAYLOAD,
+      toolCall: { ...PAYLOAD.toolCall, content: [{ type: "content", content: { type: "resource_link", uri: "https://library.example/a/art_1", name: "The brief" } }] },
+    };
+    const subject = boardPermissionSubject("acps_x", 3, attached, "2026-11-07T10:00:00.000Z");
+    expect(subject.preview).toContainEqual({ type: "link", label: "The brief", url: "https://library.example/a/art_1" });
+    expect(subject.preview_complete).toBe(true);
+  });
+
+  test("a link is never cut — a shorter URL is a different address: one too long is dropped, and the preview is incomplete", () => {
+    const room = harnessPermissionSubject("acps_x", 3, PAYLOAD, new Date("2026-11-07T10:00:00.000Z")).subject;
+    const url = `https://x.example/${"a".repeat(4100)}`;
+    const bounded = boardBoundedSubject({ ...room, preview: [...room.preview, { type: "link", label: "Far", url }] });
+    expect(bounded.preview).toEqual(room.preview);
+    expect(bounded.preview_complete).toBe(false);
+    // A label that is too long is cut like any other label; the url is kept whole.
+    const labelled = boardBoundedSubject({ ...room, preview: [{ type: "link", label: "L".repeat(5000), url: "https://x.example/r" }] });
+    expect(labelled.preview).toEqual([{ type: "link", label: `${"L".repeat(3999)}…`, url: "https://x.example/r" }]);
+    expect(labelled.preview_complete).toBe(false);
   });
 
   test("the fallback for a board that refused the envelope keeps only the options that reject — never an unbound approval", () => {
