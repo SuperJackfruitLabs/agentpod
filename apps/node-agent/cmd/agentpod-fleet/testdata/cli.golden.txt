@@ -7,6 +7,7 @@ Usage: fleet <verb> [flags]
 
   fleet login                Sign in once; this machine keeps a device credential.
   fleet whoami               Who the token says you are, read locally.
+  fleet token                Print a five-minute access token for another service's audience.
   fleet logout               Forget this machine's token and device credential.
   fleet devices …            Where this machine's device credentials are listed.
 
@@ -74,6 +75,7 @@ Usage: fleet <verb> [flags]
 
   fleet login                Sign in once; this machine keeps a device credential.
   fleet whoami               Who the token says you are, read locally.
+  fleet token                Print a five-minute access token for another service's audience.
   fleet logout               Forget this machine's token and device credential.
   fleet devices …            Where this machine's device credentials are listed.
 
@@ -141,6 +143,7 @@ Usage: fleet <verb> [flags]
 
   fleet login                Sign in once; this machine keeps a device credential.
   fleet whoami               Who the token says you are, read locally.
+  fleet token                Print a five-minute access token for another service's audience.
   fleet logout               Forget this machine's token and device credential.
   fleet devices …            Where this machine's device credentials are listed.
 
@@ -208,6 +211,7 @@ Usage: fleet <verb> [flags]
 
   fleet login                Sign in once; this machine keeps a device credential.
   fleet whoami               Who the token says you are, read locally.
+  fleet token                Print a five-minute access token for another service's audience.
   fleet logout               Forget this machine's token and device credential.
   fleet devices …            Where this machine's device credentials are listed.
 
@@ -284,6 +288,7 @@ Usage: fleet <verb> [flags]
 
   fleet login                Sign in once; this machine keeps a device credential.
   fleet whoami               Who the token says you are, read locally.
+  fleet token                Print a five-minute access token for another service's audience.
   fleet logout               Forget this machine's token and device credential.
   fleet devices …            Where this machine's device credentials are listed.
 
@@ -350,6 +355,7 @@ Usage: fleet <verb> [flags]
 
   fleet login                Sign in once; this machine keeps a device credential.
   fleet whoami               Who the token says you are, read locally.
+  fleet token                Print a five-minute access token for another service's audience.
   fleet logout               Forget this machine's token and device credential.
   fleet devices …            Where this machine's device credentials are listed.
 
@@ -419,6 +425,12 @@ Not signed in to a fleet.
 
 This is separate from `apn enroll`, which gives this MACHINE an identity.
 A node's credential is never used to act on the fleet.
+
+$ fleet token -h
+exit 2
+--- stdout
+--- stderr
+usage: fleet token --audience URL
 
 $ fleet logout -h
 exit 0

@@ -58,6 +58,8 @@ func fleetCmd(args []string) {
 		fleetWhoami(args[1:])
 	case "logout":
 		fleetLogout()
+	case "token":
+		os.Exit(fleetToken(args[1:], os.Stdout, os.Stderr, stdoutIsTerminal))
 	case "nodes":
 		fleetNodes(args[1:])
 	case "agents":
@@ -112,6 +114,16 @@ func fleetCmd(args []string) {
 	}
 }
 
+// notSignedInMessage is what `fleet whoami` and `fleet token` both say without a credential.
+func notSignedInMessage() string {
+	return fmt.Sprintf("Not signed in to a fleet.\n\n"+
+		"  fleet login            sign in and store a token\n"+
+		"  %s=…   supply one directly\n\n"+
+		"This is separate from `apn enroll`, which gives this MACHINE an identity.\n"+
+		"A node's credential is never used to act on the fleet.\n",
+		fleetcred.EnvToken)
+}
+
 // requireCredential resolves the fleet token or exits with a message naming the fix.
 //
 // It exits rather than returning an error because every caller's response is identical, and
@@ -124,13 +136,7 @@ func requireCredential() fleetcred.Credential {
 	// (charter → decisions/2026-09-18-a-human-at-a-terminal-has-nothing-to-exchange.md).
 	c, err := fleetcred.Resolve(hubBase())
 	if err != nil {
-		fmt.Fprintf(os.Stderr,
-			"Not signed in to a fleet.\n\n"+
-				"  fleet login            sign in and store a token\n"+
-				"  %s=…   supply one directly\n\n"+
-				"This is separate from `apn enroll`, which gives this MACHINE an identity.\n"+
-				"A node's credential is never used to act on the fleet.\n",
-			fleetcred.EnvToken)
+		fmt.Fprint(os.Stderr, notSignedInMessage())
 		os.Exit(1)
 	}
 	// Reachable now only for a token supplied through $AGENTPOD_TOKEN: `Resolve` exchanges the

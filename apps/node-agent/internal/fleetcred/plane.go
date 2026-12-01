@@ -228,12 +228,18 @@ func WaitForDevice(p Plane, dc DeviceCode, sleep func(time.Duration)) (Device, e
 
 // ExchangeAtPlane turns the stored device credential into a 5-minute access token for the hub.
 func ExchangeAtPlane(d Device) (string, error) {
+	return ExchangeAtPlaneFor(d, d.Audience)
+}
+
+// ExchangeAtPlaneFor is ExchangeAtPlane for an audience of the caller's choosing. The plane
+// accepts any registered audience for any device credential; nothing is stored.
+func ExchangeAtPlaneFor(d Device, audience string) (string, error) {
 	// device.json is a file on disk; a PlaneURL edited to http (or written by an older build)
 	// must not carry the secret in the clear.
 	if _, err := ValidatePlaneURL(d.PlaneURL); err != nil {
 		return "", err
 	}
-	res, err := postJSON(strings.TrimRight(d.PlaneURL, "/")+"/api/token/device", map[string]string{"audience": d.Audience}, d.ID+":"+d.Secret)
+	res, err := postJSON(strings.TrimRight(d.PlaneURL, "/")+"/api/token/device", map[string]string{"audience": audience}, d.ID+":"+d.Secret)
 	if err != nil {
 		return "", fmt.Errorf("could not reach the account service: %w", err)
 	}

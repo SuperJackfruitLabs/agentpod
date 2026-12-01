@@ -29,7 +29,7 @@ Each verb prints the hub's JSON unchanged on stdout. Errors go to stderr; exit 0
 
 | Group | Verbs |
 |---|---|
-| Signing in | `fleet login`, `fleet whoami`, `fleet logout`, `fleet devices` |
+| Signing in | `fleet login`, `fleet whoami`, `fleet token` (a bearer token for another service: pipe it, never print it), `fleet logout`, `fleet devices` |
 | Reading the fleet | `fleet agents`, `fleet stats`, `fleet activity` |
 | Nodes | `fleet nodes` (also `update`, `telemetry`, `rm`), `fleet invite`, `fleet runtimes` (list, providers, create, start, stop, rm) |
 | Stations | `fleet stations` (detected, list, adopt, unadopt, git-identity, grant-push, revoke-push, forge-api), `fleet station` (lifecycle, cleanup, changeset, fs), `fleet staff` (options, create, assign, unassign), `fleet config` (settings, show, set, unset, drift, opt-out, opt-in, plan, inspect, apply), `fleet mcp-proxy` (list, enable, disable, rotate) |
@@ -61,6 +61,8 @@ Read-only (safe to run to look around):
 - `fleet bridge list`
 - `fleet bench stage list`, `fleet bench doctor` (asks the node and the plane, changes nothing)
 - `fleet principals list`, `fleet grants list`, `fleet grants show`, `fleet users list`, `fleet users show`
+
+Mints a credential (ask your operator first, and only ever pipe it into the tool it is for): `fleet token --audience URL` prints a five-minute bearer token for another service. It refuses a terminal; never capture its output into a transcript or file.
 
 Preparatory (record a plan or re-check; they change nothing on a station, but they do write a record, so run them when the task is about that change): `fleet config plan`, `fleet plugins plan`, `fleet plugins inspect`, and the `plan` and `rollback-plan` subverbs of `fleet skills`.
 

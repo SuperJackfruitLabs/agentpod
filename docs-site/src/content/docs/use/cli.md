@@ -110,6 +110,8 @@ Then:
 ```sh
 fleet whoami            # who the stored token says you are
 fleet whoami --json     # the same, for scripts
+fleet token --audience https://HOST | other-tool …   # a five-minute token for another service; refuses a terminal
+fleet token --audience https://HOST | other-tool …   # a five-minute token for another service; refuses a terminal
 fleet nodes             # the fleet's nodes
 fleet agents            # the agents you may dispatch
 fleet stats             # fleet totals
