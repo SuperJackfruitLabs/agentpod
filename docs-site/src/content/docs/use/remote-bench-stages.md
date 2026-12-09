@@ -137,7 +137,8 @@ From then on every claim on the board uses the occupant's grant.
    - The hub opens a fresh ACP session after the attach, with the workspace root as its working
      directory.
    - The agent's own end of turn means "done". The agent commits its work in the workspace's
-     repositories and does not push.
+     repositories and does not push. The checkpoint pushes it, from the bench host, to the branch
+     `card/<card id>` in each repository.
    - When the station has the board tools, the card's prompt tells the agent to end its turn, not to
      call `superpipeline_complete`: the board refuses that call on a checkpoint stage. An agent that
      cannot finish calls `superpipeline_block` with the reason. A turn that simply ends counts as
@@ -147,6 +148,9 @@ From then on every claim on the board uses the occupant's grant.
 3. **Finish.**
    - The bench host's node checkpoints the bench, stops and releases the lease, and the card
      settles. Its `execution.id` is SuperBench's remote execution.
+   - The stage's handoff carries the agent's `summary`, its `station` and `session`, and `branch`:
+     `card/<card id>`, the branch the checkpoint pushed. The hub sets `branch`; the agent cannot
+     change it. The card's references link each repository's checkpointed commit.
    - A tree with uncommitted or untracked files is refused. The agent is attached again in a fresh
      session and asked, twice, to commit or remove them, with SuperBench's own message. After that
      the run fails (`remote.dirty`).
@@ -182,6 +186,25 @@ gateway's Telegram, Discord, Slack and similar adapters) open their own sessions
 While the station is attached, those sessions work in the card's bench too, and their edits are
 checkpointed with the card. Turn the gateway's messaging platforms off for a profile whose station
 serves a remote stage.
+
+## Opening the pull request
+
+A remote stage ends with commits on `card/<card id>`, not with a pull request. The bench host holds
+no forge credential that can open one: its key can only push git refs. Open the pull request in a
+**later stage that is not remote**, so its agent works on its own station:
+
+- Give that stage instructions such as "Open a pull request from the branch in the handoff into
+  `main`". The handoff from the remote stage names the branch, and the references name each
+  repository and commit.
+- The agent opens it through the station's SuperToolkit broker: a `kind: forge` service for the
+  repository with the `pull-requests` preset (`POST /repos/{owner}/{repo}/pulls`, with `head` the
+  card's branch and `base` the repository's base branch). The station holds no forge token either;
+  the broker adds it.
+- A review that sends the card back to the remote stage works in the same bench, on the same branch.
+  The next checkpoint fast-forwards it, and the open pull request picks the commits up.
+
+The bench host's git access (a deploy key per repository, limited by the forge to the card's refs)
+is set up on the bench host, not through the fleet.
 
 ## When an attempt fails or its run ends
 

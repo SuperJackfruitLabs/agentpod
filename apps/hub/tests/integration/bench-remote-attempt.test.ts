@@ -337,7 +337,7 @@ test("remote attempt attaches, runs the turn in the workspace root and settles w
     { phase: "finish", probe: "other-bytes", decision: "refused", code: "pending" },
     { phase: "finish", probe: "other-binding", decision: "refused", code: "stale_owner" }]);
   expect(seen.bench[2]?.params.report).toEqual({ handoff: { summary: "Committed the parser fix on the card branch.", station: stationId,
-    session: "acps_" + suffix }, outcome: "complete" });
+    session: "acps_" + suffix, branch: "card/" + attempt.claim.cardId }, outcome: "complete" });
   // Detached, and the session that worked in the bench ended.
   expect(seen.agent.map((c) => c.verb).slice(-1)).toEqual(["bench.remote.detach"]);
   expect(seen.ended).toEqual(["acps_" + suffix]);
