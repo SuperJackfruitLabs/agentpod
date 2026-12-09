@@ -104,10 +104,14 @@ From then on every claim on the board uses the occupant's grant.
     Move such a skill out of `skills/` for a station that serves a remote stage.
 - **Hermes's ACP and MCP extras.** The hub drives the turn over ACP, and the agent reports to the
   board through its `superpipeline` MCP server. A Hermes installed without its extras fails the
-  first turn (`ACP connection closed`), or loses its board tools. Install both into the
-  environment `hermes` runs under, at the versions Hermes pins. For example, for a root-owned
-  install: `sudo uv pip install --python /opt/hermes-agent/.venv/bin/python
-  agent-client-protocol mcp`.
+  first turn (`ACP connection closed`), or loses its board tools. The check imports both the
+  way Hermes starts: a `hermes` launcher that answers `--print-runtime-command` (a chain of sh
+  scripts) is asked for the Python and bootstrap it runs, and an older `hermes` that is itself a
+  Python script is checked under its shebang's interpreter. Install both into the environment
+  `hermes` runs under, at the versions Hermes pins. A Hermes that selects its own dependency
+  environment at each start takes them through its installer or `hermes update`. For a
+  root-owned virtual environment install: `sudo uv pip install --python
+  /opt/hermes-agent/.venv/bin/python agent-client-protocol mcp`.
 - **The station's own model credential.** The turn runs on the station, so its Hermes needs a
   model provider of its own: `hermes auth`, or the provider's key in the profile's env file.
   Without one the attempt ends with `remote.turn.error` ("No usable credentials"). `doctor` names
