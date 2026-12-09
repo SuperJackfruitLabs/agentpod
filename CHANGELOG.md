@@ -12,6 +12,16 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ### Fixed
 
+- A remote bench session of a Hermes profile with a name longer than about 11 characters no
+  longer fails every terminal and file call with `SSH connection failed: unix_listener: path …
+  too long for Unix domain socket`. Hermes put its SSH control socket under the profile's
+  scratch directory, and the path passed Linux's 107-character limit. When the path would not
+  fit (keeping 4 characters spare), the node now launches that session with `TMPDIR`, `TMP` and
+  `TEMP` pointed at a short directory of its own, `~/.ap-tmp/<12 hex>` under the node user's home
+  (mode 0700), removed when the session ends; a node sweeps any its last run left when it starts.
+  Other sessions are launched unchanged. `fleet bench doctor --execution remote` and
+  `bench.remote.preflight` report the length as `station: SSH control socket path`: PASS, PASS
+  with "short temp dir will be used", or FAIL when the node user's home is too long for even that.
 - A bench stage whose repository has no base set (a `--repo` without `base=`) no
   longer leaves every card's first attempt at `prepare_pending` forever. The node built a request
   with an empty base, its own intent journal refused it, and it answered `pending` with no log
