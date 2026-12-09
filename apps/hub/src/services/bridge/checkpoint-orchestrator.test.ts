@@ -5,6 +5,8 @@ import corpus from "../../../../../packages/contract/src/fixtures/bench-coordina
 import nodeRefusals from "../../../../../packages/contract/src/fixtures/bench-coordinator-node-refusals-v1.json";
 import nodeCompletions from "../../../../../packages/contract/src/fixtures/bench-coordinator-node-completions-v1.json";
 import { completedAttemptFixture } from "./checkpoint-completed-attempt.test-fixture";
+import { buildCheckpointSettlement } from "./checkpoint-report";
+import { retainedCheckpointSource } from "./checkpoint-current-decision";
 import { CheckpointRefused } from "./checkpoint-profile";
 import { TEST_PLANE } from "../../auth/org-plane/config";
 import { checkpointPolicyDigest, parsePendingCheckpointClaim } from "./checkpoint-claim";
@@ -14,7 +16,7 @@ import { CHECKPOINT_RUNNING_RECHECK_MS, checkpointDriveDeps, driveCheckpointAtte
   type CheckpointDriveDeps } from "./checkpoint-orchestrator";
 import { endedRunView, movedRunView, runView } from "./checkpoint-run-view.test-fixture";
 import { CheckpointClaimRefused, validateCheckpointContext } from "./checkpoint-claim";
-import type { CheckpointServiceClient } from "./checkpoint-service-client";
+import { CheckpointSettlementRefusedError, type CheckpointServiceClient } from "./checkpoint-service-client";
 import type { CheckpointReceipt } from "./checkpoint-settlement-data";
 import { createQuietLog } from "./quiet-log";
 import { resetCheckpointActivityForTests } from "./checkpoint-activity";
@@ -955,4 +957,79 @@ test("revert-proof: the pass that records a settlement keeps the card's bench: t
   await driveCheckpointAttempt(attempt, board.client, false, merged);
   expect(phases).toEqual(["reported"]);
   expect(verbs).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------------------------
+// A settlement the board refuses for good (agentpod#972): the same retained body is refused the
+// same way on every post, so the run fails with the board's code and message after one post.
+// ---------------------------------------------------------------------------------------------
+
+/** A submission_pending attempt holding a real settlement, whose service refuses its post with `refusal`. */
+async function refusedSettlement(refusal: unknown) {
+  const { attempt: base, completion } = await completedAttemptFixture();
+  const first = completion.service.checkpoints[0];
+  if (!first) throw new Error("fixture checkpoint missing");
+  const changed = { ...completion, service: { ...completion.service,
+    checkpoints: [{ ...first, commit: "1".repeat(first.commit.length) }, ...completion.service.checkpoints.slice(1)] } };
+  const built = await buildCheckpointSettlement(base, changed);
+  const attempt: RetainedCheckpointAttempt = { ...base, row: { ...base.row, phase: "submission_pending",
+    completion: canonicalCheckpoint(changed), settlementBody: built.body, settlementSHA256: built.sha256 } };
+  const { source } = await retainedCheckpointSource(attempt);
+  const h = harness({});
+  const posts: string[] = [];
+  h.deps.service = () => ({
+    receipt: async () => undefined,
+    source: async () => ({ ...source, tenantId: attempt.claim.tenantId, policy: attempt.claim.policy,
+      policyDigest: attempt.claim.policyDigest, status: "working", lastHeartbeatMs: Date.now() }),
+    settle: async (_claim, body) => { posts.push(body); throw refusal; },
+    sourceEvidence: unused, admit: unused,
+  });
+  const held = ledger(h.deps);
+  const board = boardWithRun(attempt, () => ({ status: 200, body: runView(attempt.claim) }));
+  return { attempt, h, held, board, posts };
+}
+
+test("a settlement refused COMPLETION_REQUIRED ends the attempt after one post: the run fails in the board's words", async () => {
+  resetCheckpointActivityForTests();
+  const { attempt, h, held, board, posts } = await refusedSettlement(new CheckpointRefused("invalid", "service.refused:COMPLETION_REQUIRED",
+    new CheckpointSettlementRefusedError(409, "COMPLETION_REQUIRED", "the handoff is missing repro, observed")));
+  const result = await driveCheckpointAttempt(attempt, board.client, false, h.deps);
+  expect(posts).toHaveLength(1);
+  expect(held.failure).toMatchObject({ code: "board.COMPLETION_REQUIRED", disposition: "failed", phase: "submission_pending" });
+  expect(JSON.parse(String(held.failure?.evidence))).toEqual({ board: { status: 409, code: "COMPLETION_REQUIRED",
+    message: "the handoff is missing repro, observed" } });
+  const fail = board.calls.find((c) => c.path.endsWith("/fail"));
+  expect(String(fail?.body.reason)).toBe('Checkpoint failed: the board refused the settlement (COMPLETION_REQUIRED): ' +
+    '"the handoff is missing repro, observed". Nothing was reported as a pass.');
+  expect(held.closed).toBe("fail");
+  expect(result).toMatchObject({ status: "failed", attemptId: attempt.row.attemptId });
+  expect(board.verbs()).not.toContain("complete");
+});
+
+test("revert-proof: a settlement refused with a 5xx keeps today's retry: parked, never failed", async () => {
+  resetCheckpointActivityForTests();
+  const { attempt, h, held, board, posts } = await refusedSettlement(new CheckpointRefused("uncertain", "service.status:500"));
+  const result = await driveCheckpointAttempt(attempt, board.client, false, h.deps);
+  expect(posts).toHaveLength(1);
+  expect(held.failure).toBeUndefined();
+  expect(result.status).toBe("unreported");
+  expect(board.verbs()).not.toContain("fail");
+});
+
+test("a remote attempt whose finish completed fails a refused settlement without asking the bench again", async () => {
+  resetCheckpointActivityForTests();
+  const refused = await refusedSettlement(new CheckpointRefused("invalid", "service.refused:INVALID_OUTCOME",
+    new CheckpointSettlementRefusedError(400, "INVALID_OUTCOME", "INVALID_OUTCOME")));
+  const profile = parseCheckpointProfile({ ...refused.attempt.profile,
+    executor: { execution: "remote", stationId: refused.attempt.profile.target.station_id, nodeId: "node_agent01" } });
+  const attempt: RetainedCheckpointAttempt = { ...refused.attempt, profile, row: { ...refused.attempt.row, executeRequest: null, executeSHA256: null } };
+  const asked = nodeAnswers(refused.h.deps, [pendingStatus(attempt)]);
+  const result = await driveCheckpointAttempt(attempt, refused.board.client, false, refused.h.deps);
+  // Its completion says the bench stopped and released: nothing is left there to release or hold.
+  expect(asked).toEqual([]);
+  expect(refused.held.closed).toBe("fail");
+  // The board's message is its code alone: said once.
+  expect(String(refused.board.calls.find((c) => c.path.endsWith("/fail"))?.body.reason))
+    .toBe("Checkpoint failed: the board refused the settlement (INVALID_OUTCOME). Nothing was reported as a pass.");
+  expect(result.status).toBe("failed");
 });

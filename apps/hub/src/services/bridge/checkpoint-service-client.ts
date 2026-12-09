@@ -53,14 +53,55 @@ export class CheckpointServiceStatusError extends Error {
 }
 
 /**
+ * The settlement refusals SuperPipeline gives the same body on every retry, each with the status it
+ * answers it with (its `api-errors.ts`): the stage's own rules (`COMPLETION_REQUIRED`,
+ * `APPROVAL_SUBJECT_REQUIRED`, `INVALID_OUTCOME`, `INVALID_COMPLETION_STATE`) and a body its settlement
+ * contract refuses (`INVALID_CHECKPOINT`). The settlement is immutable once retained, so posting it
+ * again can only be refused again. Every other answer (a timeout, a 5xx, `STALE_LEASE`,
+ * `CHECKPOINT_CONFLICT`, a disabled or misconfigured service) may change, and keeps today's retry.
+ */
+export const FINAL_SETTLEMENT_REFUSALS: Readonly<Record<string, number>> = {
+  COMPLETION_REQUIRED: 409, APPROVAL_SUBJECT_REQUIRED: 409, INVALID_OUTCOME: 400, INVALID_CHECKPOINT: 400,
+  INVALID_COMPLETION_STATE: 500,
+};
+
+/** The board refused this settlement for good: its code, and its message, redacted. */
+export class CheckpointSettlementRefusedError extends Error {
+  constructor(readonly status: number, readonly boardCode: string, readonly boardMessage: string) {
+    super(`SuperPipeline refused the settlement (${status} ${boardCode}): ${boardMessage}`);
+    this.name = "CheckpointSettlementRefusedError";
+  }
+}
+
+/** The board's `{ error: { code, message } }`, when the body is one. */
+function boardError(text: string): { code: string; message: string } | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    const error: unknown = typeof value === "object" && value !== null ? Reflect.get(value, "error") : undefined;
+    const code: unknown = typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
+    const message: unknown = typeof error === "object" && error !== null ? Reflect.get(error, "message") : undefined;
+    return typeof code === "string" ? { code, message: typeof message === "string" ? message : "" } : undefined;
+  } catch { return undefined; } // silent-catch-ok: a body that is not the board's error envelope names no refusal
+}
+
+/**
  * A refused answer, named. A settlement POST that came back 500 used to park as a bare
  * `uncertain`: no status, no body. The body is the board's own error text, so it is read
- * bounded, redacted and only logged; it never decides anything and never reaches the wire.
+ * bounded, redacted and logged. It decides one thing only: a settlement the board refused for good
+ * (`FINAL_SETTLEMENT_REFUSALS`, at that code's own status) is `service.refused:<code>`, which fails
+ * the run with the board's code and message instead of posting the same body forever.
  */
 async function statusRefusal(code: "authority" | "unavailable" | "uncertain", response: Response, kind: string): Promise<CheckpointRefused> {
-  let body: string;
-  try { body = redact(new TextDecoder().decode(await boundedBody(response))); }
-  catch (error) { body = "(body unreadable)"; noteCheckpoint("service", "service.status.body", { kind, status: response.status }, error); }
+  let raw: string | undefined;
+  try { raw = new TextDecoder().decode(await boundedBody(response)); }
+  catch (error) { noteCheckpoint("service", "service.status.body", { kind, status: response.status }, error); }
+  const body = raw === undefined ? "(body unreadable)" : redact(raw);
+  const board = kind === "settlement" && raw !== undefined ? boardError(raw) : undefined;
+  if (board && Object.hasOwn(FINAL_SETTLEMENT_REFUSALS, board.code) && FINAL_SETTLEMENT_REFUSALS[board.code] === response.status) {
+    const cause = new CheckpointSettlementRefusedError(response.status, board.code, redact(board.message));
+    noteCheckpoint("service", "service.refused", { kind, status: response.status, code: board.code }, cause);
+    return new CheckpointRefused("invalid", `service.refused:${board.code}`, cause);
+  }
   const cause = new CheckpointServiceStatusError(response.status, body);
   noteCheckpoint("service", "service.status", { kind, status: response.status }, cause);
   return new CheckpointRefused(code, `service.status:${response.status}`, cause);

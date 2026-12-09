@@ -316,12 +316,41 @@ nothing about the run, so it stays parked and names its reason:
 | Committing `completed` | `ledger.phase`, `ledger.raced` | Another pass moved the row; the next pass reads it |
 | `completed`: reading the source on the board | `service.status:<n>`, `service.timeout`, `service.error`, `service.grant`, `source.shape`, `source.binding`, `source.claim` | The board's answer, not the run's |
 | `completed`: the run is no longer working on the board | `source.inactive` | Its heartbeat is stale or the run ended. A run the board definitively ended ends the attempt on the same pass (below) |
-| `submission_pending`, `reported`: receipt and settlement | `service.*`, `receipt.shape`, `receipt.mismatch`, `service.receipt_missing` | A settlement may already exist; it is reconciled by receipt, never repeated or failed |
+| `submission_pending`, `reported`: receipt and settlement | `service.*` (but `service.refused:*`), `receipt.shape`, `receipt.mismatch`, `service.receipt_missing` | A settlement may already exist; it is reconciled by receipt, never repeated or failed |
 | Any phase: a retained cell missing or not matching | `retained.*` | Not reachable for a row the ledger wrote; parked for an operator, never guessed at |
 
 `completed` and later phases rebuild the same settlement that already passed in
 `execute_pending`, so they cannot hit a `settlement.*` refusal. The ledger
-takes a failure only from `prepare_pending` and `execute_pending`.
+takes a failure from the phases that ask a node (`prepare_pending`,
+`execute_pending` and a remote stage's own), and from `submission_pending` for
+a settlement the board refused for good (below).
+
+### A settlement the board refuses for good
+
+The retained settlement is immutable, so a refusal by the stage's own rules is
+given to every post of it. Reposting it kept the run working on heartbeats with
+no end. SuperPipeline answers these with a code (its `api-errors.ts`), and the
+hub fails the run on the first one, at that code's own status:
+
+| Code | Status | Means |
+| --- | --- | --- |
+| `COMPLETION_REQUIRED` | 409 | The handoff does not meet the stage's completion rule; the message names the missing keys |
+| `APPROVAL_SUBJECT_REQUIRED` | 409 | The next stage asks for a bound approval subject, which a settlement cannot carry |
+| `INVALID_OUTCOME` | 400 | The outcome is not one the stage routes (for example `changes-needed` without findings) |
+| `INVALID_CHECKPOINT` | 400 | The body is not a settlement the board's contract accepts |
+| `INVALID_COMPLETION_STATE` | 500 | The card's own completion rule is not a valid rule |
+
+The service client reports it as `service.refused:<code>` with the board's code
+and redacted message. The attempt goes to `failure_pending` with failure code
+`board.<code>`, the board's answer as evidence, and the reason `Checkpoint
+failed: the board refused the settlement (<code>): "<message>". Nothing was
+reported as a pass.`, which the card is told and the run is failed with. A
+remote attempt whose finish completed has nothing left on the bench (its
+completion says the lease was stopped and released), so its bench host's node is
+not asked again. Everything else keeps today's retry: a timeout, a 5xx,
+`STALE_LEASE` and `CHECKPOINT_CONFLICT` (a run the board ended is ended by the
+run-ended path), a disabled settlement service, or one of these codes at a
+status it is never answered with.
 
 A refusal on this path with no reason is refused by
 `tests/unit/no-silent-catch.test.ts`: every `new CheckpointRefused(...)` in
@@ -550,8 +579,10 @@ exact authenticated `CHECKPOINT_RECEIPT_MISSING` response as receipt absence.
 Disabled, unknown-board, expired, foreign, malformed or lost responses park.
 A refused answer parks with reason `service.status:<status>` and logs that status
 and the board's error body, bounded and redacted (`checkpoint service:
-service.status`); a timeout is `service.timeout`. The body is only logged: it
-decides nothing and never reaches the wire.
+service.status`); a timeout is `service.timeout`. The body decides one thing:
+a settlement refused for good (see "A settlement the board refuses for good")
+fails the run with the board's code and redacted message. Nothing else of it
+reaches the wire.
 The entire canonical submission, including handoff/outcome, must be retained
 before POST; both its request digest and the observation-only report digest are
 checked on a receipt. No child execution is repeated to recover a report reply.
