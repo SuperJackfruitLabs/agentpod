@@ -239,44 +239,90 @@ describe("off by default", () => {
   });
 });
 
+/** The board's refusal of a claim. */
+const boardRefusal = (status: number) => new SuperpipelineApiError(status, "/v1/boards/brd_x/claims", null, "a valid agent token is required");
+
 describe("a credential superpipeline will not accept", () => {
   /**
-   * Found on the live fleet, 2026-09-04: the hub had been claiming against a board with a
-   * token whose agent was deleted three days earlier. Every thirty seconds, a 401, logged and
-   * retried — 8,640 identical lines a day, and no signal beyond noise nobody reads.
-   *
-   * A 401 does not improve by being asked again. It halts on the same terms as `foreign-run`:
-   * stop, say why once, make somebody look.
+   * Production, 2026-12-09: the board refused valid, unexpired grants for about 45 seconds. One
+   * 401 on a claim halted the agent's loop for good, and the supervisor kept the halted loop
+   * registered as running, so nothing restarted it and a card that reached its stage half an hour
+   * later was never claimed. A refusal is backed off and asked again with a fresh exchange (the
+   * credential is exchanged on every request; nothing caches a grant), never a halt.
    */
-  test("halts instead of retrying forever", async () => {
+  test("one 401 on a claim backs off and claims again: the loop does not stop", async () => {
     let calls = 0;
-    const lines: string[] = [];
+    const slept: number[] = [];
     const handle = startAgentLoop({
       run: async () => {
         calls++;
-        throw new SuperpipelineApiError(401, "/v1/boards/brd_x/claims", null, "a valid agent token is required");
+        if (calls === 1) throw boardRefusal(401);
+        return { status: "reported" };
       },
-      log: (m) => lines.push(m),
-      sleep: async () => {},
+      backoffMs: 30_000,
+      log: () => {},
+      sleep: async (ms) => { slept.push(ms); },
     });
-    await handle.done;
-
-    expect(calls).toBe(1); // not two, not forever
-    expect(lines.some((l) => l.includes("refused this agent's credential"))).toBe(true);
+    let ended = false;
+    void handle.done.finally(() => { ended = true; });
+    for (let i = 0; i < 1_000 && calls < 3; i++) await Promise.resolve();
+    expect(calls).toBeGreaterThanOrEqual(3);
+    expect(ended).toBe(false);
+    await handle.stop();
+    expect(slept[0]).toBe(30_000);
   });
 
-  test("halts on a 403 too — a refusal is not a transient error", async () => {
+  test("a 403 is backed off the same way", async () => {
     let calls = 0;
     const handle = startAgentLoop({
       run: async () => {
         calls++;
-        throw new SuperpipelineApiError(403, "/v1/boards/brd_x/claims", null, "forbidden");
+        if (calls === 1) throw boardRefusal(403);
+        return { status: "idle" };
       },
       log: () => {},
       sleep: async () => {},
     });
-    await handle.done;
-    expect(calls).toBe(1);
+    for (let i = 0; i < 1_000 && calls < 3; i++) await Promise.resolve();
+    expect(calls).toBeGreaterThanOrEqual(3);
+    await handle.stop();
+    expect(calls).toBeGreaterThanOrEqual(3);
+  });
+
+  test("a burst of 401s backs off exponentially, says so once, surfaces after a threshold, and claims once the board accepts", async () => {
+    let calls = 0;
+    const slept: number[] = [];
+    const lines: Array<{ message: string; meta?: Record<string, unknown> }> = [];
+    const activity: Array<ReturnType<ReturnType<typeof startAgentLoop>["activity"]>> = [];
+    const handle: ReturnType<typeof startAgentLoop> = startAgentLoop({
+      run: async () => {
+        calls++;
+        if (calls <= 5) throw boardRefusal(401);
+        return { status: "reported" };
+      },
+      backoffMs: 30_000,
+      maxBackoffMs: 15 * 60_000,
+      now: () => 1_000,
+      log: (message, meta) => { if (message !== "cycle") lines.push({ message, ...(meta ? { meta } : {}) }); },
+      sleep: async (ms) => { slept.push(ms); activity.push(handle.activity()); },
+    });
+    for (let i = 0; i < 1_000 && calls < 7; i++) await Promise.resolve();
+    expect(calls).toBeGreaterThanOrEqual(7);
+    await handle.stop();
+    expect(slept.slice(0, 5)).toEqual([30_000, 60_000, 120_000, 240_000, 480_000]);
+    // Said once (then once per interval with a count), not every cycle.
+    const backoff = lines.filter((l) => l.message.startsWith("superpipeline refused this agent's credential"));
+    expect(backoff).toHaveLength(1);
+    expect(backoff[0]?.meta).toMatchObject({ status: 401, path: "/v1/boards/brd_x/claims", failures: 1 });
+    // After the threshold, once per streak, at a level a person sees.
+    const attention = lines.filter((l) => l.message.startsWith("needs attention"));
+    expect(attention).toHaveLength(1);
+    expect(attention[0]?.meta).toMatchObject({ status: 401, failures: 3 });
+    expect(attention.map((l) => bridgeLogLevel(l.message, l.meta))).toEqual(["error"]);
+    expect(backoff.map((l) => bridgeLogLevel(l.message, l.meta))).toEqual(["warn"]);
+    // The streak is visible while it lasts and cleared by the first accepted cycle.
+    expect(activity[4]?.authRefusals).toMatchObject({ count: 5, status: 401, since: 1_000 });
+    expect(handle.activity().authRefusals).toBeUndefined();
   });
 
   test("a 500 still backs off and retries, because that one can come right", async () => {
@@ -292,6 +338,31 @@ describe("a credential superpipeline will not accept", () => {
     });
     await handle.done;
     expect(calls).toBeGreaterThan(1);
+  });
+});
+
+describe("a loop never ends silently", () => {
+  test("a throw outside the cycle's run ends the loop with a named reason, never a rejection", async () => {
+    const lines: Array<{ message: string; meta?: Record<string, unknown> }> = [];
+    const handle = startAgentLoop({
+      run: async () => ({ status: "idle" }),
+      log: (message, meta) => { if (message !== "cycle") lines.push({ message, ...(meta ? { meta } : {}) }); },
+      sleep: async () => { throw new TypeError("the timer broke"); },
+    });
+    const exit = await handle.done;
+    expect(exit).toMatchObject({ reason: "threw", error: { errorClass: "TypeError", error: "the timer broke" } });
+    expect(lines.some((l) => l.message.startsWith("halting: the loop ended on an unexpected error"))).toBe(true);
+  });
+
+  test("a stop says it was a stop", async () => {
+    const handle = startAgentLoop({ run: async () => ({ status: "idle" }), sleep: noSleep });
+    await handle.stop();
+    expect(await handle.done).toEqual({ reason: "stopped" });
+  });
+
+  test("a foreign run says so", async () => {
+    const handle = startAgentLoop({ run: async () => ({ status: "foreign-run", externalRunId: "run_1" }), sleep: noSleep });
+    expect(await handle.done).toEqual({ reason: "foreign-run", run: "run_1" });
   });
 });
 

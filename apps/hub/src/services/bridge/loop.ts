@@ -16,7 +16,7 @@ import { probeSalaamWork } from "./salaam-dispatch";
 import { startBenchClearing } from "./bench-clearing";
 import * as acpSessions from "../acp";
 import { BRIDGE_SOURCE, isBridgeEnabled, loadBridgeConfig, type BridgeAgentConfig } from "./config";
-import { loopKey, reconcileRoster, type LoopRegistry, type ReconcileState } from "./reconcile";
+import { reconcileRoster, type ReconcileState } from "./reconcile";
 import { bridgePlaneCredential, forgetPreviousToken, readEveryBridgeRoster, type BridgeAgentSecrets } from "./roster";
 import { BOOTSTRAP_TENANT_ID } from "../../db/schema/tenants";
 import { runOnce, type AcpPort, type DispatchResult } from "./dispatch";
@@ -30,7 +30,9 @@ import { createQuietLog } from "./quiet-log";
 
 export { createQuietLog } from "./quiet-log";
 import { BridgeCredentialRefused } from "./plane-credential";
-import { errorFacts } from "./checkpoint-log";
+import { errorFacts, type ErrorFacts } from "./checkpoint-log";
+import { createLoopRegistry } from "./loop-supervisor";
+import { AUTH_ATTENTION_AFTER } from "./loop-status";
 
 /** How long to wait after a claim that found nothing. */
 const DEFAULT_POLL_MS = 5_000;
@@ -70,6 +72,25 @@ export interface AgentLoopOptions {
   now?: () => number;
   /** How long a repeated quiet outcome stays unlogged. Default: the checkpoint refusal interval. */
   relogMs?: number;
+  /** Consecutive credential refusals before the loop says it needs attention. Default `AUTH_ATTENTION_AFTER`. */
+  authAttentionAfter?: number;
+}
+
+/** Why a loop ended. A loop never ends without one, and never by rejecting. */
+export type LoopExit =
+  | { reason: "stopped" }
+  | { reason: "foreign-run"; run?: string }
+  | { reason: "threw"; error: ErrorFacts };
+
+/** What a running loop is doing, for the supervisor's watchdog and the roster's status. Times in ms. */
+export interface LoopActivity {
+  cycles: number;
+  /** When the last cycle started. */
+  lastCycleAt?: number;
+  /** When the cycle in flight started; absent between cycles. */
+  cycleSince?: number;
+  /** The current run of consecutive credential refusals; cleared by the first cycle that returns. */
+  authRefusals?: { count: number; status: number; path: string; since: number; lastAt: number };
 }
 
 export interface LoopHandle {
@@ -79,8 +100,9 @@ export interface LoopHandle {
    * the cycle drains as before.
    */
   stop(opts?: { handover?: boolean }): Promise<void>;
-  /** Resolves when the loop exits on its own — a fault, or a stop. */
-  done: Promise<void>;
+  /** Resolves, never rejects, when the loop exits: a stop, a foreign run, or an unexpected error. */
+  done: Promise<LoopExit>;
+  activity(): LoopActivity;
 }
 
 const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
@@ -101,11 +123,16 @@ const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
  * and claiming again walks straight back into it. A lost lease is the opposite:
  * ordinary, expected, and a reason to claim again immediately — the card has
  * been re-queued and someone should pick it up.
+ *
+ * Every exit resolves `done` with its reason; the supervisor (`loop-supervisor.ts`) logs it and
+ * restarts the loop unless its row was disabled or removed.
  */
 export function startAgentLoop(opts: AgentLoopOptions): LoopHandle {
   const sleep = opts.sleep ?? defaultSleep;
   const log = opts.log ?? (() => {});
+  const now = opts.now ?? Date.now;
   const quiet = createQuietLog(log, { ...(opts.now ? { now: opts.now } : {}), ...(opts.relogMs ? { relogMs: opts.relogMs } : {}) });
+  const activity: LoopActivity = { cycles: 0 };
   const controller = new AbortController();
   const handover = new AbortController();
   // The idle wait in progress, so a wake can end it; a wake with none in progress is remembered.
@@ -116,6 +143,8 @@ export function startAgentLoop(opts: AgentLoopOptions): LoopHandle {
     else wokenMidCycle = true;
   });
   const idle = async (): Promise<void> => {
+    // A stop that landed during the cycle ends the loop now, not after a poll it can no longer cut short.
+    if (controller.signal.aborted) return;
     if (wokenMidCycle) {
       wokenMidCycle = false;
       return;
@@ -134,7 +163,7 @@ export function startAgentLoop(opts: AgentLoopOptions): LoopHandle {
     wokenMidCycle = false;
   };
 
-  const done = (async () => {
+  const loop = async (): Promise<LoopExit> => {
     let cycle = 0;
     let lastFailedRun: string | undefined;
     // The unreported outcome last seen and how many cycles in a row it has repeated.
@@ -150,6 +179,8 @@ export function startAgentLoop(opts: AgentLoopOptions): LoopHandle {
       // price for being able to answer "is it still going round?" without attaching a debugger
       // to production, which is exactly the question that could not be answered on 2026-09-08.
       log("cycle", { n: ++cycle });
+      activity.cycles = cycle;
+      activity.lastCycleAt = activity.cycleSince = now();
       let result: DispatchResult;
       try {
         // NOT bounded by a deadline, and that is deliberate. `runOnce` drives the claimed run
@@ -159,31 +190,49 @@ export function startAgentLoop(opts: AgentLoopOptions): LoopHandle {
         // mid-run. What must be fast is the READINESS PROBE, and that is bounded where it is
         // made, in `dispatch.ts`.
         result = await opts.run(handover.signal);
+        activity.cycleSince = undefined;
+        activity.authRefusals = undefined;
       } catch (err) {
-        // **An authentication failure is not retryable, and retrying hides it.**
+        activity.cycleSince = undefined;
+        // **A credential refusal is backed off, never a halt.**
         //
-        // A 401 means superpipeline does not recognise this agent's credential; a 403 means it
-        // refuses the act. Neither improves by being asked again, and the loop's own backoff
-        // turns a misconfiguration into an error line every thirty seconds forever — which is
-        // exactly what it did. On 2026-09-04 the hub was found polling a board with a token
-        // whose agent had been deleted three days earlier: 8,640 identical 401s a day, and no
-        // signal that anything was wrong beyond noise nobody reads.
+        // A 401 means superpipeline did not recognise this agent's credential; a 403 that it
+        // refused the act. This used to halt the loop for good, on the reasoning that a refused
+        // credential needs a person (2026-09-04: a token whose agent was deleted three days
+        // earlier, polled into 8,640 identical 401s a day). Then on 2026-12-09 the board refused
+        // valid, unexpired grants for about 45 seconds, and one 401 halted an agent with nothing
+        // to change: a card that reached its stage half an hour later was never claimed.
         //
-        // Halts on the same terms as `foreign-run` below: stop, say why once, and let
-        // `onFault` surface it. An operator has to change something, so make them look.
+        // So both cases are served without a halt. The credential is exchanged again on every
+        // request (nothing caches a grant), so the next cycle asks with a fresh one. The wait
+        // doubles while the refusals continue, up to the parked ceiling, so a dead token is a
+        // request every fifteen minutes, not every thirty seconds. The refusal is said once per
+        // interval with a count, and after `AUTH_ATTENTION_AFTER` in a row it is said at error
+        // level and shown on the roster row (`loop` in the bridge agent list): a person sees it.
         if (err instanceof SuperpipelineApiError && (err.status === 401 || err.status === 403)) {
-          log("halting: superpipeline refused this agent's credential", {
-            status: err.status,
-            path: err.path,
-            hint:
-              "the token no longer resolves to an agent on that board — re-mint it in superpipeline and " +
-              "update this agent under Bridge in the console, or disable it there",
-          });
-          // Deliberately NOT reported through `onFault`, which takes a DispatchResult: this
-          // is not a dispatch outcome, and inventing a status member for it from a catch
-          // block would put a fault into the enum every switch has to answer for. The halt
-          // is the signal — the agent stops claiming, and the line above says why.
-          return;
+          const at = now();
+          const prior = activity.authRefusals;
+          const streak = {
+            count: (prior?.count ?? 0) + 1, status: err.status, path: err.path, since: prior?.since ?? at, lastAt: at,
+          };
+          activity.authRefusals = streak;
+          const wait = Math.min((opts.backoffMs ?? DEFAULT_BACKOFF_MS) * 2 ** Math.min(streak.count - 1, 30),
+            opts.maxBackoffMs ?? DEFAULT_MAX_PARKED_BACKOFF_MS);
+          quiet(`credential-refused:${err.status}`,
+            "superpipeline refused this agent's credential; backing off, then exchanging again",
+            { status: err.status, path: err.path, failures: streak.count, backoffMs: wait });
+          if (streak.count === (opts.authAttentionAfter ?? AUTH_ATTENTION_AFTER))
+            log("needs attention: superpipeline keeps refusing this agent's credential", {
+              status: err.status,
+              path: err.path,
+              failures: streak.count,
+              since: new Date(streak.since).toISOString(),
+              hint:
+                "if the token or sign-in no longer resolves to an agent on that board, re-mint it in superpipeline " +
+                "and update this agent under Bridge in the console, or disable it there; the loop keeps retrying",
+            });
+          await sleep(wait, controller.signal);
+          continue;
         }
         // A refused plane grant is refused before any request is sent (an exchange that came back
         // without the `claim` scope, a binding that changed). It will not come right by itself on
@@ -220,7 +269,7 @@ export function startAgentLoop(opts: AgentLoopOptions): LoopHandle {
         // agent's run repeats until someone looks.
         log("halting: a run belonged to another agent", { run: result.externalRunId });
         opts.onFault?.(result);
-        return;
+        return result.externalRunId === undefined ? { reason: "foreign-run" } : { reason: "foreign-run", run: result.externalRunId };
       }
 
       if (result.status === "blocked") {
@@ -290,10 +339,25 @@ export function startAgentLoop(opts: AgentLoopOptions): LoopHandle {
         await sleep(opts.backoffMs ?? DEFAULT_BACKOFF_MS, controller.signal);
       }
     }
-  })().finally(() => unsubscribe?.());
+    return { reason: "stopped" };
+  };
+
+  // **Never a rejection, never silent.** Anything that escapes a cycle's own handling (a sleep, a
+  // log sink, a result handler throwing) used to reject `done`, which nothing awaited until a stop:
+  // the loop was gone with no line. It is named here and handed to the supervisor as a reason.
+  const done: Promise<LoopExit> = loop()
+    .catch((err: unknown): LoopExit => {
+      activity.cycleSince = undefined;
+      const error = errorFacts(err);
+      try { log("halting: the loop ended on an unexpected error", { ...error }); }
+      catch { /* the log sink threw */ } // silent-catch-ok: the exit reason still reaches the supervisor, which logs it
+      return { reason: "threw", error };
+    })
+    .finally(() => unsubscribe?.());
 
   return {
     done,
+    activity: () => ({ ...activity, ...(activity.authRefusals ? { authRefusals: { ...activity.authRefusals } } : {}) }),
     async stop(stopOpts) {
       if (stopOpts?.handover) handover.abort();
       controller.abort();
@@ -326,7 +390,8 @@ const hubAcpPort: AcpPort = {
  * error, anything carrying an `error` in its meta is a warning, the rest is routine.
  */
 export function bridgeLogLevel(message: string, meta?: Record<string, unknown>): "info" | "warn" | "error" {
-  if (message.startsWith("halting")) return "error";
+  if (message.startsWith("halting") || message.startsWith("needs attention")) return "error";
+  if (message.startsWith("superpipeline refused") || message.startsWith("the agent's loop")) return "warn";
   if (message.startsWith("checkpoint dispatch refused")) return "warn";
   if (meta && meta.error !== undefined) return "warn";
   return "info";
@@ -404,16 +469,12 @@ export async function startSuperpipelineBridge(
    */
   const mcpUrl = new URL("/mcp", baseUrl).toString();
 
-  const live = new Map<string, { handle: LoopHandle; revision: string }>();
   const state: ReconcileState = {};
 
-  const registry: LoopRegistry = {
-    running: () => new Map([...live].map(([k, v]) => [k, v.revision])),
-    start(agent) {
-      // Never two loops on one key: a second would be orphaned here, unstoppable by any later
-      // roster edit, and would drive the same strict run as the first (#776).
-      if (live.has(loopKey(agent)))
-        throw new Error("a loop is already running for this agent");
+  // Starting, stopping, restarting an ended loop and the watchdog live in `loop-supervisor.ts`.
+  const registry = createLoopRegistry({
+    log,
+    startLoop(agent) {
       const config: BridgeAgentConfig = {
         key: agent.key,
         boardId: agent.boardId,
@@ -471,24 +532,10 @@ export async function startSuperpipelineBridge(
         log: (m, meta) => log(m, { agent: agent.key, ...meta }),
         wake: (fn) => onWorkAvailable(agent.boardId, fn),
       });
-      live.set(loopKey(agent), { handle, revision: agent.revision });
       log("claiming", describe(config, baseUrl));
+      return handle;
     },
-    async stop(key, why = "removed") {
-      const entry = live.get(key);
-      if (!entry) return;
-      // Drain, not abandon: `stop()` waits for the in-flight card. See `LoopRegistry.stop`. A
-      // rebuild hands strict work over instead, because the successor resumes it.
-      log(
-        why === "rebuild"
-          ? "the row was edited; handing the current card to the rebuilt loop"
-          : "no longer rostered; finishing the current card and stopping",
-        { agent: key },
-      );
-      await entry.handle.stop({ handover: why === "rebuild" });
-      live.delete(key);
-    },
-  };
+  });
 
   const readRoster =
     deps.roster ??
@@ -500,6 +547,7 @@ export async function startSuperpipelineBridge(
 
   const tick = async () => {
     try {
+      registry.watch();
       await reconcileRoster(registry, await readRoster(), {
         state,
         onEmpty: () =>
@@ -522,13 +570,12 @@ export async function startSuperpipelineBridge(
 
   return {
     get agents() {
-      return [...live.keys()];
+      return registry.keys();
     },
     async stop() {
       clearInterval(timer);
       clearing?.stop();
-      await Promise.all([...live.values()].map((l) => l.handle.stop()));
-      live.clear();
+      await registry.stopAll();
     },
   };
 }

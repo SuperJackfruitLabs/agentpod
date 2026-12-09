@@ -22,6 +22,18 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   Other sessions are launched unchanged. `fleet bench doctor --execution remote` and
   `bench.remote.preflight` report the length as `station: SSH control socket path`: PASS, PASS
   with "short temp dir will be used", or FAIL when the node user's home is too long for even that.
+- A bridge agent no longer stops claiming for good after one 401 or 403 from SuperPipeline. The
+  loop halted on the first refusal, and the supervisor kept the halted loop registered as running,
+  so no tick restarted it and a disable and re-enable inside one reconcile tick changed nothing it
+  could see: a card that reached the agent's stage later was never claimed. A refusal now backs off
+  (doubling, to fifteen minutes) and the next cycle exchanges the credential again; it is logged
+  once per interval with a count, and after three in a row at error level ("needs attention") and
+  as `loop.state: "credential-refused"` on the row in `GET /api/admin/bridge/agents` (`fleet bridge
+  list`). Every loop exit (a foreign run, an unexpected error) is logged with the agent and reason
+  and restarted after a backoff unless the row was disabled or removed; a row edit rebuilds an
+  ended loop at once. A watchdog restarts a loop that has not started a cycle in thirty minutes
+  while between cycles, and reports (never stops) a cycle in flight for over an hour. A stop that
+  lands during a cycle no longer waits out the next idle poll.
 - A bench stage whose repository has no base set (a `--repo` without `base=`) no
   longer leaves every card's first attempt at `prepare_pending` forever. The node built a request
   with an empty base, its own intent journal refused it, and it answered `pending` with no log

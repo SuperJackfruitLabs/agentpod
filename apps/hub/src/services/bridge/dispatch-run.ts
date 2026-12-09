@@ -86,7 +86,7 @@ export async function runOnce(deps: DispatchDeps): Promise<DispatchResult> {
       }
       return dedicated.dispatch(client, work.checkpointClaim);
     } catch (error) {
-      // Preserve the loop's existing definitive credential-refusal halt.
+      // A credential refusal is the loop's to handle: it backs off and exchanges again (loop.ts).
       if (error instanceof SuperpipelineApiError && (error.status === 401 || error.status === 403)) throw error;
       // A refused plane grant is refused before any board request is sent, so nothing was claimed
       // and nothing needs reconciling. It is a checkpoint refusal like any other (#911): named,
