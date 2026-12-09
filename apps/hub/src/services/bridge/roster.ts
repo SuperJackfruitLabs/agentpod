@@ -53,6 +53,9 @@ import {
   type BridgeCredentialSnapshot,
 } from "./plane-credential";
 
+import { bridgeLoopStatus, type BridgeLoopStatus } from "./loop-status";
+import { loopKey } from "./reconcile";
+
 const log = createLogger("bridge-roster");
 
 /** One roster entry as a human sees it. Deliberately carries no credential. */
@@ -79,6 +82,8 @@ export interface BridgeAgentView {
   keepsPreviousToken: boolean;
   createdAt: Date;
   updatedAt: Date;
+  /** What this hub's loop for the row is doing (`loop-status.ts`); absent when none runs here. */
+  loop?: BridgeLoopStatus;
 }
 
 /** One roster entry as the bridge spends it. The only shape carrying plaintext. */
@@ -196,7 +201,14 @@ export async function listBridgeAgents(
     keepsPreviousToken: Boolean(agent.previousTokenEncrypted),
     createdAt: agent.createdAt,
     updatedAt: agent.updatedAt,
+    ...withLoopStatus(tenantId, agent.key),
   }));
+}
+
+/** The row's loop status when this hub runs one for it, else nothing (so a list without the bridge is unchanged). */
+function withLoopStatus(tenantId: string, key: string): { loop?: BridgeLoopStatus } {
+  const loop = bridgeLoopStatus(loopKey({ tenantId, key }));
+  return loop ? { loop } : {};
 }
 
 /**
