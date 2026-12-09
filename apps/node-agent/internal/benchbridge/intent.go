@@ -19,6 +19,11 @@ import (
 
 var ErrIntent = errors.New("checkpoint attempt requires retained exact intent")
 
+// ErrUnbuildable is a prepare whose bench request this node cannot build from its registry
+// profile: a terminal refusal, since the same prepare always makes the same choice.
+var ErrUnbuildable error = &benchlaunch.Refusal{Code: "unsupported", Message: "this node's registry profile does not make a valid bench " +
+	"request for this prepare (check the stage's repositories: name, base and object format); nothing was created"}
+
 const intentVersion = "agentpod.private-coordinator-intent.v1"
 
 // Intent is PRIVATE metadata, never a response projection. In particular Spec
@@ -181,10 +186,18 @@ func (s IntentStore) Resolve(ctx context.Context, prepareRaw []byte,
 		if err != nil || ctx.Err() != nil {
 			return false, ErrIntent
 		}
-		i.Spec, i.Task, i.Phase = &spec, &task, "resolved"
+		chosen := *i
+		chosen.Spec, chosen.Task, chosen.Phase = &spec, &task, "resolved"
 		if s.Launch == benchremote.Mode {
-			i.Launch = s.Launch
+			chosen.Launch = s.Launch
 		}
+		if !validIntent(chosen, request) {
+			// The node's own choice from its registry profile is not a valid attempt. The same
+			// prepare chooses the same again, so it can never resolve: refuse it, named, rather
+			// than leave it reserved for the hub to re-send forever.
+			return false, ErrUnbuildable
+		}
+		*i = chosen
 		result = *i
 		return true, nil
 	})

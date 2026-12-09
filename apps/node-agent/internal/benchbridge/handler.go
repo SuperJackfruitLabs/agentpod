@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -103,6 +104,19 @@ func (h *Handler) check(ctx context.Context, r benchcoordinatorwire.Request, p L
 		return ErrCurrent
 	}
 	return nil
+}
+
+// logPrepare names a prepare's attempt and profile in the node's log. Nothing private: no paths,
+// task text or lease tokens.
+func logPrepare(r benchcoordinatorwire.Request, format string, args ...any) {
+	attempt, profile := "", ""
+	if r.Identity != nil {
+		attempt = r.Identity.AttemptID
+	}
+	if r.Task != nil {
+		profile = r.Task.ProfileID
+	}
+	log.Printf("bench.prepare: attempt %s (profile %s) "+format, append([]any{attempt, profile}, args...)...)
 }
 
 // ErrReclaiming parks a prepare while SuperBench is still reclaiming the bench.
@@ -430,16 +444,27 @@ func (h *Handler) serve(ctx context.Context, r benchcoordinatorwire.Request, raw
 		if h.check(ctx, r, p, initial, "prepare") != nil {
 			return refused(r.Operation), ErrCurrent
 		}
+		var chooseErr error
 		intent, err := intents.Resolve(ctx, raw, func(ctx context.Context) (benchdispatch.SourceSpec, benchdispatch.SourceTask, error) {
-			if h.check(ctx, r, p, initial, "prepare") != nil {
+			if chooseErr = h.check(ctx, r, p, initial, "prepare"); chooseErr != nil {
 				return benchdispatch.SourceSpec{}, benchdispatch.SourceTask{}, ErrCurrent
 			}
-			return h.choose(ctx, r, p)
+			spec, task, err := h.choose(ctx, r, p)
+			chooseErr = err
+			return spec, task, err
 		})
 		if _, terminal := benchlaunch.RefusalCode(err); terminal {
+			logPrepare(r, "refused: %s", benchlaunch.RefusalMessage(err))
 			return failed(r, err)
 		}
 		if err != nil {
+			// Nothing was chosen or created; the hub re-sends this prepare. Said each time, so a
+			// prepare that never resolves is never silent here.
+			why := "its intent could not be read or recorded"
+			if chooseErr != nil {
+				why = "the bench choice failed: " + chooseErr.Error()
+			}
+			logPrepare(r, "stays pending, nothing created (%s); the hub re-sends it", why)
 			return pending(r), err
 		}
 		send, err := intents.ClaimEffects(ctx, raw)

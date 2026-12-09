@@ -35,7 +35,9 @@ func ValidSpec(s SourceSpec) bool {
 	found := false
 	seen := map[string]bool{}
 	for i, r := range s.Repositories {
-		if !groupedMemberName.MatchString(r.Name) || i > 0 && s.Repositories[i-1].Name >= r.Name || !shaPattern.MatchString(r.RepositorySHA256) || seen[r.RepositorySHA256] || r.TaskRef != "refs/heads/card/"+s.Identity.CardID || !benchattempt.ValidRef(r.TaskRef) || !benchattempt.ValidRef("refs/heads/"+r.Base) || r.ObjectFormat != "sha1" && r.ObjectFormat != "sha256" {
+		// An empty base is a registry repository with none set: the create sends no base and
+		// SuperBench uses its own default, as the registry and the bench protocol allow.
+		if !groupedMemberName.MatchString(r.Name) || i > 0 && s.Repositories[i-1].Name >= r.Name || !shaPattern.MatchString(r.RepositorySHA256) || seen[r.RepositorySHA256] || r.TaskRef != "refs/heads/card/"+s.Identity.CardID || !benchattempt.ValidRef(r.TaskRef) || r.Base != "" && !benchattempt.ValidRef("refs/heads/"+r.Base) || r.ObjectFormat != "sha1" && r.ObjectFormat != "sha256" {
 			return false
 		}
 		seen[r.RepositorySHA256] = true
