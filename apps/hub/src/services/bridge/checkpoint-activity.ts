@@ -21,17 +21,20 @@ import type { RunEndedReason } from "./checkpoint-run-ended";
 import { noteCheckpoint } from "./checkpoint-log";
 
 export type CheckpointActivityEvent = "prepared" | "running" | "completed" | "pushed" | "submitting" | "parked" | "failed" | "released"
-  | "lease_held" | "stopped_saved";
+  | "lease_held" | "stopped_saved" | "check_branch";
 
 /**
  * The supported way to free a bench whose release SuperBench refused (SuperBench's leases and
- * `bench workspace` reference): an operator stop fences the run, a root renewal retires the stopped
+ * `bench workspace` reference): an operator stop fences the run; on a SuperBench with discard, an operator
+ * discard returns the tree to its last checkpoint and keeps what it removed. Otherwise a root renewal retires the stopped
  * token and issues its successor (a stopped token never launches again), a root run with the new token
  * fixes the tree and checkpoints (a successful run checkpoints and releases by default), then the lease is
  * released if it is still held, and the bench may be reclaimed. Nothing in the Hub or node does this:
  * the node never checkpoints interrupted work to make a release succeed.
  */
-export const HELD_LEASE_OPERATOR_PATH = "`bench workspace stop_admin <key>`, then a root `bench workspace renew_admin --state <benchd state> --data <benchd data> <key>`, then a root " +
+export const HELD_LEASE_OPERATOR_PATH = "`bench workspace stop_admin <key>`, then, on a SuperBench with discard, " +
+  "`bench workspace discard_admin <key>` (it keeps what it removes; the node's next release then goes through), or else a root " +
+  "`bench workspace renew_admin --state <benchd state> --data <benchd data> <key>`, then a root " +
   "`bench workspace run --holder <holder> <key> -- <fix>` with the renewed token (BENCH_LEASE_TOKEN) that commits or removes the stray " +
   "files and checkpoints, then `bench workspace release` " +
   "if `status` still shows the lease, and optionally `bench workspace reclaim <key>`";
@@ -39,7 +42,7 @@ export const HELD_LEASE_OPERATOR_PATH = "`bench workspace stop_admin <key>`, the
 /** The activity for an event, or undefined when there is nothing worth saying. Exported for tests. */
 export function checkpointActivity(event: CheckpointActivityEvent, facts: {
   completion?: BenchCoordinatorCompletion; phase?: string; code?: string; reason?: string; benchKey?: string; message?: string;
-  running?: boolean; ended?: RunEndedReason; outcome?: string | null;
+  running?: boolean; ended?: RunEndedReason; outcome?: string | null; branch?: string;
 } = {}): BoardActivity | undefined {
   const action = `checkpoint.${event}`;
   switch (event) {
@@ -74,6 +77,12 @@ export function checkpointActivity(event: CheckpointActivityEvent, facts: {
         parameter: { phase: facts.phase, code: facts.code } };
     // SuperBench refused to release the card's bench lease (a dirty tree, for one). The node keeps
     // retrying, but the refusal does not clear itself: an operator must reconcile the bench.
+    // A checks-only stage's copy: SuperBench pushed its branch to every repository, and a bench host
+    // cannot delete a branch, so the card names it for whoever removes it.
+    case "check_branch": return facts.branch ? { type: "action", action: "checkpoint.check_branch",
+      body: `Checkpoint: this check works in its own copy of the card's workspace, whose branch ${facts.branch} SuperBench ` +
+        "pushed to each repository. The forge keeps it after the copy is removed (a bench host cannot delete a branch): delete it " +
+        "once the card no longer needs it.", parameter: { branch: facts.branch } } : undefined;
     case "lease_held": {
       const bench = facts.benchKey ? `bench ${facts.benchKey}` : "this card's bench";
       const said = facts.message ? ` ("${facts.message}")` : "";

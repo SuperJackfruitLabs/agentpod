@@ -142,6 +142,11 @@ type Task struct {
 	// stage whose cards choose: sorted, unique, holding RepositoryName. Empty
 	// means every repository of the profile.
 	RepositoryNames []string `json:"repository_names,omitempty"`
+	// ChecksOnly is a checks-only stage's prepare: the agent gets its own
+	// copy of the card's bench, recovered from the writer's last confirmed
+	// checkpoint, and the writer's checkpoint settles unchanged. Only true is
+	// sent; absent is every other stage's prepare, byte for byte.
+	ChecksOnly *bool `json:"checks_only,omitempty"`
 }
 
 // Report is a remote agent's account of its turn, as the hub sends it to
@@ -211,4 +216,23 @@ type Response struct {
 	Completion *Completion `json:"completion,omitempty"`
 	// Credential answers an attach.
 	Credential *RemoteCredential `json:"credential,omitempty"`
+	// Discard answers a discard: what SuperBench removed and kept.
+	Discard *Discard `json:"discard,omitempty"`
+}
+
+// Discard is what a discard removed and kept: SuperBench's retained discard
+// id and, per member in name order, how many paths it removed, the first of
+// them (at most five) and whether the member's HEAD had moved past its
+// checkpoint. Never a path on the host.
+type Discard struct {
+	ID      string          `json:"id"`
+	Members []DiscardMember `json:"members"`
+}
+
+// DiscardMember is one member's part of a discard.
+type DiscardMember struct {
+	Name       string   `json:"name"`
+	Paths      uint64   `json:"paths"`
+	FirstPaths []string `json:"first_paths"`
+	Committed  bool     `json:"committed"`
 }

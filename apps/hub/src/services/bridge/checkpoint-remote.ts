@@ -16,9 +16,17 @@
  *   a fresh session once (`resumed`), and only while its station is online and the bound has time left.
  * - `finish_pending`: the bench host's node checkpoints, stops and releases (`finish`). A tree with
  *   uncommitted or untracked files is refused `dirty`, after the node fenced every session: the agent
- *   is attached again (a new certificate), given a fresh session and told, twice at most, then the
- *   run fails. A completion goes to `completed` exactly as a one-shot run's does; the station is
+ *   is attached again (a new certificate), given a fresh session and told, twice at most. Past that,
+ *   a bench host's node that can (`bench.remote.discard`) is asked to `discard`: SuperBench returns
+ *   the workspace to its last confirmed checkpoint and keeps what it removed, and the finish is sent
+ *   again, its report naming what was discarded (the settlement's `discarded`, or the failure's
+ *   reason). A node without the capability, or a SuperBench without the operation (`unsupported`),
+ *   fails the run as before, the lease held for an operator; each other refusal fails it with its own
+ *   reason. A completion goes to `completed` exactly as a one-shot run's does; the station is
  *   detached, and the settlement is today's.
+ * - A checks-only stage (`task.checks_only`) works the same way in its own copy of the card's bench
+ *   (the node recovers it from the bench's checkpoint and lets it go when the turn ends); a commit in
+ *   the copy is refused `committed` at the finish, and the card's bench settles unchanged.
  *
  * A run the board ended (reclaimed, blocked or failed through the board tools, moved) is the
  * orchestrator's `endEndedRun`: the bench host's node is told, stops and releases, and
@@ -31,11 +39,12 @@
  */
 import { createHash } from "node:crypto";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { BENCH_COORDINATOR_MAX_HANDOFF, BenchCoordinatorRequest, type BenchCoordinatorResponse } from "@agentpod/contract";
+import { BENCH_COORDINATOR_MAX_HANDOFF, BenchCoordinatorRequest, type BenchCoordinatorDiscard, type BenchCoordinatorResponse } from "@agentpod/contract";
 import { z } from "zod";
 import { db } from "../../db/drizzle";
 import { checkpointDispatches } from "../../db/schema/checkpoint-dispatch";
 import { stations } from "../../db/schema/stations";
+import { nodes } from "../../db/schema/nodes";
 import { canonicalCheckpoint, parseCheckpointJSON } from "./checkpoint-json";
 import { closeStationSessions } from "../acp";
 import { CHECKPOINT_REMOTE_PHASES, CHECKPOINT_TERMINAL_PHASES, recordCheckpointRemoteDetached, updateCheckpointRemote, type advanceCheckpointAttempt, type failCheckpointAttempt,
@@ -43,10 +52,11 @@ import { CHECKPOINT_REMOTE_PHASES, CHECKPOINT_TERMINAL_PHASES, recordCheckpointR
 import { CheckpointRefused, isRemoteProfile, parseCheckpointProfile, type CheckpointProfile } from "./checkpoint-profile";
 import { retainedCheckpointSource } from "./checkpoint-current-decision";
 import { buildCheckpointSettlement } from "./checkpoint-report";
-import { classifySettlementRefusal } from "./checkpoint-refusal";
+import { benchMessage, classifySettlementRefusal } from "./checkpoint-refusal";
 import { noteCheckpoint, redact } from "./checkpoint-log";
 import { agentAttachedTo, attachAgent, benchCall, detachAgent, ensureIdentity, type RemoteCallDeps } from "./checkpoint-remote-calls";
-import { canonicalRemoteState, mayBeAttached, parseRemoteState, publicKeyFingerprint, type RemoteState } from "./checkpoint-remote-state";
+import { canonicalRemoteState, heldCopyKey, mayBeAttached, parseRemoteState, publicKeyFingerprint, type RemoteState } from "./checkpoint-remote-state";
+import { checkpointActivity, postCheckpointActivity } from "./checkpoint-activity";
 import { readRunEnded } from "./checkpoint-run-ended";
 import { REMOTE_TURN_PREFACE, startRemoteTurn, type RemoteTurn, type RemoteTurnDeps, type RemoteTurnEnd } from "./checkpoint-remote-turn";
 import type { DispatchResult } from "./dispatch-types";
@@ -64,6 +74,17 @@ export const REMOTE_HEARTBEAT_MS = 60_000;
 export const REMOTE_RECHECK_MS = 5_000;
 /** Said to the agent when the bench refused its finish over a dirty tree, before SuperBench's own words. */
 export const REMOTE_DIRTY_PROMPT = "The workspace has uncommitted or untracked files. Commit or remove them, then end your turn.";
+/** The same, for a checks-only stage, which makes no commit. */
+export const REMOTE_CHECK_DIRTY_PROMPT = "Your copy of the workspace has uncommitted or untracked files. Remove them (a checking stage makes no commit), then end your turn.";
+/** Said before the card on a checks-only stage, in place of REMOTE_TURN_PREFACE. */
+export const REMOTE_CHECK_PREFACE = "You are checking this card's work in your own copy of its workspace on a remote bench, through your terminal and " +
+  "file tools; the copy's root is your working directory, and it holds the card's last checkpoint. Make no commit: this stage " +
+  "checks the work and settles it unchanged, and a commit in the copy fails the stage. The copy is removed when your turn ends. " +
+  "Record your outcome (pass, or changes-needed with your findings) with superpipeline_complete, then end your turn.";
+/** Advertised by a bench host's node that serves `discard`. */
+export const REMOTE_DISCARD_CAPABILITY = "bench.remote.discard";
+/** The most of a discard's account the report and a failure carry. */
+const DISCARD_WORDS_LIMIT = 2_000;
 /** The most of the agent's summary the report carries, across its turns (the settlement takes 8192 per value). */
 export const REMOTE_SUMMARY_LIMIT = 8_000;
 /** Said to the agent in the fresh session a hub restart opens, after the preface. */
@@ -87,6 +108,8 @@ export interface RemoteDriveDeps extends RemoteCallDeps {
   fail: typeof failCheckpointAttempt;
   now(): number;
   remote?: RemoteSeams;
+  /** The bench host's node's advertised capabilities (default: its `nodes` row). Test seam. */
+  capabilities?: (tenantId: string, nodeId: string) => Promise<readonly string[] | undefined>;
 }
 /** One remote phase's pass: the attempt as it now stands, for the drive to go on with, or the pass's result. */
 export type DriveStep = { attempt: RetainedCheckpointAttempt } | { result: DispatchResult };
@@ -113,6 +136,16 @@ function watch(entry: Live): void {
 }
 /** Test seam: forget every live turn. */
 export function resetRemoteTurnsForTests(): void { live.clear(); reattachAfter.clear(); }
+
+/** Whether the attempt is a checks-only stage's: the task it was claimed with says so. */
+export const checksOnly = (attempt: RetainedCheckpointAttempt) => attempt.request.task.checks_only === true;
+/**
+ * A checks-only attempt's copy branch, as the bench host's node names it (benchremote.CopyBranch): beside
+ * the card's own branch under card/, the only branches a bench host's deploy key may push.
+ */
+export const copyBranch = (attempt: RetainedCheckpointAttempt) =>
+  `card/${attempt.claim.cardId}-check-${createHash("sha256").update(attempt.row.attemptId, "utf8").digest("hex").slice(0, 12)}`;
+const preface = (attempt: RetainedCheckpointAttempt) => checksOnly(attempt) ? REMOTE_CHECK_PREFACE : REMOTE_TURN_PREFACE;
 
 const meta = (attempt: RetainedCheckpointAttempt) => ({ tenantId: attempt.row.tenantId, boardId: attempt.row.boardId,
   runId: attempt.claim.runId, attemptId: attempt.row.attemptId, phase: attempt.row.phase });
@@ -174,11 +207,11 @@ async function readRecordedHandoff(client: SuperpipelineClient, attempt: Retaine
 }
 /**
  * The most fields the agent's and the turn's handoff take: a settlement carries 64 (SuperPipeline's
- * checkpoint-settlement.v1), and one is kept for the hub's own `branch`.
+ * checkpoint-settlement.v1), and two are kept for the hub's own `branch` and `discarded`.
  */
-const HANDOFF_FIELDS = 63;
-/** Fields the hub sets on a remote stage's handoff, never the agent: the card's branch. */
-const HUB_FIELDS: ReadonlySet<string> = new Set(["branch"]);
+const HANDOFF_FIELDS = 62;
+/** Fields the hub sets on a remote stage's handoff, never the agent: the card's branch, and what a discard removed. */
+const HUB_FIELDS: ReadonlySet<string> = new Set(["branch", "discarded"]);
 /**
  * The agent's recorded fields first (never a field the hub owns); the turn's own (summary, station,
  * session) where it named none and there is room.
@@ -209,12 +242,37 @@ const attachRequest = (attempt: RetainedCheckpointAttempt, binding: string, publ
  * stage reads it in its handoff, so the agent that opens the pull request, on its own station, knows
  * the head branch without the bench host holding any forge credential.
  */
-export const finishRequest = (attempt: RetainedCheckpointAttempt, binding: string, handoff: Record<string, unknown>) => JSON.stringify(
+export const finishRequest = (attempt: RetainedCheckpointAttempt, binding: string, handoff: Record<string, unknown>,
+  discarded?: BenchCoordinatorDiscard) => JSON.stringify(
   BenchCoordinatorRequest.parse({ version: attempt.request.version, operation: "finish", tenant_id: attempt.request.identity.tenant_id,
     board_id: attempt.request.identity.board_id, station_id: attempt.request.identity.station_id, identity: attempt.request.identity,
     target: attempt.request.target, binding_sha256: binding, report: { outcome: "complete", handoff: Object.fromEntries(
-      Object.entries({ ...handoff, branch: cardBranch(attempt) })
+      Object.entries({ ...handoff, branch: cardBranch(attempt), ...(discarded ? { discarded: discardWords(discarded) } : {}) })
         .map(([field, value]) => [field, typeof value === "string" ? value : JSON.stringify(value) ?? ""])) } }));
+/** The discard the hub asks of the bench host's node: no token, path or key, only the attempt and its binding. */
+export const discardRequest = (attempt: RetainedCheckpointAttempt, binding: string) => JSON.stringify(
+  BenchCoordinatorRequest.parse({ version: attempt.request.version, operation: "discard", tenant_id: attempt.request.identity.tenant_id,
+    board_id: attempt.request.identity.board_id, station_id: attempt.request.identity.station_id, identity: attempt.request.identity,
+    target: attempt.request.target, binding_sha256: binding }));
+/**
+ * What a discard removed and kept, in words for the settlement's `discarded` and a failure's reason: SuperBench's
+ * retained id, and per member that had anything, its commits past the checkpoint and its paths (the first few).
+ */
+export function discardWords(d: BenchCoordinatorDiscard): string {
+  const members = d.members.filter((m) => m.paths > 0 || m.committed).map((m) => {
+    const paths = m.paths === 0 ? "" : `${m.paths} path${m.paths === 1 ? "" : "s"}` +
+      (m.first_paths.length ? ` (${m.first_paths.join(", ")}${m.paths > m.first_paths.length ? ", …" : ""})` : "");
+    return `${m.name}: ${[m.committed ? "commits after the checkpoint" : "", paths].filter(Boolean).join(" and ")}`;
+  });
+  const text = `SuperBench discard ${d.id} kept ${members.length ? members.join("; ") : "nothing that differed"}`;
+  return redact(text).slice(0, DISCARD_WORDS_LIMIT);
+}
+/** The handoff a retained finish request carries, less the hub's own fields. */
+function retainedHandoff(retained: string): Record<string, string> {
+  const sent = BenchCoordinatorRequest.parse(parseCheckpointJSON(encode(retained)));
+  if (sent.operation !== "finish") throw new CheckpointRefused("source", "remote.state");
+  return Object.fromEntries(Object.entries(sent.report.handoff).filter(([field]) => !HUB_FIELDS.has(field)));
+}
 /** The branch a card's bench checkpoints to, in every repository of its workspace. */
 export const cardBranch = (attempt: RetainedCheckpointAttempt) => "card/" + attempt.claim.cardId;
 
@@ -364,7 +422,8 @@ async function attach(attempt: RetainedCheckpointAttempt, client: SuperpipelineC
     if (prior && prior.publicKeyFingerprint !== key.publicKeyFingerprint) throw new CheckpointRefused("stale", "remote.identity.changed");
     if (prior?.attachRequestSHA256 === key.attachRequestSHA256) return attempt;
     return update(attempt, canonicalRemoteState({ ...key, user: "", address: "", workingDirectory: "", validBefore: "",
-      agentAttachSent: false, attached: false, detached: false, dirtyTries: 0, resumed: false }));
+      agentAttachSent: false, attached: false, detached: false, dirtyTries: 0, resumed: false,
+      ...(checksOnly(attempt) ? { copyBranch: copyBranch(attempt) } : {}) }));
   });
   if ("refusal" in issued) return failRemote(issued.attempt, issued.refusal, deps, seams, executor);
   const state = requireState(issued.attempt);
@@ -372,7 +431,10 @@ async function attach(attempt: RetainedCheckpointAttempt, client: SuperpipelineC
   const next = await deps.advance(issued.attempt, { phase: "working", remote: canonicalRemoteState({ ...state, ...issued.credential,
     validBefore: issued.validBefore, attached: true, turnStartedAt: new Date(startedAt).toISOString() }) });
   // Opened only now: an open session keeps the terminal it started with, so it must start attached.
-  if (next.send) await openTurn(next.attempt, client, deps, seams, issued.credential.workingDirectory, REMOTE_TURN_PREFACE, startedAt);
+  if (next.send) await openTurn(next.attempt, client, deps, seams, issued.credential.workingDirectory, preface(attempt), startedAt);
+  // Said once: the copy's branch stays on the forge after the copy is gone.
+  if (next.send && state.copyBranch) await postCheckpointActivity(client, next.attempt, "check_branch",
+    checkpointActivity("check_branch", { branch: state.copyBranch }));
   return { attempt: next.attempt };
 }
 
@@ -418,7 +480,7 @@ async function reattach(attempt: RetainedCheckpointAttempt, state: RemoteState, 
     if ("refusal" in issued) return failRemote(issued.attempt, issued.refusal, deps, seams, executor);
     const update = seams.update ?? updateCheckpointRemote;
     let current = await update(issued.attempt, canonicalRemoteState({ ...requireState(issued.attempt), validBefore: issued.validBefore }));
-    const opening = [REMOTE_TURN_PREFACE, state.retryPrompt, state.summary ? `Your earlier turn reported: ${state.summary}` : undefined]
+    const opening = [preface(attempt), state.retryPrompt, state.summary ? `Your earlier turn reported: ${state.summary}` : undefined]
       .filter((part): part is string => !!part).join("\n\n");
     await openTurn(current, client, deps, seams, state.workingDirectory, opening, startedAt);
     current = await update(current, canonicalRemoteState(without(requireState(current), "retryPrompt")));
@@ -462,7 +524,7 @@ async function resume(attempt: RetainedCheckpointAttempt, state: RemoteState, cl
   }
   // Written before the open: however this pass ends, the turn is resumed at most once.
   current = await update(current, canonicalRemoteState({ ...requireState(current), resumed: true }));
-  await openTurn(current, client, deps, seams, state.workingDirectory, `${REMOTE_TURN_PREFACE}\n\n${REMOTE_RESUME_PROMPT}`, startedAt);
+  await openTurn(current, client, deps, seams, state.workingDirectory, `${preface(attempt)}\n\n${REMOTE_RESUME_PROMPT}`, startedAt);
   return { result: running(current) };
 }
 
@@ -518,11 +580,89 @@ async function work(initial: RetainedCheckpointAttempt, client: SuperpipelineCli
   return { result: running(attempt) };
 }
 
+/** Whether the bench host's node serves `discard` (`bench.remote.discard`). Any failure to read it is "no". */
+async function nodeCanDiscard(attempt: RetainedCheckpointAttempt, deps: RemoteDriveDeps): Promise<boolean> {
+  const nodeId = attempt.profile.target.node_id;
+  try {
+    const caps = deps.capabilities ? await deps.capabilities(attempt.row.tenantId, nodeId)
+      : (await db.select({ capabilities: nodes.capabilities }).from(nodes)
+        .where(and(eq(nodes.tenantId, attempt.row.tenantId), eq(nodes.id, nodeId))))[0]?.capabilities;
+    return Array.isArray(caps) && caps.includes(REMOTE_DISCARD_CAPABILITY);
+  } catch (error) {
+    noteCheckpoint("remote", "remote.discard.capability", meta(attempt), error);
+    return false;
+  }
+}
+
+/** The sentence after a discard, for any failure that follows it: what was removed and kept. */
+const afterDiscard = (state: RemoteState) => state.discarded
+  ? ` Before that, the workspace was returned to its last checkpoint (${discardWords(state.discarded)}).` : "";
+const withDiscard = (reason: string, state: RemoteState) => {
+  const after = afterDiscard(state);
+  return after ? reason.replace(/ Nothing was reported as a pass\.$/, `${after} Nothing was reported as a pass.`) : reason;
+};
+
+/** The failure when the agent left a dirty tree past its retries and nothing discarded it: the lease stays held for an operator. */
+const dirtyFailure = (message: string): Refusal["reason"] =>
+  `Checkpoint failed: the agent ended its turn ${REMOTE_DIRTY_RETRIES + 1} times with uncommitted or untracked files ` +
+  `in the workspace, so the bench could not be checkpointed${said(message)}. Nothing was reported as a pass.`;
+
+/**
+ * Why SuperBench would not discard, by its own words (docs/workspace-api.md, Discard): each precondition is
+ * named, and the lease stays held for an operator. Matched on SuperBench's refusal text, which is fixed.
+ */
+const DISCARD_CONFLICTS: ReadonlyArray<[string, string, string]> = [
+  ["workspace has no confirmed checkpoint", "discard.no_checkpoint", "the workspace has no confirmed checkpoint to return to"],
+  ["the workspace root holds entries outside its members", "discard.root_entries",
+    "the workspace root holds entries outside its repositories, which a discard does not remove"],
+  ["a member has unmerged paths", "discard.unmerged", "a repository has unmerged paths, which a discard cannot keep"],
+  ["the changes are too large to keep", "discard.too_large", "the changes are too large for SuperBench to keep"],
+  ["workspace already matches its checkpoint", "discard.nothing", "SuperBench found nothing to discard, though the checkpoint found the tree dirty"],
+];
+function discardRefusal(response: BenchCoordinatorResponse): Refusal {
+  const code = response.state === "refused" && "code" in response ? response.code : response.state;
+  const message = benchMessage(response) ?? "";
+  const lead = `Checkpoint failed: the agent ended its turn ${REMOTE_DIRTY_RETRIES + 1} times with uncommitted or untracked files, and `;
+  const held = " The bench is held for an operator. Nothing was reported as a pass.";
+  if (code === "in_doubt") return { code: "discard.in_doubt", evidence: JSON.stringify(response),
+    reason: `Checkpoint failed: SuperBench's discard of the agent's uncommitted files did not finish${said(message)}; ` +
+      "the workspace must be inspected before its bench is released. Nothing was reported as a pass." };
+  const known = code === "conflict" ? DISCARD_CONFLICTS.find(([prefix]) => message.startsWith(prefix)) : undefined;
+  if (known) return { code: known[1], evidence: JSON.stringify(response), reason: `${lead}SuperBench could not discard them: ${known[2]}.${held}` };
+  return { code: `discard.${code}`, evidence: JSON.stringify(response),
+    reason: `${lead}SuperBench refused to discard them (${code})${said(message)}.${held}` };
+}
+
+/**
+ * Past the agent's retries, SuperBench's discard (once): the workspace returns to its last confirmed
+ * checkpoint, what it removed is kept and named, and the finish is sent again with the same handoff and
+ * `discarded`. A SuperBench without the operation (`unsupported`) fails the run as before.
+ */
+async function discard(attempt: RetainedCheckpointAttempt, state: RemoteState, deps: RemoteDriveDeps, seams: RemoteSeams,
+  executor: Executor): Promise<DriveStep> {
+  if (!state.discardRequest || !state.finishRequest) throw new CheckpointRefused("source", "remote.state");
+  const response = await benchCall(attempt, state.discardRequest, deps);
+  if (response.state === "discarded") {
+    const { prepared } = await retainedCheckpointSource(attempt);
+    const request = finishRequest(attempt, prepared.binding_sha256, retainedHandoff(state.finishRequest), response.discard);
+    noteCheckpoint("remote", "remote.discarded", { ...meta(attempt), discard: response.discard.id });
+    return { attempt: await (seams.update ?? updateCheckpointRemote)(attempt,
+      canonicalRemoteState({ ...state, discarded: response.discard, finishRequest: request })) };
+  }
+  if (response.state !== "refused" || !("code" in response) || BENCH_PARKED.has(response.code))
+    throw new CheckpointRefused("uncertain", `remote.discard:${why(response)}`);
+  // An older SuperBench: today's path, the lease held for an operator.
+  if (response.code === "unsupported") return failRemote(attempt, { code: "remote.dirty", evidence: JSON.stringify(response),
+    reason: dirtyFailure(state.dirtyMessage ?? "") }, deps, seams, executor);
+  return failRemote(attempt, discardRefusal(response), deps, seams, executor);
+}
+
 async function finish(attempt: RetainedCheckpointAttempt, client: SuperpipelineClient, deps: RemoteDriveDeps, seams: RemoteSeams,
   executor: Executor): Promise<DriveStep> {
   const state = requireState(attempt);
   if (!state.finishRequest) throw new CheckpointRefused("source", "remote.state");
   await client.heartbeat(attempt.claim);
+  if (state.discardRequest && !state.discarded) return discard(attempt, state, deps, seams, executor);
   // Safe to repeat: a finish whose reply was lost answers its completion again.
   const response = await benchCall(attempt, state.finishRequest, deps);
   if (response.state === "completed") {
@@ -531,7 +671,8 @@ async function finish(attempt: RetainedCheckpointAttempt, client: SuperpipelineC
     catch (error) {
       const ruling = classifySettlementRefusal(error, response.completion);
       if (!ruling) throw error;
-      return failRemote(attempt, { code: ruling.code, reason: ruling.reason, evidence: JSON.stringify(response) }, deps, seams, executor);
+      return failRemote(attempt, { code: ruling.code, reason: withDiscard(ruling.reason, state), evidence: JSON.stringify(response) },
+        deps, seams, executor);
     }
     const done = await deps.advance(attempt, { phase: "completed", completion: canonicalCheckpoint(response.completion) });
     if (!done.send) return { attempt: done.attempt };
@@ -540,23 +681,45 @@ async function finish(attempt: RetainedCheckpointAttempt, client: SuperpipelineC
   }
   if (response.state === "refused" && "code" in response && response.code === "dirty") {
     const message = "detail" in response && response.detail?.message ? redact(response.detail.message) : "";
-    if (state.dirtyTries >= REMOTE_DIRTY_RETRIES) return failRemote(attempt, { code: "remote.dirty", evidence: JSON.stringify(response),
-      reason: `Checkpoint failed: the agent ended its turn ${REMOTE_DIRTY_RETRIES + 1} times with uncommitted or untracked files ` +
-        `in the workspace, so the bench could not be checkpointed${said(message)}. Nothing was reported as a pass.` }, deps, seams, executor);
+    if (state.dirtyTries >= REMOTE_DIRTY_RETRIES) {
+      // Once, where the bench host's node can: SuperBench keeps and removes what the agent left.
+      if (!state.discarded && await nodeCanDiscard(attempt, deps)) {
+        const { prepared } = await retainedCheckpointSource(attempt);
+        const fenced = live.get(liveKey(attempt));
+        if (fenced) await fenced.turn.cancel("The bench fenced this session to check the workspace.");
+        return { attempt: await (seams.update ?? updateCheckpointRemote)(attempt, canonicalRemoteState({ ...state,
+          discardRequest: discardRequest(attempt, prepared.binding_sha256), ...(message ? { dirtyMessage: message.slice(0, 2048) } : {}) })) };
+      }
+      return failRemote(attempt, { code: "remote.dirty", evidence: JSON.stringify(response),
+        reason: withDiscard(dirtyFailure(message), state) }, deps, seams, executor);
+    }
     // The fenced session is over; the next pass attaches again and opens a fresh one (`reattach`).
     const fenced = live.get(liveKey(attempt));
     if (fenced) await fenced.turn.cancel("The bench fenced this session to check the workspace.");
     const summary = summaryOf(state.finishRequest);
+    const prompt = checksOnly(attempt) ? REMOTE_CHECK_DIRTY_PROMPT : REMOTE_DIRTY_PROMPT;
     const next = await deps.advance(attempt, { phase: "working", remote: canonicalRemoteState({ ...without(state, "finishRequest"),
-      dirtyTries: state.dirtyTries + 1, retryPrompt: message ? `${REMOTE_DIRTY_PROMPT} SuperBench said: ${message}` : REMOTE_DIRTY_PROMPT,
+      dirtyTries: state.dirtyTries + 1, retryPrompt: message ? `${prompt} SuperBench said: ${message}` : prompt,
       ...(summary ? { summary } : {}) }) });
     return { attempt: next.attempt };
   }
+  if (response.state === "refused" && "code" in response && response.code === "committed") {
+    return failRemote(attempt, { code: "remote.committed", evidence: JSON.stringify(response),
+      reason: withDiscard("Checkpoint failed: this checks-only stage made a commit in its copy of the card's workspace" +
+        `${said(benchMessage(response) ?? "")}; a checking stage makes no commit. The copy was removed and the card's bench is unchanged. ` +
+        "Nothing was reported as a pass.", state) }, deps, seams, executor);
+  }
+  // A checks-only stage's copy the node could not release: named by its key, held for an operator like a held bench.
+  const copy = response.state === "refused" && "detail" in response ? heldCopyKey(response.detail?.message) : undefined;
+  if (copy) return failRemote(attempt, { code: "remote.copy_held", evidence: JSON.stringify(response),
+    reason: withDiscard(`Checkpoint failed: SuperBench refused to release this checks-only stage's copy of the card's workspace ` +
+      `(${copy}), so it is held for an operator, as a held bench is; the card's bench was not settled. Nothing was reported as a pass.`, state) },
+  deps, seams, executor);
   if (response.state === "refused" && "code" in response && !BENCH_PARKED.has(response.code)) {
     const message = "detail" in response && response.detail?.message ? said(response.detail.message) : "";
     return failRemote(attempt, { code: response.code, evidence: JSON.stringify(response),
-      reason: `Checkpoint failed: the bench refused to checkpoint the agent's work (${response.code})${message}. Nothing was reported as a pass.` },
-    deps, seams, executor);
+      reason: withDiscard(`Checkpoint failed: the bench refused to checkpoint the agent's work (${response.code})${message}. ` +
+        "Nothing was reported as a pass.", state) }, deps, seams, executor);
   }
   throw new CheckpointRefused("uncertain", `remote.finish:${why(response)}`);
 }

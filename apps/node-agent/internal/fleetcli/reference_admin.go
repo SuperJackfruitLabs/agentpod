@@ -228,7 +228,7 @@ var adminCommands = []clidoc.Command{
 			"                     | --execution remote --bench-node NODE\n" +
 			"                     [--cards-choose [--default-repo N ...]]\n" +
 			"                     [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench] [--allow-unchanged]\n" +
-			"                     [--task-timeout D]",
+			"                     [--task-timeout D] [--checks-only]",
 		Detail: "First, before anything is written, the station's roster row for the board is checked: a row to create, or a " +
 			"token row to switch to station-plane sign-in, must pass the switch's checks now, a trial exchange of the occupant's " +
 			"grant included, or the whole add is refused (409 `ROSTER_SWITCH_REFUSED`, naming any missing `claim` or `run` " +
@@ -254,6 +254,13 @@ var adminCommands = []clidoc.Command{
 			"`--task-timeout D` (a duration such as `45m`, from `5m` to `60m`; `30m` when not given) is how long one card's " +
 			"task may run; for a remote stage it bounds the agent's turn from the first start, across dirty-tree retries and " +
 			"hub restarts, after which the session is ended and the board reclaims the run. " +
+			"`--checks-only` (a remote stage only) is a stage that checks the work and changes nothing: its agent works in its " +
+			"own copy of the card's bench, which the bench host's node recovers (SuperBench `recover`) from the writer's last " +
+			"confirmed checkpoint and lets go when the turn ends; the stage settles the writer's checkpoint unchanged, with the " +
+			"outcome the agent recorded (pass, or changes-needed with its findings), and a commit in the copy fails it. It " +
+			"implies `--allow-unchanged`. A card's claim is refused unless the stage's bench host holds the card's workspace " +
+			"(the host of its latest attempt that pushed a checkpoint); it never checks anywhere else. The hub refuses it when " +
+			"NODE does not advertise `bench.remote.checks-only` (`BENCH_NODE_UNSUPPORTED`). " +
 			"`--source-tenant` is needed only for the workspace's first stage. A stage is `one-shot` by default: the bench " +
 			"host's node runs `--worker` as one task. `--execution remote --bench-node NODE` instead has the station's agent, " +
 			"which must be Hermes, work in the card's bench from its own node over SSH; the registry profile is written on " +
@@ -282,6 +289,7 @@ var adminCommands = []clidoc.Command{
 			{Name: "keep-bench"},
 			{Name: "allow-unchanged"},
 			{Name: "task-timeout", Arg: "D"},
+			{Name: "checks-only"},
 			{Name: "cards-choose"},
 			{Name: "default-repo", Arg: "N", Repeatable: true},
 		},
@@ -296,7 +304,7 @@ var adminCommands = []clidoc.Command{
 			"                     [--execution one-shot|remote] [--bench-node NODE]\n" +
 			"                     [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]\n" +
 			"                     [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]\n" +
-			"                     [--allow-unchanged[=false]] [--task-timeout D]",
+			"                     [--allow-unchanged[=false]] [--task-timeout D] [--checks-only[=false]]",
 		Detail: "Fields not given keep their value on the node and in the hub. `--board` moves the stage and its roster row to " +
 			"another board in one write. `--repo` replaces the whole allow-list. `--cards-choose` lets each card choose " +
 			"from it and `--cards-choose=false` stops that (and drops the default); `--default-repo` replaces the default " +
@@ -312,8 +320,10 @@ var adminCommands = []clidoc.Command{
 			"means the hub never clears this stage's benches, and `--keep-bench=false` returns to the default. `--allow-unchanged` and " +
 			"`--allow-unchanged=false` turn the printed policy's `allowUnchanged` on and off. `--task-timeout D` (`5m` to `60m`) " +
 			"changes how long one card's task may run, from the next card on: an attempt already running keeps the timeout it " +
-			"was claimed with, and the stage's profile is not replaced. The reply's `changed` names each pin " +
-			"the write changed, and `keepBench`, `allowUnchanged` or `taskTimeoutSeconds` when it changed, each with its value before and after; its policy is " +
+			"was claimed with, and the stage's profile is not replaced. `--checks-only` and `--checks-only=false` turn a remote " +
+			"stage's checking on and off the same way, from the next card on (a stage that becomes one-shot stops checking). " +
+			"The reply's `changed` names each pin " +
+			"the write changed, and `keepBench`, `allowUnchanged`, `taskTimeoutSeconds` or `checksOnly` when it changed, each with its value before and after; its policy is " +
 			"printed as `checkpointPolicy` or, for a stage whose cards choose, `cardCheckpointPolicy`.",
 		Args:     []clidoc.Arg{{Name: "NAME", Meaning: "the stage's name"}},
 		Handlers: []string{"fleetBenchStage"},
@@ -331,6 +341,7 @@ var adminCommands = []clidoc.Command{
 			{Name: "keep-bench"},
 			{Name: "allow-unchanged"},
 			{Name: "task-timeout", Arg: "D"},
+			{Name: "checks-only"},
 			{Name: "cards-choose"},
 			{Name: "default-repo", Arg: "N", Repeatable: true},
 			{Name: "no-default-repo"},

@@ -370,6 +370,36 @@ func TestBenchStageAllowUnchanged(t *testing.T) {
 	}
 }
 
+// TestBenchStageChecksOnly: --checks-only is sent only when given, both ways, on add and set.
+func TestBenchStageChecksOnly(t *testing.T) {
+	bin := build(t)
+	rec := &recorded{}
+	srv := rec.server(t, `{"ok":true}`)
+	env := []string{"AGENTPOD_HUB=" + srv.URL, "AGENTPOD_TOKEN=" + jwtish("prn_operator", "human")}
+	if _, code := run(t, bin, env, "bench", "stage", "add", "check", "--board", "brd_0123456789abcdef", "--station", "st_1",
+		"--agent", "agt_abc123", "--checkpoint-repo", "app", "--repo", "name=app,provider=forge,repository=o/app,clone=/r/app",
+		"--execution", "remote", "--bench-node", "node_bench", "--checks-only"); code != 0 {
+		t.Fatalf("add: exit = %d", code)
+	}
+	if _, _, _, body, _ := rec.snapshot(); body["checksOnly"] != true || body["execution"] != "remote" {
+		t.Errorf("add body %v", body)
+	}
+	for args, want := range map[string]string{"--checks-only": `{"checksOnly":true}`, "--checks-only=false": `{"checksOnly":false}`} {
+		if _, code := run(t, bin, env, "bench", "stage", "set", "check", args); code != 0 {
+			t.Fatalf("%s: exit = %d", args, code)
+		}
+		if _, _, _, body, _ := rec.snapshot(); mustJSON(t, body) != want {
+			t.Errorf("%s: body %v, want %s", args, body, want)
+		}
+	}
+	if _, code := run(t, bin, env, "bench", "stage", "set", "check", "--keep-bench"); code != 0 {
+		t.Fatal("set without --checks-only")
+	}
+	if _, _, _, body, _ := rec.snapshot(); body["checksOnly"] != nil {
+		t.Errorf("--checks-only sent when not given: %v", body)
+	}
+}
+
 // TestBenchStageTaskTimeout: --task-timeout is sent in whole seconds, only when given; a value that is
 // not a whole-second duration exits 2 and reaches no hub. The bounds are the hub's.
 func TestBenchStageTaskTimeout(t *testing.T) {

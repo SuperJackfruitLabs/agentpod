@@ -197,6 +197,33 @@ type HostStatus struct {
 
 func (*HostStatus) responseResult() {}
 
+// DiscardMember is what one member returned to and what it removed: names
+// only, never file content. FirstPaths holds at most five of Paths.
+type DiscardMember struct {
+	Name          string   `json:"name"`
+	Checkpoint    string   `json:"checkpoint"`
+	DiscardedHead string   `json:"discarded_head"`
+	Paths         uint64   `json:"paths"`
+	FirstPaths    []string `json:"first_paths"`
+}
+
+// Discard is what a discard kept: its id, where (a path on the host, never
+// passed on) and every member in checkpoint order.
+type Discard struct {
+	ID       string          `json:"id"`
+	Retained string          `json:"retained"`
+	Members  []DiscardMember `json:"members"`
+}
+
+// DiscardOutcome is a discard's workspace and what it kept. The lease stays
+// with its holder; no grant or root path is returned.
+type DiscardOutcome struct {
+	Workspace Workspace `json:"workspace"`
+	Discard   Discard   `json:"discard"`
+}
+
+func (*DiscardOutcome) responseResult() {}
+
 // KeyAbsent reports a definite answer that the key has no bench. The contract
 // answers a specific-key status with exactly that key's record or not_found,
 // so not_found on such a status is absence, not an error. Every other reply

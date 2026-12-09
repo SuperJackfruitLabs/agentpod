@@ -253,16 +253,19 @@ export const CHECKPOINT_TASK_TIMEOUT_SECONDS = BENCH_STAGE_TASK_TIMEOUT_DEFAULT_
  * (`claimRefusal` requires it). For a stage whose cards choose, `repository_names` is the card's
  * selection, and the node prepares the bench with only those members of its registry profile.
  * A fixed stage's task carries no `repository_names`, so its bytes are what they always were.
- * `timeoutSeconds` is the stage's task timeout, read from its row when the card is claimed.
+ * `timeoutSeconds` is the stage's task timeout, read from its row when the card is claimed, and
+ * `checksOnly` its `--checks-only` (a remote stage's agent works in its own copy of the card's bench):
+ * only then does the task carry `checks_only`, so every other stage's bytes are what they always were.
  */
 export function checkpointTask(profile: CheckpointProfile, claim: PendingCheckpointClaim, prompt: string,
-  timeoutSeconds: number = CHECKPOINT_TASK_TIMEOUT_SECONDS): {
-  profile_id: string; prompt: string; timeout_seconds: number; repository_name: string; repository_names?: string[];
+  timeoutSeconds: number = CHECKPOINT_TASK_TIMEOUT_SECONDS, checksOnly = false): {
+  profile_id: string; prompt: string; timeout_seconds: number; repository_name: string; repository_names?: string[]; checks_only?: true;
 } {
   const repositories = claimedRepositories(profile, claim);
   return { profile_id: checkpointProfileId(profile), prompt, timeout_seconds: timeoutSeconds,
     repository_name: claim.policy.checkpointRepository,
-    ...(profile.repositorySelection === "card" ? { repository_names: repositories.map((r) => r.name) } : {}) };
+    ...(profile.repositorySelection === "card" ? { repository_names: repositories.map((r) => r.name) } : {}),
+    ...(checksOnly && isRemoteProfile(profile) ? { checks_only: true as const } : {}) };
 }
 
 /**

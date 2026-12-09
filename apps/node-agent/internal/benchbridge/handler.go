@@ -84,9 +84,9 @@ func (h *Handler) check(ctx context.Context, r benchcoordinatorwire.Request, p L
 		current.BindingSHA256 = r.BindingSHA256
 		current.SourceDigest = r.SourceReceipt.SourceDigest
 	}
-	if phase == "attach" || phase == "finish" {
-		// A remote attach or finish names its binding and its own exact
-		// bytes; it has no source receipt.
+	if phase == "attach" || phase == "finish" || phase == "discard" {
+		// A remote attach, finish or discard names its binding and its own
+		// exact bytes; it has no source receipt.
 		if phase != r.Operation || intent.ExecuteRequest == "" {
 			return ErrCurrent
 		}
@@ -192,6 +192,16 @@ func (h *Handler) choose(ctx context.Context, r benchcoordinatorwire.Request, p 
 			return zero, benchdispatch.SourceTask{}, ErrIntent
 		}
 	}
+	// A checks-only stage checks the bench the card already has here, in a copy of it: it never
+	// makes one, and a profile that cannot give it a copy refuses it.
+	checksOnly := r.Task.ChecksOnly != nil && *r.Task.ChecksOnly
+	if checksOnly && p.Launch != benchremote.Mode {
+		return zero, benchdispatch.SourceTask{}, &benchlaunch.Refusal{Code: "unsupported", Message: "a checks-only stage needs a remote-v1 profile"}
+	}
+	if checksOnly && create {
+		return zero, benchdispatch.SourceTask{}, &benchlaunch.Refusal{Code: "unsupported",
+			Message: "a checks-only stage found no workspace of the card's on this bench host to check; it never checks anywhere else"}
+	}
 	// Never nil: a remote-v1 profile has no arguments, and the intent journal refuses a null list.
 	task := benchdispatch.SourceTask{Arguments: append([]string{}, p.Arguments...), Environment: map[string]string{}, Prompt: r.Task.Prompt,
 		TimeoutSeconds: timeout, RepositoryName: r.Task.RepositoryName}
@@ -202,7 +212,7 @@ func (h *Handler) choose(ctx context.Context, r benchcoordinatorwire.Request, p 
 	spec := benchdispatch.SourceSpec{Identity: identity, HostID: h.registry.HostID, BenchKey: key, Holder: "cp_" + id,
 		ContextParent: h.registry.ContextParent, DataRoot: h.registry.DataRoot, CheckpointRepository: p.CheckpointRepository,
 		WorkerPath: h.registry.WorkerPath, WorkerSHA256: h.registry.WorkerSHA256, TaskSHA256: benchdispatch.SourceTaskSHA256(task),
-		Create: create, LeaseRequestID: "lease_" + id, RunRequestID: "run_" + id}
+		Create: create, LeaseRequestID: "lease_" + id, RunRequestID: "run_" + id, ChecksOnly: checksOnly}
 	if create {
 		spec.CreateRequestID = "create_" + id
 		// Decided once, here, as the spec is first journaled: a replay sends the journaled spec.
@@ -458,7 +468,7 @@ func (h *Handler) serve(ctx context.Context, r benchcoordinatorwire.Request, raw
 	if r.Operation == "status" {
 		return h.status(ctx, r, p, intent)
 	}
-	if r.Operation == "attach" || r.Operation == "finish" {
+	if r.Operation == "attach" || r.Operation == "finish" || r.Operation == "discard" {
 		return h.remote(ctx, r, raw, p, intent)
 	}
 	if p.Launch == benchremote.Mode {

@@ -17,7 +17,7 @@ import { endRemoteWork } from "./checkpoint-remote";
 import { createAttemptBackoff } from "./checkpoint-recover-backoff";
 import { createLogger } from "../../utils/logger";
 import { createQuietLog } from "./quiet-log";
-import { stageTaskTimeoutSeconds } from "./bench-stage-store";
+import { stageChecksOnly, stageTaskTimeoutSeconds } from "./bench-stage-store";
 
 const log = createLogger("bridge-checkpoint");
 /** A superseded attempt that stays parked is named once per attempt and reason, then once per interval. */
@@ -232,8 +232,10 @@ function runtimeFor(profile: CheckpointProfile, tenantId: string, boardId: strin
         run: null, libraryTools: false }));
       // The stage's own timeout, as it is now: the attempt keeps it, so a later change applies to the next card.
       const timeoutSeconds = await stageTaskTimeoutSeconds(profile);
+      // Likewise whether it only checks the work, in its own copy of the card's bench.
+      const checksOnly = await stageChecksOnly(profile);
       await requireCurrent(chosen);
-      const reserved = await reserveCheckpointAttempt(profile, claim, checkpointTask(profile, claim, prompt, timeoutSeconds));
+      const reserved = await reserveCheckpointAttempt(profile, claim, checkpointTask(profile, claim, prompt, timeoutSeconds, checksOnly));
       return driveCheckpointAttempt(reserved.attempt, client, reserved.send, deps);
     },
   } };

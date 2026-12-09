@@ -71,9 +71,21 @@ export async function stageTaskTimeoutSeconds(profile: CheckpointProfile): Promi
   return row?.seconds ?? BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS;
 }
 
+/**
+ * Whether the stage only checks the work (`--checks-only`), read from its row when a card is claimed,
+ * as its task timeout is: a running attempt keeps what it was claimed with. A profile only in the file
+ * has no row and is not.
+ */
+export async function stageChecksOnly(profile: CheckpointProfile): Promise<boolean> {
+  const [row] = await db.select({ checksOnly: benchStages.checksOnly }).from(benchStages)
+    .where(and(eq(benchStages.tenantId, profile.target.tenant_id), eq(benchStages.name, checkpointProfileId(profile))));
+  return row?.checksOnly ?? false;
+}
+
 export async function upsertStage(input: {
   tenantId: string; name: string; profile: CheckpointProfile; stageId?: string | null;
   origin: "fleet" | "file"; createdBy?: string | null; keepBench?: boolean; allowUnchanged?: boolean; taskTimeoutSeconds?: number;
+  checksOnly?: boolean;
 }): Promise<void> {
   const values = {
     tenantId: input.tenantId, name: input.name, boardId: input.profile.target.board_id, stationId: input.profile.target.station_id,
@@ -86,6 +98,7 @@ export async function upsertStage(input: {
     ...(input.keepBench !== undefined ? { keepBench: input.keepBench } : {}),
     ...(input.allowUnchanged !== undefined ? { allowUnchanged: input.allowUnchanged } : {}),
     ...(input.taskTimeoutSeconds !== undefined ? { taskTimeoutSeconds: input.taskTimeoutSeconds } : {}),
+    ...(input.checksOnly !== undefined ? { checksOnly: input.checksOnly } : {}),
   };
   await db.insert(benchStages).values({ ...values, createdBy: input.createdBy ?? null })
     .onConflictDoUpdate({ target: [benchStages.tenantId, benchStages.name], set: values });

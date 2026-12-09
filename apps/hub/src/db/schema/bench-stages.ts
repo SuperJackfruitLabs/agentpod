@@ -37,6 +37,12 @@ export const benchStages = pgTable("bench_stages", {
    */
   taskTimeoutSeconds: integer("task_timeout_seconds").notNull().default(1800),
   /**
+   * The stage only checks the work (`--checks-only`): its agent works in its own copy of the card's
+   * bench, recovered from the writer's last confirmed checkpoint, and it settles that checkpoint
+   * unchanged. Read at each claim, like the task timeout. Only a remote stage.
+   */
+  checksOnly: boolean("checks_only").notNull().default(false),
+  /**
    * `one-shot`: the bench host's node runs the stage's worker as one task. `remote`: the station's
    * agent works in the card's bench from its own node, and `bench_node_id` is the bench host's node.
    * Both follow the profile (its `executor`), written together by `upsertStage`.
@@ -53,5 +59,6 @@ export const benchStages = pgTable("bench_stages", {
   check("bench_stages_execution", sql`${t.execution} IN ('one-shot','remote')`),
   check("bench_stages_remote_bench_node", sql`(${t.execution} = 'remote') = (${t.benchNodeId} IS NOT NULL)`),
   check("bench_stages_task_timeout", sql`${t.taskTimeoutSeconds} BETWEEN 300 AND 3600`),
+  check("bench_stages_checks_only_remote", sql`NOT ${t.checksOnly} OR ${t.execution} = 'remote'`),
 ]);
 export type BenchStageRow = typeof benchStages.$inferSelect;

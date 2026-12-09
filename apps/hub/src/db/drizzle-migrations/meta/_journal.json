@@ -1023,6 +1023,13 @@
       "when": 1792580400035,
       "tag": "0145_checkpoint_settlement_refused",
       "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1792580400036,
+      "tag": "0146_bench_stage_checks_only",
+      "breakpoints": true
     }
   ]
 }

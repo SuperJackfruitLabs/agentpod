@@ -191,6 +191,9 @@ type call struct {
 	finite  bool
 	growth  bool
 	cleanup bool // allowed after cancellation (release and cancel)
+	// final: an operation_in_doubt reply is this call's answer, journaled and
+	// never parked (a discard: SuperBench keeps what it removed and names it).
+	final   bool
 	request []byte
 	lookup  *benchworkspace.ReceiptLookupRequest
 }
@@ -219,7 +222,7 @@ func (k call) limit() int {
 // operation's final outcome whatever its code (treaty: "A completed stored
 // failure is final"), so a stored unavailable ends the call; only a stored
 // operation_in_doubt still needs reconciliation and parks.
-func uncertain(body []byte, replayed bool) bool {
+func uncertain(body []byte, replayed, final bool) bool {
 	var peek struct {
 		Error *struct {
 			Code string `json:"code"`
@@ -229,8 +232,10 @@ func uncertain(body []byte, replayed bool) bool {
 		return false
 	}
 	switch peek.Error.Code {
-	case "in_progress", "operation_in_doubt":
+	case "in_progress":
 		return true
+	case "operation_in_doubt":
+		return !final
 	case "unavailable":
 		return !replayed
 	}
@@ -290,7 +295,7 @@ func (c Coordinator) send(ctx context.Context, spec benchdispatch.SourceSpec, k 
 		}
 		return 0, nil, benchdispatch.ErrPending
 	}
-	if uncertain(body, replayed) {
+	if uncertain(body, replayed, k.final) {
 		return 0, nil, benchdispatch.ErrPending
 	}
 	// Journal the actual reply even when ctx ended during transport.

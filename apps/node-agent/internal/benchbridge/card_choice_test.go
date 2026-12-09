@@ -15,6 +15,7 @@ import (
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/benchcoordinatorwire"
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/benchdispatch"
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/benchlaunch"
+	"github.com/rakeshgangwar/agentpod/node-agent/internal/benchremote"
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/benchworkspace"
 )
 
@@ -186,6 +187,39 @@ func TestAnExistingBenchWithAnotherSetIsRefused(t *testing.T) {
 	spec, _, err := h.choose(context.Background(), choiceRequest(t, "docs", "api", "docs"), h.registry.Profiles[0])
 	if err != nil || spec.Create {
 		t.Fatal("the same choice did not reuse the bench", err)
+	}
+}
+
+// A checks-only stage checks the bench the card already has on this host: with none it is refused,
+// never given a fresh bench; a profile other than remote-v1 cannot check at all.
+func TestAChecksOnlyPrepareNeedsTheCardsBenchHere(t *testing.T) {
+	yes := true
+	checking := func() benchcoordinatorwire.Request {
+		request := choiceRequest(t, "app")
+		task := *request.Task
+		task.ChecksOnly = &yes
+		request.Task = &task
+		return request
+	}
+	h := choiceHandler(t, nil)
+	p := h.registry.Profiles[0]
+	p.Launch = benchremote.Mode
+	if message := refusalOfChoice(t, func() error { _, _, err := h.choose(context.Background(), checking(), p); return err }()); !strings.Contains(message, "no workspace of the card's on this bench host") {
+		t.Fatal(message)
+	}
+	h = choiceHandler(t, &existing{[]string{"api", "app", "docs"}, "app"})
+	spec, _, err := h.choose(context.Background(), checking(), p)
+	if err != nil || spec.Create || !spec.ChecksOnly {
+		t.Fatal("a checks-only prepare did not check the card's bench", err, spec.Create, spec.ChecksOnly)
+	}
+	// Every other stage's spec is what it was: no checks_only in its bytes.
+	plain, _, err := h.choose(context.Background(), choiceRequest(t, "app"), p)
+	if raw, _ := json.Marshal(plain); err != nil || plain.ChecksOnly || strings.Contains(string(raw), "checks_only") {
+		t.Fatal("a plain spec carries checks_only", err)
+	}
+	p.Launch = "registered-v1"
+	if message := refusalOfChoice(t, func() error { _, _, err := h.choose(context.Background(), checking(), p); return err }()); !strings.Contains(message, "remote-v1") {
+		t.Fatal(message)
 	}
 }
 

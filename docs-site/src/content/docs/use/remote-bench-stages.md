@@ -161,8 +161,21 @@ From then on every claim on the board uses the occupant's grant.
      `card/<card id>`, the branch the checkpoint pushed. The hub sets `branch`; the agent cannot
      change it. The card's references link each repository's checkpointed commit.
    - A tree with uncommitted or untracked files is refused. The agent is attached again in a fresh
-     session and asked, twice, to commit or remove them, with SuperBench's own message. After that
-     the run fails (`remote.dirty`).
+     session and asked, twice, to commit or remove them, with SuperBench's own message.
+   - After that, when the bench host's node advertises `bench.remote.discard`, the hub has
+     SuperBench **discard** them: the workspace goes back to its last confirmed checkpoint, and
+     SuperBench keeps everything it removed (uncommitted changes, untracked files, and commits made
+     after the checkpoint) on the bench host under a discard id. The finish is then sent again and
+     the card settles or fails as usual; the settlement's handoff field `discarded`, or the
+     failure's reason, names the discard id and the first paths it removed in each repository. A
+     stage that needs a change still fails `settlement.unchanged` when the discard left nothing.
+   - The hub fails the run instead, with the lease held for an operator, when the node does not
+     advertise `bench.remote.discard` or its SuperBench predates discard (`remote.dirty`, as
+     before), and when SuperBench refuses to discard: no confirmed checkpoint
+     (`discard.no_checkpoint`), a stray entry in the workspace root (`discard.root_entries`),
+     unmerged paths (`discard.unmerged`), changes too large to keep (`discard.too_large`), or any
+     other refusal (`discard.<code>`). A discard that did not finish (`discard.in_doubt`) names
+     what SuperBench kept; the workspace needs inspecting before the bench is released.
 4. **Detach.** The station's terminal configuration and `known_hosts` go back to the bytes they had
    before the attach. A `known_hosts` (and `~/.ssh`) that the attach created is removed again.
 
@@ -185,6 +198,43 @@ the answer.
 
 While a station is attached to a bench, resuming its turn after a hub restart, or retiring its
 attempt, closes **every** session on that station. That includes a workspace admin's Console chat.
+
+### A stage that only checks the work
+
+A stage that reviews or verifies a card, and makes no change, can run in its own copy of the
+card's bench instead of the writer's tree:
+
+```sh
+fleet bench stage set NAME --checks-only
+```
+
+- Only a remote stage, on a bench node that advertises `bench.remote.checks-only`. It implies
+  `--allow-unchanged`, and the stage settles the writer's checkpoint unchanged.
+- At the claim the hub checks that the stage's bench host holds the card's workspace: the host of
+  the card's latest attempt that pushed a checkpoint. On any other host, or for a card that no
+  stage has checkpointed, the attempt fails before anything is prepared
+  (`checks_only.other_host`, `checks_only.no_writer`). It never falls back to the writer's tree.
+- The bench host's node leases and checkpoints the card's bench as for any stage, then recovers a
+  copy of that checkpoint into a workspace of the attempt's own (SuperBench `recover`, with its
+  own task branch, `card/<card id>-check-<digest>`), and the agent attaches to the copy. Build output,
+  installed dependencies and local configuration the writer left in its tree are not in the copy.
+- The agent records its outcome with `superpipeline_complete` (pass, or changes-needed with its
+  findings), and that is the settlement's outcome.
+- At the finish the node checkpoints the copy, then releases and reclaims it. A commit in the copy
+  fails the run (`remote.committed`), naming the repositories. A dirty copy gets the same retries
+  as any tree, the agent being told to remove the files, and then the same discard.
+- The copy is also released and reclaimed when the attempt fails or its run ends. A copy whose
+  release SuperBench refuses, and that discard cannot clean (or a SuperBench without discard), is
+  never left silently: the run fails (`remote.copy_held`, naming the copy's key) or, when it had
+  already ended, the card says the copy's key is held, with the operator steps for a held bench
+  (below, with the copy's key), and the attempt keeps its station until it is released.
+- SuperBench's recovery pushes the copy's branch to every repository. The forge's limit for a
+  bench host's deploy key lets it push `card/*` but delete nothing, so the branch stays after the
+  copy is reclaimed. The hub records it on the attempt (its remote state's `copyBranch`) and says
+  it on the card once (`checkpoint.check_branch`); nothing deletes it yet, so whoever cleans up the
+  card's branches removes it too.
+- `stage list` shows `checksOnly`, a `set` names it in `changed`, and `fleet bench doctor NAME`
+  prints `stage: checks only`. A change applies from the next card.
 
 ### Other sessions on the station
 
@@ -232,7 +282,8 @@ host's node. That node then frees the bench:
 
 - **A clean tree** is checkpointed first, so the agent's commits are kept, and then the lease is
   released. The card still reports the failure; the checkpoint only frees the lease.
-- **A dirty tree is never discarded.** The lease stays held, and the attempt waits with the reason
+- **A dirty tree is never discarded on the way out.** (A discard happens only at the finish, past
+  the agent's retries, as above.) The lease stays held, and the attempt waits with the reason
   `remote.held_dirty`.
   - The attempt keeps its station busy.
   - The card says that the bench needs an operator, with the steps below. It says so once per hub
@@ -243,7 +294,18 @@ host's node. That node then frees the bench:
 
 ### Freeing a held bench
 
-Run these as root on the bench host. `KEY` is the card's bench key, which the card's message
+With a SuperBench that has discard, an operator frees it over the socket, keeping what it removes:
+
+```sh
+bench workspace stop_admin --socket SOCKET KEY
+bench workspace discard_admin --socket SOCKET KEY
+```
+
+The bench host's node then releases the lease on its next try, and the attempt ends as usual. A
+tree whose root holds a stray entry, or whose files must be kept in a commit, still needs the root
+steps below.
+
+Otherwise, run these as root on the bench host. `KEY` is the card's bench key, which the card's message
 names. `SOCKET` is benchd's socket, and `STATE`, `DATA`, `CGROUP_ROOT` and `TIMEOUT` are the
 `--state`, `--data`, `--cgroup-root` and `--mirror-timeout` that benchd itself runs with
 (SuperBench's `bench` reference, "A stopped lease that cannot release").
@@ -262,8 +324,7 @@ names. `SOCKET` is benchd's socket, and `STATE`, `DATA`, `CGROUP_ROOT` and `TIME
 5. Optionally, `bench workspace reclaim --socket SOCKET KEY`. The hub reclaims the bench itself once
    the card is done, cancelled or dormant.
 
-**Not built yet:** a SuperBench release that discards the tree back to its last checkpoint. Until
-it exists, a dirty bench always needs the steps above.
+A SuperBench release without discard always needs the root steps above.
 
 ### A station whose detach never confirms
 

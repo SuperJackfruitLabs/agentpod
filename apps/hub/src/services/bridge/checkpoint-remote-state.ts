@@ -9,7 +9,7 @@
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { parseBenchCoordinatorRequest } from "@agentpod/contract";
+import { BenchCoordinatorDiscard, parseBenchCoordinatorRequest } from "@agentpod/contract";
 import { canonicalCheckpoint, parseCheckpointJSON } from "./checkpoint-json";
 import { CheckpointRefused, isRemoteProfile } from "./checkpoint-profile";
 import type { RetainedCheckpointAttempt } from "./checkpoint-ledger";
@@ -66,6 +66,23 @@ export interface RemoteState {
    * on every pass.
    */
   verdict?: { outcome: "changes-needed"; findings: string };
+  /**
+   * In `finish_pending`, once the agent's turns left a dirty tree past its retries on a bench host whose
+   * node can discard (`bench.remote.discard`): the exact discard request bytes, which the node's current
+   * check names. Never sent again once `discarded` is set.
+   */
+  discardRequest?: string;
+  /**
+   * A checks-only stage's copy branch (`card/<card>-check-<digest>`), which SuperBench pushed to every
+   * repository's remote when it recovered the copy. A bench host's deploy key may not delete a branch,
+   * so the forge keeps it after the copy is reclaimed; it is recorded here and named on the card so
+   * it can be removed.
+   */
+  copyBranch?: string;
+  /** SuperBench's words for the last dirty finish, kept with the discard request for a failure that follows it. */
+  dirtyMessage?: string;
+  /** What SuperBench's discard removed and kept: its id and each member's paths. The settlement or failure says it. */
+  discarded?: BenchCoordinatorDiscard;
 }
 
 const schema = z.object({ publicKeyFingerprint: z.string().regex(/^SHA256:[A-Za-z0-9+/]{1,128}(?![\s\S])/), attachRequestSHA256: sha,
@@ -73,7 +90,9 @@ const schema = z.object({ publicKeyFingerprint: z.string().regex(/^SHA256:[A-Za-
   agentAttachSent: z.boolean(), attached: z.boolean(), detached: z.boolean(), dirtyTries: z.number().int().min(0).max(16), resumed: z.boolean(),
   finishRequest: z.string().min(1).max(65536).optional(), retryPrompt: z.string().min(1).max(2048).optional(),
   summary: z.string().max(8192).optional(), turnStartedAt: z.string().max(40).optional(),
-  verdict: z.object({ outcome: z.literal("changes-needed"), findings: z.string().min(1).max(8192) }).strict().optional() }).strict();
+  verdict: z.object({ outcome: z.literal("changes-needed"), findings: z.string().min(1).max(8192) }).strict().optional(),
+  copyBranch: z.string().min(1).max(255).optional(),
+  discardRequest: z.string().min(1).max(65536).optional(), dirtyMessage: z.string().min(1).max(2048).optional(), discarded: BenchCoordinatorDiscard.optional() }).strict();
 
 /**
  * Whether the agent's node may still point the station at the bench: an attach was sent and no
@@ -111,7 +130,7 @@ const hash = (raw: string) => createHash("sha256").update(raw, "utf8").digest("h
  * Undefined means current; `pending` means the Hub has not (yet) retained these bytes for this phase,
  * which never lets the node issue a certificate or finish. A one-shot attempt never attaches.
  */
-export function remoteDecision(attempt: RetainedCheckpointAttempt, phase: "attach" | "finish", requestSHA256: string | undefined,
+export function remoteDecision(attempt: RetainedCheckpointAttempt, phase: "attach" | "finish" | "discard", requestSHA256: string | undefined,
   bindingSHA256: string): "pending" | "invalid" | undefined {
   if (!isRemoteProfile(attempt.profile)) return "invalid";
   const state = parseRemoteState(attempt.row.remote);
@@ -121,10 +140,20 @@ export function remoteDecision(attempt: RetainedCheckpointAttempt, phase: "attac
     if (attempt.row.phase !== "attach_pending" && attempt.row.phase !== "working") return "pending";
     return state.attachRequestSHA256 === requestSHA256 ? undefined : "pending";
   }
-  if (attempt.row.phase !== "finish_pending" || !state.finishRequest || hash(state.finishRequest) !== requestSHA256) return "pending";
-  const finish = parseBenchCoordinatorRequest(encode(state.finishRequest));
-  if (finish.operation !== "finish" || finish.binding_sha256 !== bindingSHA256 ||
+  // A discard is current only while it is retained and has no answer; a finish, while its bytes are the retained ones.
+  const retained = phase === "discard" ? (state.discarded ? undefined : state.discardRequest) : state.finishRequest;
+  if (attempt.row.phase !== "finish_pending" || !retained || hash(retained) !== requestSHA256) return "pending";
+  const finish = parseBenchCoordinatorRequest(encode(retained));
+  if (finish.operation !== phase || finish.binding_sha256 !== bindingSHA256 ||
     canonicalCheckpoint(finish.identity) !== canonicalCheckpoint(attempt.request.identity) ||
     canonicalCheckpoint(finish.target) !== canonicalCheckpoint(attempt.request.target)) return "pending";
   return undefined;
+}
+
+/**
+ * The key of a checks-only stage's copy that the bench host's node could not release, from its held
+ * message (`checks-only copy ck_<digest> is held: …`), or undefined for any other message.
+ */
+export function heldCopyKey(message: string | undefined): string | undefined {
+  return message ? /^checks-only copy (ck_[a-f0-9]{64}) is held/.exec(message)?.[1] : undefined;
 }

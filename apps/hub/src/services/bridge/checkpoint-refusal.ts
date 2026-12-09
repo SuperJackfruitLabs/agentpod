@@ -54,6 +54,9 @@ export const CHECKPOINT_REFUSAL_RULINGS: Readonly<Record<RefusalCode, Readonly<R
   // Only a remote finish says it (uncommitted or untracked files; the lease is kept): never a reply to
   // prepare or execute, so parked here. The remote phases rule on it themselves.
   dirty: { prepare_pending: "parked", execute_pending: "parked" },
+  // Only a remote discard says in_doubt, and only a checks-only finish says committed: the remote phases rule on them.
+  in_doubt: { prepare_pending: "parked", execute_pending: "parked" },
+  committed: { prepare_pending: "parked", execute_pending: "parked" },
 };
 
 export interface CheckpointRefusalRuling {

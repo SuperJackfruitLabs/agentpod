@@ -274,6 +274,9 @@ export async function benchDoctor(tenantId: string, q: { name?: string; stationI
     if (stage) add("stage: task timeout", true, `${taskTimeoutWords(stage.taskTimeoutSeconds)} for one card's task` +
       (isRemoteProfile(profile) ? ", and for its turn from the first start, across dirty-tree retries and hub restarts" : "") +
       ` (fleet bench stage set ${name} --task-timeout, 5m to 60m)`);
+    if (stage?.checksOnly) add("stage: checks only", true, "its agent works in its own copy of the card's bench, recovered from the " +
+      "writer's last checkpoint on the same bench host, and the stage settles that checkpoint unchanged; a commit in the copy fails it " +
+      `(fleet bench stage set ${name} --checks-only=false turns it off)`);
     if (stage?.stageId) add("stage: SuperPipeline stage", true, stage.stageId);
     else add("stage: SuperPipeline stage", null,
       "no SuperPipeline stage id is recorded (a stage adopted from the profile file has none), so the printed policy command cannot name it",

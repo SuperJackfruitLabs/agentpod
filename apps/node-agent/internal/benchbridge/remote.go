@@ -11,11 +11,11 @@ import (
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/benchworkspace"
 )
 
-// remote serves attach and finish, the remote launch's two operations. Only a
-// remote-v1 profile answers them; any other launch refuses unsupported. Each
-// first asks the hub (current phase "attach" or "finish") whether this exact
-// request for this exact binding is current, then drives the attempt's own
-// journal record.
+// remote serves attach, finish and discard, the remote launch's operations.
+// Only a remote-v1 profile answers them; any other launch refuses unsupported.
+// Each first asks the hub (current phase "attach", "finish" or "discard")
+// whether this exact request for this exact binding is current, then drives
+// the attempt's own journal record.
 func (h *Handler) remote(ctx context.Context, r benchcoordinatorwire.Request, raw []byte, p LocalProfile, intent Intent) (benchcoordinatorwire.Response, error) {
 	if p.Launch != benchremote.Mode {
 		response := refused(r.Operation)
@@ -47,11 +47,31 @@ func (h *Handler) remote(ctx context.Context, r benchcoordinatorwire.Request, ra
 		}
 		return attachedResponse(r, credential)
 	}
+	if r.Operation == "discard" {
+		d, err := m.Discard(ctx, saved, r.BindingSHA256)
+		if err != nil {
+			return failed(r, err)
+		}
+		return discardedResponse(r, d)
+	}
 	completion, err := m.Finish(ctx, saved, r.BindingSHA256, benchremote.Report{Handoff: r.Report.Handoff, Outcome: r.Report.Outcome})
 	if err != nil {
 		return failed(r, err)
 	}
 	return completedResponse(r, saved, completion)
+}
+
+// discardedResponse says what the discard removed and kept: its id and, per
+// member, the count and first paths. The directory it kept them in stays here.
+func discardedResponse(r benchcoordinatorwire.Request, d benchremote.Discarded) (benchcoordinatorwire.Response, error) {
+	response := pending(r)
+	response.State = "discarded"
+	response.Discard = &benchcoordinatorwire.Discard{ID: d.ID, Members: make([]benchcoordinatorwire.DiscardMember, 0, len(d.Members))}
+	for _, m := range d.Members {
+		response.Discard.Members = append(response.Discard.Members, benchcoordinatorwire.DiscardMember{Name: m.Name, Paths: m.Paths,
+			FirstPaths: append([]string{}, m.FirstPaths...), Committed: m.Committed})
+	}
+	return checkedResponse(r, response)
 }
 
 // attachedResponse carries the certificate and what the agent's SSH client
