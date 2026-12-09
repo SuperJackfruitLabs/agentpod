@@ -183,6 +183,28 @@ update` installs the newest *release*, not `main`, so the verbs reach a node onl
 that contains them is published. Until then, a node built from source has them; one updated from
 releases does not.
 
+**The agent's sign-in.** The stage's roster row is the row that already claims
+the board's ordinary cards, and a stage needs it on station-plane sign-in (the
+station occupant's own grant, exchanged per request). `stage add` creates the row
+that way or switches a token row to it, and checks that first, before the Node or
+the roster is touched: the occupant, the organization, and a trial exchange of the
+occupant's grant at this Hub's audience. A grant missing `claim` or `run` refuses
+the whole `add` with `ROSTER_SWITCH_REFUSED`, naming the scope, and nothing
+changes. The roster changes only after the Node serves the stage.
+
+- `fleet bridge switch-check` (`GET /api/admin/bridge/agents/switch-check`) runs
+  the same checks over every token row in the workspace and reports which would
+  pass, without writing anything. Read it before setting stages up on a working
+  board.
+- A switched row keeps its claim token aside, encrypted as before
+  (`bridge_agents.previous_token_encrypted`, migration 0142), until its first claim
+  on the new sign-in is accepted; the `add` reply names it as `rosterSwitched`.
+  Until then `fleet bridge restore-token KEY`
+  (`POST /api/admin/bridge/agents/:key/restore-token`), or
+  `fleet bench stage rm NAME --restore-token`, returns the row to that token with
+  no new one. After it, both
+  are refused (`NO_TOKEN_TO_RESTORE`), and going back needs a new `spa_` token.
+
 The routes behind the verbs, all under the admin guard:
 
 | Route | Verb |
@@ -190,7 +212,7 @@ The routes behind the verbs, all under the admin guard:
 | `GET /api/admin/bench/stages` | `fleet bench stage list` |
 | `POST /api/admin/bench/stages` | `fleet bench stage add` |
 | `PATCH /api/admin/bench/stages/:name` | `fleet bench stage set` |
-| `DELETE /api/admin/bench/stages/:name` | `fleet bench stage rm` |
+| `DELETE /api/admin/bench/stages/:name` | `fleet bench stage rm` (`?restoreToken=true` with `--restore-token`) |
 | `GET /api/admin/bench/doctor` | `fleet bench doctor` (`?stage=` or `?station=`) |
 
 ### When a card's bench is cleared

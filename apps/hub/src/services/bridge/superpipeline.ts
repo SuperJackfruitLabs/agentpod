@@ -105,6 +105,12 @@ export interface SuperpipelineClientOptions {
   token: string;
   /** Trusted station-plane resolver, never an arbitrary configured JWT. */
   credential?: () => Promise<string>;
+  /**
+   * Called once the board answered a claim request (a card or none): the credential was accepted
+   * for claiming. The roster uses it to forget a switched row's previous token. Never throws into
+   * the claim: its own failure is the caller's to log.
+   */
+  onClaimAccepted?: () => void;
   fetch: Fetcher;
 }
 
@@ -345,6 +351,7 @@ export class SuperpipelineClient {
   private readonly boardId: string;
   private readonly token: string;
   private readonly credential?: () => Promise<string>;
+  private readonly onClaimAccepted?: () => void;
   private readonly fetch: Fetcher;
 
   constructor(opts: SuperpipelineClientOptions) {
@@ -358,6 +365,7 @@ export class SuperpipelineClient {
     if (opts.credential && opts.token !== "") throw new Error("Ambiguous bridge credential source");
     this.token = opts.token;
     this.credential = opts.credential;
+    this.onClaimAccepted = opts.onClaimAccepted;
     this.fetch = opts.fetch;
   }
 
@@ -474,6 +482,7 @@ export class SuperpipelineClient {
     // its registered capabilities, and a client-asserted identity is a request
     // to be treated as someone else.
     const res: unknown = await this.send("POST", `/v1/boards/${this.segment(this.boardId)}/claims`, body);
+    this.onClaimAccepted?.();
 
     const checkpointClaim = readCheckpointClaim(res, opts.checkpointProtocol, this.boardId, chooses);
     if (opts.checkpointOnly && isRecord(res) && res.claimed === true && !checkpointClaim)

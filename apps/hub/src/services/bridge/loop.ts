@@ -17,7 +17,7 @@ import { startBenchClearing } from "./bench-clearing";
 import * as acpSessions from "../acp";
 import { BRIDGE_SOURCE, isBridgeEnabled, loadBridgeConfig, type BridgeAgentConfig } from "./config";
 import { loopKey, reconcileRoster, type LoopRegistry, type ReconcileState } from "./reconcile";
-import { bridgePlaneCredential, readEveryBridgeRoster, type BridgeAgentSecrets } from "./roster";
+import { bridgePlaneCredential, forgetPreviousToken, readEveryBridgeRoster, type BridgeAgentSecrets } from "./roster";
 import { BOOTSTRAP_TENANT_ID } from "../../db/schema/tenants";
 import { runOnce, type AcpPort, type DispatchResult } from "./dispatch";
 import { SuperpipelineApiError, SuperpipelineClient, fetchAdapter } from "./superpipeline";
@@ -338,6 +338,29 @@ export interface BridgeHandle {
   stop(): Promise<void>;
 }
 
+/**
+ * `forgetPreviousToken` for one row, at most once per loop. A failed write is logged and tried
+ * again on the next accepted claim; it never fails the claim.
+ */
+export function forgetOnce(tenantId: string, key: string, log: (m: string, meta?: Record<string, unknown>) => void,
+  forget: (tenantId: string, key: string) => Promise<void> = forgetPreviousToken): () => void {
+  let state: "kept" | "forgetting" | "forgotten" = "kept";
+  return () => {
+    if (state !== "kept") return;
+    state = "forgetting";
+    void (async () => {
+      try {
+        await forget(tenantId, key);
+        state = "forgotten";
+      } catch (error) {
+        state = "kept";
+        log("the roster row's previous claim token was not forgotten; retried on the next claim",
+          { agent: key, error: error instanceof Error ? error.message : String(error) });
+      }
+    })();
+  };
+}
+
 /** How often the roster is re-read. A console edit takes effect within one of these. */
 const RECONCILE_MS = 10_000;
 
@@ -408,6 +431,11 @@ export async function startSuperpipelineBridge(
         boardId: agent.boardId,
         token: agent.token,
         ...(agent.credentialSource ? {credential: bridgePlaneCredential(agent)} : {}),
+        // A row switched to its source keeps its old claim token until the source's first claim is
+        // accepted; then that token is no longer the way back, and it is forgotten, once.
+        ...(agent.credentialSource && agent.keepsPreviousToken
+          ? { onClaimAccepted: forgetOnce(agent.tenantId ?? BOOTSTRAP_TENANT_ID, agent.key, log) }
+          : {}),
         fetch: fetchAdapter,
       });
       // Looked up at every cycle's start, not once here: a stage changed with `fleet bench stage

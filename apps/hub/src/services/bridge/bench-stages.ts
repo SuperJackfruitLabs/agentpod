@@ -43,7 +43,7 @@ import { tenantScope } from "../../db/tenant-scope";
 import { recordAudit } from "../audit";
 import { deploymentSuperpipelineAudience } from "./credential-audience";
 import { ensureBridgeDispatchGrant } from "./dispatch-grant";
-import { createBridgeAgent, updateBridgeAgent } from "./roster";
+import { checkStationPlaneSwitch, createBridgeAgent, restorePreviousToken, updateBridgeAgent, type RestoreTokenRefusal } from "./roster";
 import { CheckpointRefused, isRemoteProfile, normalizeRosterProfileKey, parseCheckpointProfile, type CheckpointProfile } from "./checkpoint-profile";
 import { installedFileCheckpointProfiles } from "./checkpoint-profiles";
 import { nodeRegistryRemove, nodeRegistrySet, nodeRegistryStatus, type NodeAnswer, type NodeProfileChange } from "./bench-node";
@@ -155,25 +155,45 @@ function sourceTenant(tenantId: string, given: string | undefined, stages: Store
   return known ?? refuse(400, "--source-tenant is required for this workspace's first stage (its SuperPipeline tnt_ id)");
 }
 
-/** The bridge row the stage dispatches through, made a station-plane source row if it is not one. */
-async function rosterRow(userId: string, tenantId: string, name: string, stationId: string, boardId: string, bridgeKey?: string) {
+/**
+ * The bridge row the stage will dispatch through, and what `add` must do to it: nothing (a source
+ * row), create it, or switch a token row to station-plane sign-in. Writes nothing.
+ *
+ * A create or a switch is checked here, before the node or the roster is touched, exactly as the
+ * switch will check it: the occupant, the organization and a trial exchange of the occupant's grant
+ * at this hub's audience, which names any missing `claim` or `run` scope. A switched row stops
+ * claiming the board's ordinary cards with its token, so a grant that cannot be spent refuses the
+ * whole `add` and changes nothing.
+ */
+interface RosterPlan { key: string; profileKey: string | null; action: "keep" | "create" | "switch" }
+
+async function rosterPlan(tenantId: string, name: string, stationId: string, boardId: string, bridgeKey?: string): Promise<RosterPlan> {
   const rows = await db.select().from(bridgeAgents)
     .where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.stationId, stationId)));
-  let row = bridgeKey ? rows.find((r) => r.key === bridgeKey) : rows.find((r) => r.boardId === boardId);
+  const row = bridgeKey ? rows.find((r) => r.key === bridgeKey) : rows.find((r) => r.boardId === boardId);
   if (bridgeKey && row && row.boardId !== boardId)
     return refuse(409, `roster row ${bridgeKey} claims from another board; give another --bridge-key or move it with fleet bridge set`);
+  if (row?.credentialSource) return { key: row.key, profileKey: row.profileKey, action: "keep" };
+  const key = row?.key ?? bridgeKey ?? name;
+  const check = await checkStationPlaneSwitch(tenantId, stationId);
+  if (!check.ok)
+    return refuse(409, `the stage's roster row ${key} ${row ? "cannot switch" : "cannot be made"} to station-plane sign-in, ` +
+      `so nothing was changed (fleet bridge switch-check lists every token row): ${check.error}`, "ROSTER_SWITCH_REFUSED");
+  return { key, profileKey: row?.profileKey ?? null, action: row ? "switch" : "create" };
+}
+
+/** Carry out the plan, once the node serves the stage. The switch keeps the row's token aside (`restorePreviousToken`). */
+async function applyRoster(userId: string, tenantId: string, plan: RosterPlan, stationId: string, boardId: string) {
   try {
-    if (!row) {
-      await createBridgeAgent({ tenantId, key: bridgeKey ?? name, boardId, stationId, createdBy: userId,
+    if (plan.action === "create")
+      await createBridgeAgent({ tenantId, key: plan.key, boardId, stationId, createdBy: userId,
         credentialSource: { version: 1, kind: "station-plane" }, enabled: true });
-    } else if (!row.credentialSource) {
-      await updateBridgeAgent(tenantId, row.key, { credentialSource: { version: 1, kind: "station-plane" } });
-    }
+    else if (plan.action === "switch")
+      await updateBridgeAgent(tenantId, plan.key, { credentialSource: { version: 1, kind: "station-plane" } });
   } catch (error) {
     return refuse(400, `the stage's roster row: ${error instanceof Error ? error.message : String(error)}`);
   }
-  [row] = await db.select().from(bridgeAgents)
-    .where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, row?.key ?? bridgeKey ?? name)));
+  const [row] = await db.select().from(bridgeAgents).where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, plan.key)));
   if (!row) return refuse(502, "the stage's roster row was not stored");
   if (row.enabled) await ensureBridgeDispatchGrant(tenantId, stationId);
   return row;
@@ -362,6 +382,11 @@ function nextSteps(profile: CheckpointProfile, stageId: string | null, hasMcpTok
   return steps;
 }
 
+const switchedStep = (key: string, stage: string) =>
+  `The roster row ${key} now claims every card on its board as its station's occupant (station-plane sign-in). ` +
+  "Its claim token is kept until the first claim that way succeeds; until then " +
+  `fleet bridge restore-token ${key} (or fleet bench stage rm ${stage} --restore-token) returns it to the token.`;
+
 /**
  * This stage's own pins that a write changed, by field, with the value before and after — and
  * `keepBench`, which lives on the hub's row rather than in the pins, when the write flipped it,
@@ -380,7 +405,7 @@ function pinChanges(before: CheckpointProfile | undefined, after: CheckpointProf
 
 async function finish(userId: string, tenantId: string, name: string, profile: CheckpointProfile, stageId: string | null,
   status: BenchRegistryStatus, created: boolean, rosterKey: string, before?: CheckpointProfile,
-  keepBench?: boolean): Promise<StageResult> {
+  keepBench?: boolean, rosterSwitched = false): Promise<StageResult> {
   // Read before the write: a stage with no row yet (one adopted from the profile file) is cleared, the default.
   const keptBefore = (await readStage(tenantId, name))?.row.keepBench ?? false;
   await upsertStage({ tenantId, name, profile, stageId, origin: "fleet", createdBy: userId, ...(keepBench === undefined ? {} : { keepBench }) });
@@ -396,8 +421,10 @@ async function finish(userId: string, tenantId: string, name: string, profile: C
     body: { stage: view(profile, "fleet", stageId, { ok: true, status }, kept),
       changed: pinChanges(before, profile, { from: keptBefore, to: kept }),
       otherStagesRepinned: repinned,
+      // Named when `add` switched a token row: it now claims the board's ordinary cards as its station's occupant.
+      ...(rosterSwitched ? { rosterSwitched: rosterKey } : {}),
       ...printedPolicy(profile),
-      nextSteps: nextSteps(profile, stageId, Boolean(row?.mcp)) },
+      nextSteps: [...(rosterSwitched ? [switchedStep(rosterKey, name)] : []), ...nextSteps(profile, stageId, Boolean(row?.mcp))] },
   };
 }
 
@@ -425,7 +452,7 @@ export function addBenchStage(userId: string, tenantId: string, req: BenchStageA
     const at = audience();
     const sourceTenantId = sourceTenant(tenantId, req.sourceTenantId, stages);
     const reporterId = await reporter(at);
-    const roster = await rosterRow(userId, tenantId, req.name, req.stationId, req.boardId, req.bridgeKey);
+    const plan = await rosterPlan(tenantId, req.name, req.stationId, req.boardId, req.bridgeKey);
     const change: NodeProfileChange = { id: req.name, tenant_id: tenantId, board_id: req.boardId, agent_id: req.agentId,
       station_id: req.stationId, checkpoint_repository: req.checkpointRepository, repositories: nodeRepositories(req.repositories),
       ...nodeWorker(req.worker, placement) };
@@ -433,10 +460,13 @@ export function addBenchStage(userId: string, tenantId: string, req: BenchStageA
       { stage: req.name, boardId: req.boardId, action: "add" }, () => nodeRegistrySet(placement.registryNode, change, req.repin ?? false)));
     const served = status.profiles.find((p) => p.id === req.name) ?? refuse(502, "the node did not serve the stage it was given");
     const profile = buildProfile({ name: req.name, tenantId, organizationId, sourceTenantId, audience: at, reporter: reporterId, station,
-      agentKey: roster.key, profileKey: roster.profileKey, served, repositories: req.repositories, checkpointRepository: req.checkpointRepository,
+      agentKey: plan.key, profileKey: plan.profileKey, served, repositories: req.repositories, checkpointRepository: req.checkpointRepository,
       choice: { cardsChoose: req.cardsChoose === true, ...(req.defaultRepositories ? { defaultRepositories: req.defaultRepositories } : {}) },
       placement });
-    return finish(userId, tenantId, req.name, profile, req.stageId ?? null, status, true, roster.key, undefined, req.keepBench ?? false);
+    // The roster changes only now, once the node serves the stage: a refused node write leaves the row as it was.
+    const roster = await applyRoster(userId, tenantId, plan, req.stationId, req.boardId);
+    return finish(userId, tenantId, req.name, profile, req.stageId ?? null, status, true, roster.key, undefined, req.keepBench ?? false,
+      plan.action === "switch");
   });
 }
 
@@ -519,9 +549,22 @@ export function setBenchStage(userId: string, tenantId: string, name: string, re
   });
 }
 
-export function removeBenchStage(userId: string, tenantId: string, name: string): Promise<StageResult> {
+/** Why `rm --restore-token` cannot restore, refused before anything is removed. */
+const RESTORE_REFUSAL: Record<RestoreTokenRefusal, string> = {
+  missing: "is gone",
+  no_source: "already claims with a token",
+  none_kept: "keeps no previous claim token (its first claim on station-plane sign-in succeeded, or it never had one)",
+};
+
+export function removeBenchStage(userId: string, tenantId: string, name: string, opts: { restoreToken?: boolean } = {}): Promise<StageResult> {
   return guarded(async () => {
     const { profile } = await currentStage(tenantId, name);
+    const [kept] = await db.select({ source: bridgeAgents.credentialSource, previous: bridgeAgents.previousTokenEncrypted })
+      .from(bridgeAgents).where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, profile.agentKey)));
+    if (opts.restoreToken) {
+      const why: RestoreTokenRefusal | undefined = !kept ? "missing" : !kept.source ? "no_source" : !kept.previous ? "none_kept" : undefined;
+      if (why) refuse(409, `the roster row ${profile.agentKey} ${RESTORE_REFUSAL[why]}; nothing was removed`, "NO_TOKEN_TO_RESTORE");
+    }
     const [s] = await db.select().from(stations).where(tenantScope(stations, tenantId, eq(stations.id, profile.target.station_id)));
     const station: StationFacts = { id: profile.target.station_id, nodeId: profile.target.node_id, stationKey: s?.stationKey ?? "",
       principalId: profile.occupantPrincipalId, ownerPrincipalId: profile.ownerPrincipalId, occupancyEpoch: profile.occupancyEpoch,
@@ -535,8 +578,16 @@ export function removeBenchStage(userId: string, tenantId: string, name: string)
     await reloadStageProfiles();
     const fileStillDeclares = installedFileCheckpointProfiles()
       .some((p) => p.target.tenant_id === tenantId && (p.coordinatorProfileId ?? p.profileKey) === name);
+    const restored = opts.restoreToken ? (await restorePreviousToken(tenantId, profile.agentKey)).ok : false;
+    const key = profile.agentKey;
     return { status: 200, body: { removed: name, otherStagesRepinned: repinned, fileStillDeclares,
-      nextSteps: [`The roster row ${profile.agentKey} is kept; remove it with fleet bridge rm ${profile.agentKey} if the agent should stop claiming.`,
+      ...(opts.restoreToken ? { tokenRestored: restored } : {}),
+      nextSteps: [
+        restored ? `The roster row ${key} claims with its previous token again.`
+          : `The roster row ${key} is kept; remove it with fleet bridge rm ${key} if the agent should stop claiming.`,
+        ...(opts.restoreToken && !restored ? [`The roster row ${key}'s previous token was forgotten in the meantime (its first claim on station-plane sign-in succeeded); it keeps that sign-in.`] : []),
+        ...(!opts.restoreToken && kept?.source && kept.previous
+          ? [`The roster row ${key} still keeps the claim token it had before the stage switched it; fleet bridge restore-token ${key} returns it to that token.`] : []),
         ...(fileStillDeclares ? ["The legacy profile file still declares this stage; remove it there too, or it is served from the file again after its node registry matches."] : [])] } };
   });
 }

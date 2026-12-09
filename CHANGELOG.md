@@ -10,6 +10,21 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Added
+
+- `fleet bridge switch-check` lists every roster row that still claims with a token and whether a
+  switch to station-plane sign-in would pass now, trial exchange included. It changes nothing.
+- `fleet bridge restore-token KEY` and `fleet bench stage rm NAME --restore-token` undo a switch to
+  station-plane sign-in with no new token, until the row's first claim on the new sign-in.
+
+### Changed
+
+- `fleet bench stage add` checks the switch of the stage's roster row to station-plane sign-in
+  before anything is written, and refuses with `ROSTER_SWITCH_REFUSED`, naming a missing `claim`
+  or `run` scope, when the occupant's grant could not be spent. The row is switched only after the
+  node serves the stage, and keeps its claim token, encrypted, until its first accepted claim
+  (migration 0142).
+
 ## v0.1.138 — 2026-12-01
 
 ### Added

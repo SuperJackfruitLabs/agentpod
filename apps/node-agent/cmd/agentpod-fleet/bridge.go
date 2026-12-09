@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"os"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/fleetcli"
 )
@@ -119,6 +121,17 @@ func fleetBridge(args []string) {
 			os.Exit(2)
 		}
 		fleetSkillJSON(http.MethodDelete, base+"/"+url.PathEscape(args[1]), nil)
+	case "switch-check":
+		// Read-only: every token row, and whether a switch to station-plane sign-in would pass now.
+		// One trial exchange per row, so a longer wait than a plain read.
+		fmt.Println(string(fleetRequestBytes(http.MethodGet, base+"/switch-check", nil, "", 90*time.Second)))
+	case "restore-token":
+		// No token travels: the hub moves the row's kept ciphertext back.
+		if len(args) < 2 || args[1] == "" || strings.HasPrefix(args[1], "-") {
+			fmt.Fprintf(os.Stderr, "restore-token requires a roster KEY\n\n%s\n", fleetcli.BridgeUsage)
+			os.Exit(2)
+		}
+		fleetSkillJSON(http.MethodPost, base+"/"+url.PathEscape(args[1])+"/restore-token", map[string]any{})
 	case "related-work":
 		fleetBridgeRelatedWork(args[1:])
 	case "checkpoint-attempts":

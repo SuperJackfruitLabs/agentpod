@@ -31,6 +31,24 @@ failing `station: Hermes preflight` line saying to run `fleet nodes update`.
 Switching a stage to `remote` clears its worker and worker arguments. Switching back needs
 `--execution one-shot --worker PATH [--worker-arg A ...] --launch registered-v1`.
 
+### The agent's sign-in
+
+A stage dispatches through the station's roster row for its board, the same row that claims the
+board's ordinary cards. The stage needs that row to sign in as the station's occupant
+(station-plane sign-in), so `fleet bench stage add` switches a row that still claims with a token.
+From then on every claim on the board uses the occupant's grant.
+
+- **Checked first.** Before anything is written, `stage add` checks the switch as `fleet bridge set
+  --credential-source station-plane` would: the occupant, the organization, and a trial exchange
+  of the occupant's grant. A grant missing the `claim` or `run` scope refuses the whole `add`
+  (`ROSTER_SWITCH_REFUSED`), naming the scope, and the row keeps claiming with its token.
+- **Check a whole workspace.** `fleet bridge switch-check` lists every row that still claims with a
+  token and whether the switch would pass. It writes nothing.
+- **A way back.** A switched row keeps its old claim token, encrypted, until its first claim on the
+  new sign-in is accepted. Until then `fleet bridge restore-token KEY`, or `fleet bench stage rm
+  NAME --restore-token`, returns the row to that token. After the first accepted claim the token is
+  forgotten, and going back needs a new one.
+
 ### Before the first card
 
 - **`--repin` after every node binary change.** The stage's registry pins the node's own binary.

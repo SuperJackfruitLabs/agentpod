@@ -2224,6 +2224,8 @@ usage:
                    [--credential-source station-plane [--principal P --organization O --audience A]]
                    [--credential-source none --token T]
   fleet bridge rm KEY
+  fleet bridge switch-check
+  fleet bridge restore-token KEY
   fleet bridge related-work BOARD on|off
   fleet bridge checkpoint-attempts
   fleet bridge checkpoint-settle ATTEMPT --evidence TEXT
@@ -2292,6 +2294,8 @@ usage:
                    [--credential-source station-plane [--principal P --organization O --audience A]]
                    [--credential-source none --token T]
   fleet bridge rm KEY
+  fleet bridge switch-check
+  fleet bridge restore-token KEY
   fleet bridge related-work BOARD on|off
   fleet bridge checkpoint-attempts
   fleet bridge checkpoint-settle ATTEMPT --evidence TEXT
@@ -2309,6 +2313,41 @@ Not signed in to a fleet.
 This is separate from `apn enroll`, which gives this MACHINE an identity.
 A node's credential is never used to act on the fleet.
 
+$ fleet bridge switch-check -h
+exit 1
+--- stdout
+--- stderr
+Not signed in to a fleet.
+
+  fleet login            sign in and store a token
+  AGENTPOD_TOKEN=…   supply one directly
+
+This is separate from `apn enroll`, which gives this MACHINE an identity.
+A node's credential is never used to act on the fleet.
+
+$ fleet bridge restore-token -h
+exit 2
+--- stdout
+--- stderr
+restore-token requires a roster KEY
+
+usage:
+  fleet bridge list
+  fleet bridge add --key K --board B --station S (--token T | --credential-source station-plane)
+                   [--mcp-token M] [--mode M] [--concurrency N] [--profile P] [--wait-ms N]
+                   [--enabled true|false] [--principal P --organization O --audience A]
+  fleet bridge set KEY [--board B] [--station S] [--mode M] [--enabled true|false]
+                   [--token T] [--mcp-token M] [--concurrency N] [--profile P] [--wait-ms N]
+                   [--credential-source station-plane [--principal P --organization O --audience A]]
+                   [--credential-source none --token T]
+  fleet bridge rm KEY
+  fleet bridge switch-check
+  fleet bridge restore-token KEY
+  fleet bridge related-work BOARD on|off
+  fleet bridge checkpoint-attempts
+  fleet bridge checkpoint-settle ATTEMPT --evidence TEXT
+  fleet bridge checkpoint-detached ATTEMPT --evidence TEXT
+
 $ fleet bridge related-work -h
 exit 2
 --- stdout
@@ -2325,6 +2364,8 @@ usage:
                    [--credential-source station-plane [--principal P --organization O --audience A]]
                    [--credential-source none --token T]
   fleet bridge rm KEY
+  fleet bridge switch-check
+  fleet bridge restore-token KEY
   fleet bridge related-work BOARD on|off
   fleet bridge checkpoint-attempts
   fleet bridge checkpoint-settle ATTEMPT --evidence TEXT
@@ -2358,6 +2399,8 @@ usage:
                    [--credential-source station-plane [--principal P --organization O --audience A]]
                    [--credential-source none --token T]
   fleet bridge rm KEY
+  fleet bridge switch-check
+  fleet bridge restore-token KEY
   fleet bridge related-work BOARD on|off
   fleet bridge checkpoint-attempts
   fleet bridge checkpoint-settle ATTEMPT --evidence TEXT
@@ -2379,6 +2422,8 @@ usage:
                    [--credential-source station-plane [--principal P --organization O --audience A]]
                    [--credential-source none --token T]
   fleet bridge rm KEY
+  fleet bridge switch-check
+  fleet bridge restore-token KEY
   fleet bridge related-work BOARD on|off
   fleet bridge checkpoint-attempts
   fleet bridge checkpoint-settle ATTEMPT --evidence TEXT
@@ -2400,7 +2445,7 @@ usage:
                        [--execution one-shot|remote] [--bench-node NODE]
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
-  fleet bench stage rm NAME
+  fleet bench stage rm NAME [--restore-token]
   fleet bench doctor NAME | --station S [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
@@ -2440,7 +2485,7 @@ usage:
                        [--execution one-shot|remote] [--bench-node NODE]
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
-  fleet bench stage rm NAME
+  fleet bench stage rm NAME [--restore-token]
   fleet bench doctor NAME | --station S [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
@@ -2495,7 +2540,7 @@ usage:
                        [--execution one-shot|remote] [--bench-node NODE]
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
-  fleet bench stage rm NAME
+  fleet bench stage rm NAME [--restore-token]
   fleet bench doctor NAME | --station S [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
@@ -2537,7 +2582,7 @@ usage:
                        [--execution one-shot|remote] [--bench-node NODE]
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
-  fleet bench stage rm NAME
+  fleet bench stage rm NAME [--restore-token]
   fleet bench doctor NAME | --station S [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
@@ -2561,16 +2606,46 @@ certificate for a card's bench (15 minutes, renewable while the grant lasts,
 leaves your machine. It prints the ssh command. unwatch ends your grant.
 
 $ fleet bench stage rm -h
-exit 1
+exit 2
 --- stdout
 --- stderr
-Not signed in to a fleet.
+rm requires a stage NAME
 
-  fleet login            sign in and store a token
-  AGENTPOD_TOKEN=…   supply one directly
+usage:
+  fleet bench stage list
+  fleet bench stage add NAME --board B --station S --agent agt_… --checkpoint-repo N
+                       --repo name=N,provider=forge|github,repository=OWNER/REPO,clone=URL[,base=B][,format=sha1|sha256] ...
+                       --worker PATH [--worker-arg A ...] [--env K=V ...] [--launch registered-v1|grouped]
+                       | --execution remote --bench-node NODE
+                       [--cards-choose [--default-repo N ...]]
+                       [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench]
+  fleet bench stage set NAME [--board B] [--station S] [--agent agt_…] [--checkpoint-repo N] [--repo ... ...]
+                       [--worker PATH [--worker-arg A ...] [--env K=V ...] [--launch L]]
+                       [--execution one-shot|remote] [--bench-node NODE]
+                       [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
+                       [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
+  fleet bench stage rm NAME [--restore-token]
+  fleet bench doctor NAME | --station S [--json]
+  fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
+  fleet bench unwatch CARD
 
-This is separate from `apn enroll`, which gives this MACHINE an identity.
-A node's credential is never used to act on the fleet.
+A stage is the node's private registry profile and the hub's checkpoint profile,
+written together: the node writes its registry and answers with its own
+registry_sha256, and the hub pins that. No restart, no hand-written JSON.
+--repo is the stage's allow-list of repositories. With --cards-choose each
+card chooses a subset of it, and its bench holds only those; --default-repo is
+what a card that names none gets. add, set and doctor print the stage's policy
+under the SuperPipeline stage field it goes in: checkpointPolicy, or
+cardCheckpointPolicy with --cards-choose. Moving a stage to another board is one
+"stage set NAME --board B". A card's bench is kept from stage to stage and
+cleared once the card is done, cancelled or dormant; the hub never clears the
+benches of a stage set --keep-bench. A stage is one-shot by default: the bench
+host runs --worker as one task. With --execution remote the station's agent
+(Hermes) works in the card's bench from its own node, over SSH, through the
+bench host's node named by --bench-node. watch gets you a read-only SSH
+certificate for a card's bench (15 minutes, renewable while the grant lasts,
+8 hours by default) for the public key you give; your private key never
+leaves your machine. It prints the ssh command. unwatch ends your grant.
 
 $ fleet bench doctor -h
 exit 0
@@ -2598,7 +2673,7 @@ usage:
                        [--execution one-shot|remote] [--bench-node NODE]
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
-  fleet bench stage rm NAME
+  fleet bench stage rm NAME [--restore-token]
   fleet bench doctor NAME | --station S [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
@@ -2638,7 +2713,7 @@ usage:
                        [--execution one-shot|remote] [--bench-node NODE]
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
-  fleet bench stage rm NAME
+  fleet bench stage rm NAME [--restore-token]
   fleet bench doctor NAME | --station S [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD

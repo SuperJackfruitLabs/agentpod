@@ -31,6 +31,8 @@ const BridgeUsage = `usage:
                    [--credential-source station-plane [--principal P --organization O --audience A]]
                    [--credential-source none --token T]
   fleet bridge rm KEY
+  fleet bridge switch-check
+  fleet bridge restore-token KEY
   fleet bridge related-work BOARD on|off
   fleet bridge checkpoint-attempts
   fleet bridge checkpoint-settle ATTEMPT --evidence TEXT
@@ -49,7 +51,7 @@ const BenchUsage = `usage:
                        [--execution one-shot|remote] [--bench-node NODE]
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
-  fleet bench stage rm NAME
+  fleet bench stage rm NAME [--restore-token]
   fleet bench doctor NAME | --station S [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD

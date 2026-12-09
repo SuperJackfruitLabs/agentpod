@@ -261,3 +261,57 @@ func TestBenchDoctorNamesTheCardPolicyField(t *testing.T) {
 		t.Errorf("a card stage's policy was named checkpointPolicy:\n%s", out)
 	}
 }
+
+// TestBenchStageRmRestoreToken: --restore-token asks the hub to restore the stage's roster row's
+// previous claim token in the same DELETE; without it the DELETE is unchanged. It is refused on add and set.
+func TestBenchStageRmRestoreToken(t *testing.T) {
+	bin := build(t)
+	rec := &recorded{}
+	srv := rec.server(t, `{"removed":"review"}`)
+	env := []string{"AGENTPOD_HUB=" + srv.URL, "AGENTPOD_TOKEN=" + jwtish("prn_operator", "human")}
+	for _, c := range []struct{ flag, query string }{{"", ""}, {"--restore-token", "restoreToken=true"}} {
+		cmd := []string{"bench", "stage", "rm", "review"}
+		if c.flag != "" {
+			cmd = append(cmd, c.flag)
+		}
+		if _, code := run(t, bin, env, cmd...); code != 0 {
+			t.Fatalf("%q: exit = %d", c.flag, code)
+		}
+		if method, path, query, _, _ := rec.snapshot(); method != http.MethodDelete || path != "/api/admin/bench/stages/review" || query != c.query {
+			t.Errorf("%q: %s %s?%s", c.flag, method, path, query)
+		}
+	}
+	_, _, _, _, before := rec.snapshot()
+	for _, args := range [][]string{{"bench", "stage", "set", "review", "--restore-token"}, {"bench", "stage", "rm", "--restore-token"}} {
+		if _, code := run(t, bin, env, args...); code != 2 {
+			t.Errorf("%v: exit = %d, want 2", args, code)
+		}
+	}
+	if _, _, _, _, calls := rec.snapshot(); calls != before {
+		t.Errorf("a refused invocation reached the hub")
+	}
+}
+
+// TestBridgeSwitchCheckAndRestoreToken: switch-check is a read; restore-token is a POST naming the
+// row and carrying no token.
+func TestBridgeSwitchCheckAndRestoreToken(t *testing.T) {
+	bin := build(t)
+	rec := &recorded{}
+	srv := rec.server(t, `{"rows":[]}`)
+	env := []string{"AGENTPOD_HUB=" + srv.URL, "AGENTPOD_TOKEN=" + jwtish("prn_operator", "human")}
+	if _, code := run(t, bin, env, "bridge", "switch-check"); code != 0 {
+		t.Fatalf("switch-check: exit = %d", code)
+	}
+	if method, path, _, _, _ := rec.snapshot(); method != http.MethodGet || path != "/api/admin/bridge/agents/switch-check" {
+		t.Errorf("switch-check called %s %s", method, path)
+	}
+	if _, code := run(t, bin, env, "bridge", "restore-token", "reviewer"); code != 0 {
+		t.Fatalf("restore-token: exit = %d", code)
+	}
+	if method, path, _, body, _ := rec.snapshot(); method != http.MethodPost || path != "/api/admin/bridge/agents/reviewer/restore-token" || len(body) != 0 {
+		t.Errorf("restore-token called %s %s with %v", method, path, body)
+	}
+	if _, code := run(t, bin, env, "bridge", "restore-token"); code != 2 {
+		t.Errorf("restore-token with no KEY: exit = %d, want 2", code)
+	}
+}

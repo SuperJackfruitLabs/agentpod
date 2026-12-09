@@ -61,7 +61,7 @@ var adminCommands = []clidoc.Command{
 	{
 		Path: "bridge", Group: "Administration",
 		Summary:  "The board roster: which agent claims from which board.",
-		Synopsis: "fleet bridge <list|add|set|rm|related-work|checkpoint-attempts|checkpoint-settle|checkpoint-detached> ...",
+		Synopsis: "fleet bridge <list|add|set|rm|switch-check|restore-token|related-work|checkpoint-attempts|checkpoint-settle|checkpoint-detached> ...",
 		Help:     BridgeUsage,
 		Detail: "This table is the gate on an agent doing anything at all: a staffed, online agent " +
 			"claims no card until a row points it at a board. No verb here prints a credential. " +
@@ -100,7 +100,9 @@ var adminCommands = []clidoc.Command{
 			"`--credential-source station-plane` gives a token row a plane credential source in place: the hub " +
 			"exchanges the agent's own identity for a short-lived grant on each board request and drops the stored " +
 			"claim token. A run-scoped `--mcp-token`, the harness's own board tools, is kept or can be set on the " +
-			"source row. The principal must occupy the row's station (any harness) and be an agent of the workspace's organization, " +
+			"source row. The token row's claim token is kept aside, encrypted, until the first claim on the source succeeds; " +
+			"until then `fleet bridge restore-token KEY` undoes the switch. " +
+			"The principal must occupy the row's station (any harness) and be an agent of the workspace's organization, " +
 			"and the audience must be the hub's own SuperPipeline origin (`SUPERPIPELINE_BASE_URL`); anything else " +
 			"is refused; with none of `--principal`, `--organization` and `--audience` the hub fills them in. " +
 			"`--credential-source none` returns the row to a token and needs `--token`.",
@@ -120,6 +122,28 @@ var adminCommands = []clidoc.Command{
 	{
 		Path: "bridge rm", Summary: "Remove a roster row.", Synopsis: "fleet bridge rm KEY",
 		Args: []clidoc.Arg{{Name: "KEY", Meaning: "the roster key"}}, Example: "fleet bridge rm reviewer",
+	},
+	{
+		Path: "bridge switch-check", Summary: "Which token rows would pass a switch to station-plane sign-in now.",
+		Synopsis: "fleet bridge switch-check",
+		Detail: "Read-only. For every roster row that still claims with a token, the checks a switch to station-plane " +
+			"sign-in runs (`fleet bridge set KEY --credential-source station-plane`, or `fleet bench stage add` on that " +
+			"row's board and station): the station's occupant, the workspace's organization, the occupant as an agent " +
+			"principal, and a trial exchange of its grant at this hub's audience, which must carry the `claim` and `run` " +
+			"scopes. Each row reports `wouldPass`, and when not, the refusal the switch would give. Nothing is written; the " +
+			"exchanged grant is verified and dropped.",
+		Example: "fleet bridge switch-check",
+	},
+	{
+		Path: "bridge restore-token", Summary: "Undo a switch to station-plane sign-in, back to the row's previous claim token.",
+		Synopsis: "fleet bridge restore-token KEY",
+		Detail: "A token row switched to a credential source (by `fleet bridge set --credential-source station-plane` or " +
+			"`fleet bench stage add`) keeps its claim token, encrypted as before, until its first claim on the source is " +
+			"accepted. Until then this returns the row to that token and drops the source, with no new token. After it, or " +
+			"for a row that never had a token, it is refused (409 `NO_TOKEN_TO_RESTORE`): set a new one with " +
+			"`fleet bridge set KEY --credential-source none --token spa_…`. No token is sent or printed.",
+		Args:    []clidoc.Arg{{Name: "KEY", Meaning: "the roster key"}},
+		Example: "fleet bridge restore-token reviewer",
 	},
 	{
 		Path: "bridge related-work", Summary: "Switch a board's Related prior work section on or off.",
@@ -204,9 +228,14 @@ var adminCommands = []clidoc.Command{
 			"                     | --execution remote --bench-node NODE\n" +
 			"                     [--cards-choose [--default-repo N ...]]\n" +
 			"                     [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench]",
-		Detail: "In order, each step idempotent and each refusal naming the step: the station's roster row for the board " +
-			"(created as a `station-plane` source row, or upgraded to one); the node's registry profile (written atomically " +
-			"and reloaded; a refused change writes nothing); the hub's checkpoint profile, built from the station, the roster, " +
+		Detail: "First, before anything is written, the station's roster row for the board is checked: a row to create, or a " +
+			"token row to switch to station-plane sign-in, must pass the switch's checks now, a trial exchange of the occupant's " +
+			"grant included, or the whole add is refused (409 `ROSTER_SWITCH_REFUSED`, naming any missing `claim` or `run` " +
+			"scope). A switched row claims every card on its board that way, so `fleet bridge switch-check` lists every token " +
+			"row and whether it would pass. Then, each step idempotent and each refusal naming the step: the node's registry " +
+			"profile (written atomically and reloaded; a refused change writes nothing); the roster row (created as a " +
+			"`station-plane` source row, or switched to one, its token kept aside until its first claim on the source: the " +
+			"reply's `rosterSwitched` names it, and `fleet bridge restore-token KEY` undoes it); the hub's checkpoint profile, built from the station, the roster, " +
 			"the hub's own service grant (the reporter) and the node's reply. Other stages on the same node are re-pinned to " +
 			"the node's new digest in the same write. `--repo` is the stage's allow-list: a claim's policy names exactly these " +
 			"repositories, unless `--cards-choose`: then each card chooses a subset of them in SuperPipeline, the hub's " +
@@ -292,9 +321,14 @@ var adminCommands = []clidoc.Command{
 	},
 	{
 		Path: "bench stage rm", Summary: "Remove a stage from its node's registry and from the hub.",
-		Synopsis: "fleet bench stage rm NAME",
-		Detail:   "The roster row is kept (`fleet bridge rm KEY` removes it). A node that no longer has the profile is not an error.",
+		Synopsis: "fleet bench stage rm NAME [--restore-token]",
+		Detail: "The roster row is kept (`fleet bridge rm KEY` removes it). A node that no longer has the profile is not an error. " +
+			"`--restore-token` also returns the row to the claim token it held before `add` switched it to station-plane " +
+			"sign-in, while the row still keeps it (until its first claim on the source); otherwise it is refused before " +
+			"anything is removed (409 `NO_TOKEN_TO_RESTORE`).",
 		Args:     []clidoc.Arg{{Name: "NAME", Meaning: "the stage's name"}},
+		Handlers: []string{"fleetBenchStage"},
+		Flags:    []clidoc.Flag{{Name: "restore-token"}},
 		Example:  "fleet bench stage rm review",
 	},
 	{

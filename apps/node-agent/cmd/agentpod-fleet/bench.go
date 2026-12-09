@@ -93,6 +93,7 @@ func fleetBenchStage(args []string) {
 	keepBench := fs.Bool("keep-bench", false, "never clear this stage's benches, even once a card is done, cancelled or dormant; --keep-bench=false clears them again (the default)")
 	cardsChoose := fs.Bool("cards-choose", false, "each card chooses its repositories from --repo, the allow-list (set: --cards-choose=false turns it off)")
 	noDefault := fs.Bool("no-default-repo", false, "remove the stage's default repositories (set)")
+	restoreToken := fs.Bool("restore-token", false, "rm: also return the stage's roster row to the claim token it held before add switched it")
 	var repos, workerArgs, env, defaults repeatable
 	fs.Var(&repos, "repo", "name=N,provider=forge|github,repository=OWNER/REPO,clone=URL[,base=B][,format=sha1|sha256] (repeatable)")
 	fs.Var(&workerArgs, "worker-arg", "one argument after --worker (repeatable)")
@@ -105,11 +106,16 @@ func fleetBenchStage(args []string) {
 		fleetGet(benchStagesPath, nil)
 		return
 	case "rm":
-		if len(args) < 2 || args[1] == "" {
+		if len(args) < 2 || args[1] == "" || strings.HasPrefix(args[1], "-") {
 			fmt.Fprintf(os.Stderr, "rm requires a stage NAME\n\n%s\n", fleetcli.BenchUsage)
 			os.Exit(2)
 		}
-		fleetSkillJSON(http.MethodDelete, benchStagesPath+"/"+url.PathEscape(args[1]), nil)
+		_ = fs.Parse(args[2:]) // the FlagSet reports a bad flag itself
+		path := benchStagesPath + "/" + url.PathEscape(args[1])
+		if *restoreToken {
+			path += "?restoreToken=true"
+		}
+		fleetSkillJSON(http.MethodDelete, path, nil)
 		return
 	case "add", "set":
 	default:
@@ -122,6 +128,10 @@ func fleetBenchStage(args []string) {
 	}
 	name := args[1]
 	_ = fs.Parse(args[2:]) // the FlagSet reports a bad flag itself
+	if *restoreToken {
+		fmt.Fprintln(os.Stderr, "--restore-token is for rm (or fleet bridge restore-token KEY)")
+		os.Exit(2)
+	}
 
 	body := map[string]any{}
 	if *execution != "" && *execution != "one-shot" && *execution != "remote" {

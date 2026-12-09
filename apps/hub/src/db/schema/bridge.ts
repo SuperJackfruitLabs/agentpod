@@ -187,6 +187,14 @@ export const bridgeAgents = pgTable(
     tokenEncrypted: text("token_encrypted").notNull(),
     credentialSource: jsonb("credential_source").$type<BridgeCredentialSource>(),
     /**
+     * The claim token this row held before it switched to a credential source, still encrypted as
+     * `tokenEncrypted` was. Kept until the row's first claim on the source succeeds, so a switch that
+     * stops the agent claiming can be undone without minting a new token (`fleet bridge
+     * restore-token`), which moves the ciphertext back. Never returned or decrypted, and not part
+     * of the loop's revision: clearing it restarts nothing.
+     */
+    previousTokenEncrypted: text("previous_token_encrypted"),
+    /**
      * The second, `run`-scoped credential the HARNESS spends over MCP, so a dispatched agent can
      * complete or block its own card. Deliberately not `token`: that one can claim, and an agent
      * holding it could take a second card while still working the first.

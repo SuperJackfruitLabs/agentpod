@@ -4,7 +4,7 @@
  *   GET    /api/admin/bench/stages            every stage in the workspace, with what its node serves
  *   POST   /api/admin/bench/stages            add one (BenchStageAddRequest)
  *   PATCH  /api/admin/bench/stages/:name      change one (BenchStageSetRequest)
- *   DELETE /api/admin/bench/stages/:name      remove one
+ *   DELETE /api/admin/bench/stages/:name      remove one (?restoreToken=true: and restore its roster row's previous token)
  *   GET    /api/admin/bench/doctor?stage=|station=
  *   POST   /api/admin/bench/watch             a read-only certificate for a card's bench (BenchWatchAdminRequest)
  *   POST   /api/admin/bench/unwatch           remove the caller's watch grants on it (BenchUnwatchAdminRequest)
@@ -47,7 +47,9 @@ export const adminBenchRouter = new Hono()
     return c.json(out.body, out.status);
   })
   .delete("/stages/:name", async (c) => {
-    const out = await removeBenchStage(c.get("user").id, resolveTenantId(c), c.req.param("name"));
+    // `?restoreToken=true`: also return the stage's roster row to the claim token it held before `add` switched it.
+    const restoreToken = c.req.query("restoreToken") === "true";
+    const out = await removeBenchStage(c.get("user").id, resolveTenantId(c), c.req.param("name"), { restoreToken });
     return c.json(out.body, out.status);
   })
   .get("/doctor", async (c) => {
