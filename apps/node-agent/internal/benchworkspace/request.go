@@ -65,6 +65,10 @@ var shapes = map[string]shape{
 	// reclaim deletes a released, idle bench's tree and retires its quota. An operator operation:
 	// the node sends it for a card the hub has settled (benchbridge.Reclaim), never on its own.
 	"reclaim": {[]string{"key"}, nil},
+	// discard returns a held workspace to its last confirmed checkpoint and keeps what it removed
+	// (SuperBench #163). A growth operation with a request id, never cancellable. A SuperBench that
+	// predates it refuses it as an invalid request; the remote launch reads that as "unsupported".
+	"discard": {[]string{"key", "lease_token", "request_id"}, nil},
 }
 
 func Known(operation string) bool { _, ok := shapes[operation]; return ok }
@@ -78,7 +82,7 @@ func Reclaim(phase string) bool { return phase == "reclaiming" || phase == "recl
 func knownResponse(operation string) bool { return Known(operation) }
 func Growth(operation string) bool {
 	switch operation {
-	case "create", "recover", "lease", "run", "setup":
+	case "create", "recover", "lease", "run", "setup", "discard":
 		return true
 	}
 	return false

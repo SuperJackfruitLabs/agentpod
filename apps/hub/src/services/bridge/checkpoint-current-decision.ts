@@ -118,9 +118,9 @@ export async function checkpointCurrentDecision(nodeId: string, raw: Uint8Array,
     if (!checkpointAuthorityMatches(authority, attempt.row.authority)) return refused("stale_owner");
     let expires = Date.now() + 5000;
     let active: { snapshot: CheckpointSourceSnapshot; source: ReturnType<typeof parseCheckpointSource> } | undefined;
-    // A remote stage's attach or finish (the bench node's remote-v1 launch) is decided as execute is: on
-    // the admitted source, the retained binding and the exact request bytes the Hub retained for it.
-    const remote = request.phase === "attach" || request.phase === "finish" ? request.phase : undefined;
+    // A remote stage's attach, finish or discard (the bench node's remote-v1 launch) is decided as execute
+    // is: on the admitted source, the retained binding and the exact request bytes the Hub retained for it.
+    const remote = request.phase === "attach" || request.phase === "finish" || request.phase === "discard" ? request.phase : undefined;
     if (request.phase === "execute" || remote || attempt.row.sourceReceipt !== null) {
       const { prepared, source } = await retainedCheckpointSource(attempt);
       if (!attempt.row.source || !attempt.row.sourceReceipt || canonicalCheckpoint(source) !== attempt.row.source)

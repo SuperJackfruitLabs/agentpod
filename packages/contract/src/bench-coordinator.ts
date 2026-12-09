@@ -146,6 +146,14 @@ export type BenchCoordinatorAttachRequest = z.infer<typeof BenchCoordinatorAttac
 export const BenchCoordinatorFinishRequest = z.object({ ...fixed, operation: z.literal("finish"), ...selectors, ...owned,
   binding_sha256: sha, report }).strict();
 export type BenchCoordinatorFinishRequest = z.infer<typeof BenchCoordinatorFinishRequest>;
+/**
+ * discard (node capability `bench.remote.discard`): after the agent's turns left a dirty tree past its
+ * retries, SuperBench returns the agent's workspace to its last confirmed checkpoint, keeps what it
+ * removed, and the lease stays held for the finish that follows. No token, path or key.
+ */
+export const BenchCoordinatorDiscardRequest = z.object({ ...fixed, operation: z.literal("discard"), ...selectors, ...owned,
+  binding_sha256: sha }).strict();
+export type BenchCoordinatorDiscardRequest = z.infer<typeof BenchCoordinatorDiscardRequest>;
 const requestUnion = z.discriminatedUnion("operation", [
   z.object({ ...fixed, operation: z.literal("ready"), ...selectors }).strict(),
   z.object({ ...fixed, operation: z.literal("prepare"), ...owned, task: z.object({
@@ -162,7 +170,7 @@ const requestUnion = z.discriminatedUnion("operation", [
     t.repository_names.every((n, i) => i === 0 || (t.repository_names?.[i - 1] ?? "") < n))) }).strict(),
   z.object({ ...fixed, operation: z.literal("execute"), ...owned, binding_sha256: sha, source_receipt: receipt }).strict(),
   z.object({ ...fixed, operation: z.literal("status"), ...owned }).strict(),
-  BenchCoordinatorAttachRequest, BenchCoordinatorFinishRequest,
+  BenchCoordinatorAttachRequest, BenchCoordinatorFinishRequest, BenchCoordinatorDiscardRequest,
 ]);
 const matched = (i: z.infer<typeof BenchCoordinatorIdentity>, t: z.infer<typeof BenchCoordinatorTarget>) =>
   i.tenant_id === t.tenant_id && i.board_id === t.board_id && i.agent_id === t.agent_id &&
@@ -170,7 +178,7 @@ const matched = (i: z.infer<typeof BenchCoordinatorIdentity>, t: z.infer<typeof 
 export const BenchCoordinatorRequest = requestUnion.refine((r) => r.operation === "ready" ||
   matched(r.identity, r.target) && (r.operation !== "execute" ||
     r.source_receipt.run_id === r.identity.run_id && r.source_receipt.epoch === r.identity.epoch) &&
-  (r.operation !== "attach" && r.operation !== "finish" || r.tenant_id === r.identity.tenant_id &&
+  (r.operation !== "attach" && r.operation !== "finish" && r.operation !== "discard" || r.tenant_id === r.identity.tenant_id &&
     r.board_id === r.identity.board_id && r.station_id === r.identity.station_id))
   .refine((r) => bytes(r) <= BENCH_COORDINATOR_MAX_REQUEST);
 export type BenchCoordinatorRequest = z.infer<typeof BenchCoordinatorRequest>;
@@ -178,7 +186,7 @@ export type BenchCoordinatorRequest = z.infer<typeof BenchCoordinatorRequest>;
 /** Node-authenticated fresh authority lookup; the URL and credential are installation-owned. */
 export const BENCH_COORDINATOR_CURRENT_VERSION = "agentpod.bench-coordinator-current.v1";
 export const BenchCoordinatorCurrentRequest = z.object({
-  version: z.literal(BENCH_COORDINATOR_CURRENT_VERSION), phase: z.enum(["prepare", "execute", "observe", "attach", "finish"]),
+  version: z.literal(BENCH_COORDINATOR_CURRENT_VERSION), phase: z.enum(["prepare", "execute", "observe", "attach", "finish", "discard"]),
   nonce: bid, identity: BenchCoordinatorIdentity, target: BenchCoordinatorTarget, profile_id: id,
   prepare_request_sha256: sha,
   execute_request_sha256: sha.optional(),
@@ -186,8 +194,8 @@ export const BenchCoordinatorCurrentRequest = z.object({
 }).strict().refine((r) => matched(r.identity, r.target) &&
   (r.source_digest === undefined || r.binding_sha256 !== undefined) &&
   (r.phase !== "execute" || r.binding_sha256 !== undefined && r.source_digest !== undefined && r.execute_request_sha256 !== undefined) &&
-  // A remote attach or finish names its binding and its own exact request bytes; it has no source receipt.
-  (r.phase !== "attach" && r.phase !== "finish" || r.binding_sha256 !== undefined && r.execute_request_sha256 !== undefined &&
+  // A remote attach, finish or discard names its binding and its own exact request bytes; it has no source receipt.
+  (r.phase !== "attach" && r.phase !== "finish" && r.phase !== "discard" || r.binding_sha256 !== undefined && r.execute_request_sha256 !== undefined &&
     r.source_digest === undefined))
   .refine((r) => bytes(r) <= BENCH_COORDINATOR_MAX_REQUEST);
 export type BenchCoordinatorCurrentRequest = z.infer<typeof BenchCoordinatorCurrentRequest>;
@@ -214,7 +222,7 @@ export const BenchCoordinatorDetail = z.object({
   task: detailText.optional(),
 }).strict().refine((d) => d.message !== undefined || d.lease !== undefined || d.task !== undefined);
 export type BenchCoordinatorDetail = z.infer<typeof BenchCoordinatorDetail>;
-const pending = z.object({ ...fixed, operation: z.enum(["prepare", "execute", "status", "attach", "finish"]), ...owned,
+const pending = z.object({ ...fixed, operation: z.enum(["prepare", "execute", "status", "attach", "finish", "discard"]), ...owned,
   state: z.enum(["unknown", "pending", "superseded"]), detail: BenchCoordinatorDetail.optional() }).strict();
 const prepared = z.object({ ...fixed, operation: z.enum(["prepare", "status"]), ...owned,
   state: z.literal("prepared"), source: BenchCoordinatorPrepared }).strict();
@@ -222,15 +230,30 @@ const completed = z.object({ ...fixed, operation: z.enum(["execute", "status", "
   state: z.literal("completed"), completion: BenchCoordinatorCompletion }).strict();
 const attached = z.object({ ...fixed, operation: z.literal("attach"), ...owned,
   state: z.literal("attached"), credential: BenchCoordinatorRemoteCredential }).strict();
+/** One path SuperBench named, relative to the workspace root, as its dirty refusal names them: printable, at most 256 bytes. */
+const discardPath = z.string().min(1).refine((v) => utf8(v) <= 256 && noControl(v));
+/**
+ * What a discard removed and kept: SuperBench's retained discard id and, per member in name order, how
+ * many paths it removed, the first of them (at most five), and whether the member's HEAD had moved past
+ * its checkpoint (commits made after it, discarded and kept with the rest). Never a path on the host.
+ */
+export const BenchCoordinatorDiscard = z.object({ id: bid, members: z.array(z.object({ name, paths: integer,
+  first_paths: z.array(discardPath).max(5), committed: z.boolean() }).strict()
+  .refine((m) => m.first_paths.length <= m.paths)).min(1).max(32) }).strict()
+  .refine((d) => sorted(d.members));
+export type BenchCoordinatorDiscard = z.infer<typeof BenchCoordinatorDiscard>;
+const discarded = z.object({ ...fixed, operation: z.literal("discard"), ...owned,
+  state: z.literal("discarded"), discard: BenchCoordinatorDiscard }).strict();
 export const BenchCoordinatorResponse = z.union([
   z.object({ ...fixed, operation: z.literal("ready"), state: z.literal("available"), target: BenchCoordinatorTarget }).strict(),
   z.object({ ...fixed, operation: z.literal("ready"), state: z.literal("unavailable"),
     code: z.enum(["disabled", "unsupported", "offline", "unverified"]) }).strict(),
-  z.object({ ...fixed, operation: z.enum(["ready", "prepare", "execute", "status", "attach", "finish"]), state: z.literal("refused"),
+  z.object({ ...fixed, operation: z.enum(["ready", "prepare", "execute", "status", "attach", "finish", "discard"]), state: z.literal("refused"),
     // dirty: a remote finish found uncommitted or untracked files; the lease is kept, the agent may commit and finish again.
+    // in_doubt: a discard did not finish; SuperBench's message names what it kept. The lease is kept for an operator.
     code: z.enum(["invalid", "unsupported", "unavailable", "unauthorized", "stale_owner", "conflict", "pending", "verification_failed",
-      "capacity_exhausted", "dirty"]), detail: BenchCoordinatorDetail.optional() }).strict(),
-  pending, prepared, completed, attached,
+      "capacity_exhausted", "dirty", "in_doubt"]), detail: BenchCoordinatorDetail.optional() }).strict(),
+  pending, prepared, completed, attached, discarded,
 ]).refine((r) => {
   if (!("identity" in r)) return true;
   if (!matched(r.identity, r.target)) return false;

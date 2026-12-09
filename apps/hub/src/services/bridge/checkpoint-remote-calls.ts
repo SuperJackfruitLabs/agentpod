@@ -1,7 +1,7 @@
 /**
  * A remote bench stage's node calls, and how long each is waited on.
  *
- * - The bench host's node (`target.node_id`) takes the coordinator's `attach` and `finish`, gated on
+ * - The bench host's node (`target.node_id`) takes the coordinator's `attach`, `finish` and `discard`, gated on
  *   current authority before and after, as execute is. Their bounds are NODE_CALL_TIMEOUT_MS's.
  * - The agent's node (`executor.nodeId`) takes `bench.identity.ensure`, `bench.remote.attach`,
  *   `bench.remote.detach` and `bench.remote.status` (contract bench-remote.ts). Each answers what it
@@ -39,7 +39,7 @@ export interface RemoteCallDeps {
  */
 export async function benchCall(attempt: RetainedCheckpointAttempt, raw: string, deps: RemoteCallDeps): Promise<BenchCoordinatorResponse> {
   const sent = BenchCoordinatorRequest.parse(parseCheckpointJSON(encode(raw)));
-  if (sent.operation !== "attach" && sent.operation !== "finish") throw new CheckpointRefused("invalid", "remote.state");
+  if (sent.operation !== "attach" && sent.operation !== "finish" && sent.operation !== "discard") throw new CheckpointRefused("invalid", "remote.state");
   await deps.authority(attempt);
   const result = await deps.request(attempt.profile.target.node_id, BENCH_COORDINATOR_VERB, sent,
     { timeoutMs: nodeCallTimeoutMs(sent.operation) });

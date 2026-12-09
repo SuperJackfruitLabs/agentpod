@@ -211,4 +211,23 @@ type Response struct {
 	Completion *Completion `json:"completion,omitempty"`
 	// Credential answers an attach.
 	Credential *RemoteCredential `json:"credential,omitempty"`
+	// Discard answers a discard: what SuperBench removed and kept.
+	Discard *Discard `json:"discard,omitempty"`
+}
+
+// Discard is what a discard removed and kept: SuperBench's retained discard
+// id and, per member in name order, how many paths it removed, the first of
+// them (at most five) and whether the member's HEAD had moved past its
+// checkpoint. Never a path on the host.
+type Discard struct {
+	ID      string          `json:"id"`
+	Members []DiscardMember `json:"members"`
+}
+
+// DiscardMember is one member's part of a discard.
+type DiscardMember struct {
+	Name       string   `json:"name"`
+	Paths      uint64   `json:"paths"`
+	FirstPaths []string `json:"first_paths"`
+	Committed  bool     `json:"committed"`
 }

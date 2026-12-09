@@ -165,21 +165,55 @@ func (c Coordinator) RemoteUpdate(ctx context.Context, spec benchdispatch.Source
 // LeaseToken is the token of the lease grant this record journaled. It reads
 // the journal only; nothing is sent.
 func (c Coordinator) LeaseToken(ctx context.Context, spec benchdispatch.SourceSpec) (string, error) {
+	request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "lease", Key: spec.BenchKey, Holder: spec.Holder, RequestID: spec.LeaseRequestID}
+	token, _, err := c.Granted(ctx, spec, "lease", request)
+	return token, err
+}
+
+// Granted is the token and workspace of a lease grant the record journaled
+// under name for request (its own "lease", or a remote launch's "copy_lease").
+// It reads the journal only, whether or not the record is still active.
+func (c Coordinator) Granted(ctx context.Context, spec benchdispatch.SourceSpec, name string, request benchworkspace.Request) (string, *benchworkspace.Mutation, error) {
 	r, _, err := c.Journal.read(ctx, spec)
 	if err != nil {
-		return "", benchdispatch.ErrPending
+		return "", nil, benchdispatch.ErrPending
 	}
-	s := r.step("lease")
+	s := r.step(name)
 	if s == nil || s.Response == nil {
-		return "", benchdispatch.ErrPending
+		return "", nil, benchdispatch.ErrPending
 	}
-	request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "lease", Key: spec.BenchKey, Holder: spec.Holder, RequestID: spec.LeaseRequestID}
 	reply, err := benchworkspace.ParseResponse(s.Response, s.Status, request)
 	m := mutationOf(reply)
 	if err != nil || !reply.OK || m == nil || m.Grant == nil {
-		return "", refuse("stale_owner")
+		return "", nil, refuse("stale_owner")
 	}
-	return m.Grant.LeaseToken, nil
+	return m.Grant.LeaseToken, m, nil
+}
+
+// Discard sends a discard (a growth operation, never cancellable) under its own
+// journaled name, and returns SuperBench's journaled reply. Until a reply is
+// journaled it is sent again with the same request id, which SuperBench answers
+// from its receipt: a completed discard replays, one still running is
+// in_progress (pending here), and one that did not finish is operation_in_doubt
+// naming what it kept, which is this call's answer and is never parked. A
+// SuperBench that predates discard answers invalid_request with no operation.
+func (c Coordinator) Discard(ctx context.Context, spec benchdispatch.SourceSpec, name string, request benchworkspace.Request) (benchworkspace.Response, error) {
+	raw, err := json.Marshal(request)
+	if err != nil || request.Operation != "discard" || !strings.HasPrefix(name, "discard") {
+		return benchworkspace.Response{}, benchdispatch.ErrInvalid
+	}
+	if _, err = benchworkspace.Parse(raw); err != nil {
+		return benchworkspace.Response{}, benchdispatch.ErrInvalid
+	}
+	status, body, err := c.send(ctx, spec, call{name: name, path: benchworkspace.PathOperations, final: true, request: raw})
+	if err != nil {
+		return benchworkspace.Response{}, err
+	}
+	reply, err := benchworkspace.ParseResponse(body, status, request)
+	if err != nil {
+		return benchworkspace.Response{}, refuse("verification_failed")
+	}
+	return reply, nil
 }
 
 // Exchange performs one journaled, non-growth step under its own name: the

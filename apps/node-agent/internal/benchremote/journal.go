@@ -59,6 +59,9 @@ type state struct {
 	// Checkpointed is set once the finishing checkpoint succeeded: from then
 	// on only the same report finishes.
 	Checkpointed bool `json:"checkpointed,omitempty"`
+	// Discarded is what a discard of the agent's workspace removed and kept
+	// (discard.go). Set once; a repeated discard answers it again.
+	Discarded *Discarded `json:"discarded,omitempty"`
 }
 
 func decodeState(raw json.RawMessage) (state, error) {

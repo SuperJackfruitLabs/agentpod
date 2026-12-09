@@ -84,9 +84,9 @@ func (h *Handler) check(ctx context.Context, r benchcoordinatorwire.Request, p L
 		current.BindingSHA256 = r.BindingSHA256
 		current.SourceDigest = r.SourceReceipt.SourceDigest
 	}
-	if phase == "attach" || phase == "finish" {
-		// A remote attach or finish names its binding and its own exact
-		// bytes; it has no source receipt.
+	if phase == "attach" || phase == "finish" || phase == "discard" {
+		// A remote attach, finish or discard names its binding and its own
+		// exact bytes; it has no source receipt.
 		if phase != r.Operation || intent.ExecuteRequest == "" {
 			return ErrCurrent
 		}
@@ -458,7 +458,7 @@ func (h *Handler) serve(ctx context.Context, r benchcoordinatorwire.Request, raw
 	if r.Operation == "status" {
 		return h.status(ctx, r, p, intent)
 	}
-	if r.Operation == "attach" || r.Operation == "finish" {
+	if r.Operation == "attach" || r.Operation == "finish" || r.Operation == "discard" {
 		return h.remote(ctx, r, raw, p, intent)
 	}
 	if p.Launch == benchremote.Mode {

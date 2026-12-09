@@ -142,7 +142,7 @@ complete report port wiring, cancellation reconciliation, contract acceptance
 and operator provisioning remain rollout gates. A cancellation response alone
 is never a fence or release proof.
 
-## Remote launch: `attach` and `finish`
+## Remote launch: `attach`, `finish` and `discard`
 
 A profile with launch `remote-v1` binds no run. After source admission the bench host's node answers
 two more operations. Neither carries a lease token, a private key or a path. Both bind the selectors
@@ -167,8 +167,18 @@ and the prepared `binding_sha256`.
   - A tree with uncommitted or untracked files is refused `dirty`, with SuperBench's message in
     `detail`. The lease stays held, and the same record may attach again and finish.
   - A finish whose reply was lost is safe to send again: a completed record answers its completion.
+- **`discard`** (node capability `bench.remote.discard`) carries nothing beyond the selectors,
+  identity, target and binding. The node sends SuperBench's `discard` for the agent's workspace (the
+  card's bench) with the record's token and one request id, and answers
+  `state: "discarded"` with `discard`: SuperBench's retained `id` and, per member in name order,
+  `paths`, up to five `first_paths` and `committed` (its HEAD had moved past the checkpoint). The
+  directory SuperBench kept them in stays on the host. The lease stays held for the finish.
+  - `unsupported`: SuperBench predates discard. `conflict`: one of its preconditions, with its
+    words in `detail`. `in_doubt`: it did not finish; its words name what it kept.
+  - A discard whose reply was lost is safe to send again: the node answers its journaled reply, and
+    SuperBench answers the same request id from its receipt.
 
-The node's current check for both names `phase` `attach` or `finish`, the binding, and the
+The node's current check for each names `phase` `attach`, `finish` or `discard`, the binding, and the
 SHA-256 of the node's own exact request bytes in `execute_request_sha256`. There is no
 `source_digest`, because neither operation has a source receipt. `execute` and its checks are
 unchanged.

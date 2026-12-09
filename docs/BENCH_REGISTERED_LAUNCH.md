@@ -11,7 +11,9 @@ Source: [`internal/benchlaunch`](../apps/node-agent/internal/benchlaunch),
 [`benchbridge/handler.go`](../apps/node-agent/internal/benchbridge/handler.go).
 
 A remote stage (`fleet bench stage set --execution remote`) uses launch `remote-v1` instead: the
-same prepare, lease and baseline checkpoint, then `attach` and `finish` in place of a run. See
+same prepare, lease and baseline checkpoint, then `attach` and `finish` in place of a run, and
+`discard` (SuperBench's, with the record's own token and request id `dc_<digest>`) when the agent
+left a dirty tree past its retries. See
 `docs/contributor/bench-coordinator-wire.md`, "Remote launch", and
 `docs/contributor/bench-checkpoint-reporting.md`, "Remote stages". A retired `remote-v1` record
 checkpoints a clean tree before it releases its lease, and holds a dirty one for the operator path
@@ -429,7 +431,14 @@ hub only logs it, since an activity would heartbeat the unbound run. The card's
 next attempt waits on the held bench (`pending`, never a new lease or run) and
 its reply carries the same `detail.lease: "held"`, so its card says it too.
 
-The supported path, run as the bench host's operator (SuperBench's "Leases"
+On a SuperBench with discard (its `docs/workspace-api.md`, "Discard"), the
+operator path is `bench workspace stop_admin <key>` and then `bench workspace
+discard_admin <key>`: the tree returns to its last confirmed checkpoint, what was
+removed is kept under SuperBench's state, and the node's next release goes
+through. A tree whose root holds a stray entry, or whose files must be kept in a
+commit, still needs the root path below.
+
+The supported path otherwise, run as the bench host's operator (SuperBench's "Leases"
 concept and `bench workspace` reference):
 
 1. `bench workspace stop_admin <key>`. It fences the recorded scope; the lease

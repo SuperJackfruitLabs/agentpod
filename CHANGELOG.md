@@ -23,6 +23,15 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   retries and hub restarts included. It is stored per stage (migration 0144), shown in `stage list`
   and by `fleet bench doctor NAME` (`stage: task timeout`), and applies from the next card: a change
   does not replace the stage's profile, so an attempt already running keeps its own.
+- A remote bench stage whose agent leaves uncommitted or untracked files past its two retries no
+  longer holds its bench for root on the bench host: where the bench host's node advertises
+  `bench.remote.discard`, SuperBench's `discard` returns the workspace to its last confirmed
+  checkpoint and keeps what it removed, the finish is sent again, and the settlement's `discarded`
+  (or the failure's reason) names the discard id and the first paths in each repository. A node or
+  SuperBench without discard keeps the old failure, the lease held for an operator; each discard
+  refusal (no confirmed checkpoint, stray root entries, unmerged paths, too large, did not finish)
+  fails the run with its own reason. The held-bench operator path now starts with
+  `stop_admin` and `discard_admin`.
 - `fleet bench doctor NAME` compares the board's stored policy with the one the hub expects and
   names each difference (`stage: board policy`). It reads the board with the stage agent's own
   credential, which needs SuperPipeline's `read` scope; without it the line is a warning.

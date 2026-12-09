@@ -161,8 +161,21 @@ From then on every claim on the board uses the occupant's grant.
      `card/<card id>`, the branch the checkpoint pushed. The hub sets `branch`; the agent cannot
      change it. The card's references link each repository's checkpointed commit.
    - A tree with uncommitted or untracked files is refused. The agent is attached again in a fresh
-     session and asked, twice, to commit or remove them, with SuperBench's own message. After that
-     the run fails (`remote.dirty`).
+     session and asked, twice, to commit or remove them, with SuperBench's own message.
+   - After that, when the bench host's node advertises `bench.remote.discard`, the hub has
+     SuperBench **discard** them: the workspace goes back to its last confirmed checkpoint, and
+     SuperBench keeps everything it removed (uncommitted changes, untracked files, and commits made
+     after the checkpoint) on the bench host under a discard id. The finish is then sent again and
+     the card settles or fails as usual; the settlement's handoff field `discarded`, or the
+     failure's reason, names the discard id and the first paths it removed in each repository. A
+     stage that needs a change still fails `settlement.unchanged` when the discard left nothing.
+   - The hub fails the run instead, with the lease held for an operator, when the node does not
+     advertise `bench.remote.discard` or its SuperBench predates discard (`remote.dirty`, as
+     before), and when SuperBench refuses to discard: no confirmed checkpoint
+     (`discard.no_checkpoint`), a stray entry in the workspace root (`discard.root_entries`),
+     unmerged paths (`discard.unmerged`), changes too large to keep (`discard.too_large`), or any
+     other refusal (`discard.<code>`). A discard that did not finish (`discard.in_doubt`) names
+     what SuperBench kept; the workspace needs inspecting before the bench is released.
 4. **Detach.** The station's terminal configuration and `known_hosts` go back to the bytes they had
    before the attach. A `known_hosts` (and `~/.ssh`) that the attach created is removed again.
 
@@ -232,7 +245,8 @@ host's node. That node then frees the bench:
 
 - **A clean tree** is checkpointed first, so the agent's commits are kept, and then the lease is
   released. The card still reports the failure; the checkpoint only frees the lease.
-- **A dirty tree is never discarded.** The lease stays held, and the attempt waits with the reason
+- **A dirty tree is never discarded on the way out.** (A discard happens only at the finish, past
+  the agent's retries, as above.) The lease stays held, and the attempt waits with the reason
   `remote.held_dirty`.
   - The attempt keeps its station busy.
   - The card says that the bench needs an operator, with the steps below. It says so once per hub
@@ -243,7 +257,18 @@ host's node. That node then frees the bench:
 
 ### Freeing a held bench
 
-Run these as root on the bench host. `KEY` is the card's bench key, which the card's message
+With a SuperBench that has discard, an operator frees it over the socket, keeping what it removes:
+
+```sh
+bench workspace stop_admin --socket SOCKET KEY
+bench workspace discard_admin --socket SOCKET KEY
+```
+
+The bench host's node then releases the lease on its next try, and the attempt ends as usual. A
+tree whose root holds a stray entry, or whose files must be kept in a commit, still needs the root
+steps below.
+
+Otherwise, run these as root on the bench host. `KEY` is the card's bench key, which the card's message
 names. `SOCKET` is benchd's socket, and `STATE`, `DATA`, `CGROUP_ROOT` and `TIMEOUT` are the
 `--state`, `--data`, `--cgroup-root` and `--mirror-timeout` that benchd itself runs with
 (SuperBench's `bench` reference, "A stopped lease that cannot release").
@@ -262,8 +287,7 @@ names. `SOCKET` is benchd's socket, and `STATE`, `DATA`, `CGROUP_ROOT` and `TIME
 5. Optionally, `bench workspace reclaim --socket SOCKET KEY`. The hub reclaims the bench itself once
    the card is done, cancelled or dormant.
 
-**Not built yet:** a SuperBench release that discards the tree back to its last checkpoint. Until
-it exists, a dirty bench always needs the steps above.
+A SuperBench release without discard always needs the root steps above.
 
 ### A station whose detach never confirms
 

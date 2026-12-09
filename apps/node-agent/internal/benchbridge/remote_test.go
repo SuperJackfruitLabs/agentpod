@@ -107,7 +107,7 @@ func remoteRequest(t *testing.T, name string) ([]byte, benchcoordinatorwire.Requ
 // attach and finish are the remote launch's alone; any other launch refuses
 // them as unsupported before it asks anyone anything.
 func TestAttachAndFinishUnsupportedForOtherLaunches(t *testing.T) {
-	for _, name := range []string{"attach", "finish"} {
+	for _, name := range []string{"attach", "finish", "discard"} {
 		raw, request := remoteRequest(t, name)
 		for _, launch := range []string{"", "registered-v1"} {
 			// A nil client and current make any call past the launch check panic.
@@ -136,6 +136,24 @@ func TestAttachedResponseCarriesTheCredentialOnly(t *testing.T) {
 	if err != nil || response.State != "attached" || response.Credential == nil || response.Credential.ValidBefore != "2026-11-25T12:30:00.123456789Z" ||
 		response.Credential.WorkingDirectory != "/bounded/benches/card-1" {
 		t.Fatalf("attached reply wrong: %+v %v", response.Credential, err)
+	}
+}
+
+// The discarded reply carries the discard's id and each member's count, first paths and whether
+// its HEAD had moved: the directory SuperBench kept them in never leaves the node.
+func TestDiscardedResponseCarriesWhatWasKept(t *testing.T) {
+	_, request := remoteRequest(t, "discard")
+	d := benchremote.Discarded{ID: strings.Repeat("ab", 16), Members: []benchremote.DiscardedMember{
+		{Name: "api", Paths: 7, FirstPaths: []string{"api/notes.txt"}}, {Name: "web", Committed: true, FirstPaths: []string{}}}}
+	response, err := discardedResponse(request, d)
+	if err != nil || response.State != "discarded" || response.Discard == nil || response.Discard.ID != d.ID || len(response.Discard.Members) != 2 ||
+		!response.Discard.Members[1].Committed || response.Discard.Members[0].FirstPaths[0] != "api/notes.txt" {
+		t.Fatalf("discarded reply wrong: %+v %v", response.Discard, err)
+	}
+	// Members out of name order are not a reply the wire carries.
+	d.Members[0], d.Members[1] = d.Members[1], d.Members[0]
+	if _, err := discardedResponse(request, d); err == nil {
+		t.Fatal("an unsorted discard was answered")
 	}
 }
 

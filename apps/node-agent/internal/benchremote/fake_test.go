@@ -23,6 +23,7 @@ const (
 	fakeCommitE = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 	fakeToken   = "66666666666666666666666666666666"
 	benchID     = "11111111111111111111111111111111"
+	discardID   = "0123456789abcdef0123456789abcdef"
 )
 
 // fakeBenchd is a scripted benchd on a real Unix socket. The workspace route
@@ -47,6 +48,10 @@ type fakeBenchd struct {
 	keys             []string // public keys benchd was asked to sign
 	issued           []byte   // the corpus's issued-certificate reply
 	receipts         map[string][]byte
+	execKey          string // the workspace the live remote execution is on
+	// discard is how this benchd answers a discard: "" does it, "old" predates
+	// it, "conflict" refuses a precondition, "doubt" did not finish.
+	discard string
 }
 
 func newFakeBenchd(t *testing.T, key string) (*fakeBenchd, *benchworkspace.Client) {
@@ -138,7 +143,10 @@ func reply(w http.ResponseWriter, status int, body []byte) {
 }
 
 func envelope(op, requestID string, ok bool, result any, code, message string) []byte {
-	m := map[string]any{"version": benchworkspace.Version, "operation": op, "ok": ok}
+	m := map[string]any{"version": benchworkspace.Version, "ok": ok}
+	if op != "" {
+		m["operation"] = op // benchd omits it on a request it could not read
+	}
 	if requestID != "" {
 		m["request_id"] = requestID
 	}
@@ -170,6 +178,9 @@ func (f *fakeBenchd) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.keys = append(f.keys, req.PublicKey)
+		if f.execKey != req.Key {
+			f.execution, f.execKey = "", req.Key
+		}
 		if f.execution == "" {
 			f.nextExec++
 			f.execution = fmt.Sprintf("%032x", 0xe0+f.nextExec)
@@ -180,7 +191,11 @@ func (f *fakeBenchd) serve(w http.ResponseWriter, r *http.Request) {
 		f.ops = append(f.ops, "remote_status")
 		remote := []map[string]any{}
 		if f.execution != "" {
-			remote = append(remote, map[string]any{"key": f.key, "bench_id": benchID, "holder": f.holder, "lease_id": strings.Repeat("2", 32), "execution_id": f.execution, "generation": 3})
+			key := f.execKey
+			if key == "" {
+				key = f.key
+			}
+			remote = append(remote, map[string]any{"key": key, "bench_id": benchID, "holder": f.holder, "lease_id": strings.Repeat("2", 32), "execution_id": f.execution, "generation": 3})
 		}
 		body, _ := json.Marshal(map[string]any{"version": "superbench.remote.v1", "operation": "remote_status", "ok": true,
 			"result": map[string]any{"address": "10.0.0.5:2222", "host_key_fingerprint": "SHA256:abc", "remote": remote, "certificates": []any{}, "sessions": []any{}}})
@@ -271,8 +286,52 @@ func (f *fakeBenchd) serve(w http.ResponseWriter, r *http.Request) {
 			f.leased = false
 			reply(w, 200, envelope(op, "", true, benchworkspace.Mutation{Workspace: f.workspace(false, strings.Repeat("4", 32), fakeCommitE, fakeCommitB)}, "", ""))
 		}
+	case "discard":
+		f.serveDiscard(w, request, owned, &f.dirty, &f.committed, f.workspace(true, strings.Repeat("2", 32), fakeCommitA, fakeCommitB), f.key)
 	default:
 		f.t.Errorf("unexpected operation %s", op)
 		reply(w, 400, envelope(op, "", false, nil, "invalid_request", "invalid"))
 	}
+}
+
+// serveDiscard answers a discard of the bench or the copy as f.discard says.
+// A discard fences the workspace's remote sessions, keeps the dirty tree and
+// any commit past the checkpoint, and leaves the lease held.
+func (f *fakeBenchd) serveDiscard(w http.ResponseWriter, request benchworkspace.Request, owned bool, dirty, moved *bool, ws benchworkspace.Workspace, key string) {
+	rid := request.RequestID
+	switch {
+	case f.discard == "old":
+		// A SuperBench without discard refuses the operation before it reads it: no operation, no request id.
+		reply(w, 400, envelope("", "", false, nil, "invalid_request", "invalid workspace operation request"))
+		return
+	case !owned:
+		reply(w, 403, envelope("discard", rid, false, nil, "forbidden", "valid holder capability required"))
+		return
+	case f.discard == "conflict":
+		reply(w, 409, envelope("discard", rid, false, nil, "conflict", "workspace has no confirmed checkpoint to return to"))
+		return
+	case f.discard == "doubt":
+		reply(w, 409, envelope("discard", rid, false, nil, "operation_in_doubt",
+			"discard did not finish; the changes are retained as "+discardID+"; inspect the workspace before using another request id"))
+		return
+	}
+	if f.execKey == key {
+		f.execution = ""
+	}
+	head := ws.Checkpoint.Members[0].Commit
+	if *moved {
+		head = fakeCommitE
+	}
+	paths, first := uint64(0), []string{}
+	if *dirty {
+		paths, first = 2, []string{"a/notes.txt", "a/build/out.bin"}
+	}
+	*dirty, *moved = false, false
+	out := benchworkspace.DiscardOutcome{Workspace: ws, Discard: benchworkspace.Discard{ID: discardID, Retained: "/state/workspace-discards/" + key + "/" + discardID,
+		Members: []benchworkspace.DiscardMember{
+			{Name: "a", Checkpoint: ws.Checkpoint.Members[0].Commit, DiscardedHead: head, Paths: paths, FirstPaths: first},
+			{Name: "b", Checkpoint: ws.Checkpoint.Members[1].Commit, DiscardedHead: ws.Checkpoint.Members[1].Commit, Paths: 0, FirstPaths: []string{}}}}}
+	body := envelope("discard", rid, true, out, "", "")
+	f.receipts[rid] = body
+	reply(w, 200, body)
 }

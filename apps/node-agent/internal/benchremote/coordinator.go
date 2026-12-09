@@ -8,7 +8,8 @@
 // writer certificate for the agent's public key. Finish checkpoints the work,
 // stops and releases the lease, and completes with the remote execution and
 // the agent's report. A dirty tree refuses the finish and keeps the lease, so
-// the agent can commit and finish again.
+// the agent can commit and finish again; past its retries the hub may discard
+// the tree instead (discard.go).
 package benchremote
 
 import (

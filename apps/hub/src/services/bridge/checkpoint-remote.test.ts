@@ -97,6 +97,8 @@ function harness(initial: RetainedCheckpointAttempt) {
     now: T0, latest: initial, calls, board, turns, starts: [] as Array<{ cwd: string; opening: string }>, phases: [] as string[],
     certificateValidBefore: iso(T0 + 30 * 60_000), status: { attemptId: initial.row.attemptId } as Record<string, unknown>,
     finishReplies: [] as Array<Record<string, unknown>>, failure: undefined as Record<string, unknown> | undefined,
+    /** The bench host's node's capabilities, and its scripted answers to `discard`. */
+    capabilities: [] as string[], discardReplies: [] as Array<Record<string, unknown>>,
     /** The last finish fenced the sessions: until a bench attach and then an agent attach, nothing the agent does lands. */
     fenced: false, reissued: false, locks: [] as string[],
     agentAttach: undefined as undefined | ((params: Record<string, unknown>) => { ok: boolean; data?: unknown; error?: string }),
@@ -142,7 +144,7 @@ function harness(initial: RetainedCheckpointAttempt) {
     stationKey: async () => "hermes:fixture",
   };
   const deps: CheckpointDriveDeps = {
-    authority: async () => {}, now: () => h.now, remote: seams,
+    authority: async () => {}, now: () => h.now, remote: seams, capabilities: async () => h.capabilities,
     service: (profile) => createCheckpointServiceClient(profile, { plane: TEST_PLANE, fetch: async () => new Response(null, { status: 500 }) }),
     request: async (node, verb, raw) => {
       const params = asRecord(structuredClone(raw));
@@ -162,6 +164,12 @@ function harness(initial: RetainedCheckpointAttempt) {
           const next = h.fenced ? reply("finish-refused-dirty") : h.finishReplies.shift();
           if (next?.state === "refused" && next.code === "dirty") { h.fenced = true; h.reissued = false; }
           // A refusal names no attempt; every other reply is the attempt's own.
+          return { ok: true, data: next?.state === "refused" ? next : { ...next, ...own } };
+        }
+        if (sent.operation === "discard") {
+          const next = h.discardReplies.shift();
+          // A discard returns the tree to its checkpoint: the next finish finds it clean.
+          if (next?.state === "discarded") h.fenced = false;
           return { ok: true, data: next?.state === "refused" ? next : { ...next, ...own } };
         }
         return { ok: false, error: "unexpected operation" };
@@ -368,6 +376,8 @@ test("remote finish refused for a dirty tree prompts the agent twice, then fails
   expect(h.state.phases).not.toContain("completed");
   expect(h.sent("bench.remote.detach")).toHaveLength(1);
   expect(h.turn().state.cancelled).toBe(true);
+  // A bench host's node that does not advertise discard is never asked one: today's failure, the lease held.
+  expect(h.sent(BENCH_COORDINATOR_VERB, "discard")).toHaveLength(0);
 });
 
 test("a dirty tree is fixed after the re-attach and settles, the report keeping the first turn's summary", async () => {
@@ -1384,4 +1394,122 @@ test("a recorded handoff larger than the bench's finish report fails the run, sa
   expect(h.sent(BENCH_COORDINATOR_VERB, "finish")).toEqual([]);
   expect(h.state.failure).toMatchObject({ code: "remote.handoff", disposition: "failed", phase: "working" });
   expect(String(h.state.failure?.reason)).toContain("larger than the bench's finish report carries");
+});
+
+// ─── discard past the retries (#978) ─────────────
+
+/** Drives a remote attempt through its dirty retries until the last finish is refused dirty. */
+async function dirtyPastRetries(h: Harness) {
+  const dirty = reply("finish-refused-dirty");
+  h.state.finishReplies.push(dirty, dirty, dirty);
+  await h.drive();
+  for (let tries = 0; tries <= REMOTE_DIRTY_RETRIES; tries++) { await h.turn().end(); await h.drive(); }
+}
+
+test("past the retries a node that can discard has SuperBench discard, and the finish settles naming what it kept", async () => {
+  const { attempt, completion } = await remoteAttempt();
+  const h = harness(attempt);
+  h.state.capabilities = ["bench.remote.discard"];
+  h.state.discardReplies.push(reply("discarded"));
+  h.state.finishReplies.push(reply("finish-refused-dirty"), reply("finish-refused-dirty"), reply("finish-refused-dirty"),
+    { ...reply("finish-completed"), completion });
+  await h.drive();
+  for (let tries = 0; tries <= REMOTE_DIRTY_RETRIES; tries++) { await h.turn().end(); await h.drive(); }
+  // One discard, then the same finish again, its report naming what was removed and kept.
+  const discards = h.sent(BENCH_COORDINATOR_VERB, "discard");
+  expect(discards).toHaveLength(1);
+  expect(Object.keys(discards[0]?.params ?? {}).toSorted()).toEqual(["binding_sha256", "board_id", "identity", "operation", "station_id",
+    "target", "tenant_id", "version"]);
+  const finishes = h.sent(BENCH_COORDINATOR_VERB, "finish");
+  expect(finishes).toHaveLength(4);
+  const handoff = asRecord(asRecord(finishes[3]?.params.report).handoff);
+  expect(String(handoff.discarded)).toBe("SuperBench discard 0123456789abcdef0123456789abcdef kept api: 7 paths (api/build/out.bin, " +
+    "api/notes.txt, api/src/x.py, api/.cache, api/tmp/a, …); web: commits after the checkpoint and 1 path (web/dist/index.js)");
+  expect(handoff.branch).toBe("card/" + attempt.claim.cardId);
+  expect(handoff.summary).toBe(asRecord(asRecord(finishes[2]?.params.report).handoff).summary);
+  expect(h.state.failure).toBeUndefined();
+  expect(latestOf(h).row.phase).toBe("completed");
+  expect(parseRemoteState(latestOf(h).row.remote)?.discarded?.id).toBe("0123456789abcdef0123456789abcdef");
+  // The agent's fenced session is over and no fresh one was opened for the discard.
+  expect(h.state.starts).toHaveLength(3);
+});
+
+test("revert-proof: a SuperBench without discard (unsupported) keeps today's failure, SuperBench's words and all", async () => {
+  const { attempt } = await remoteAttempt();
+  const h = harness(attempt);
+  h.state.capabilities = ["bench.remote.discard"];
+  h.state.discardReplies.push(reply("discard-refused-unsupported"));
+  await dirtyPastRetries(h);
+  expect(h.sent(BENCH_COORDINATOR_VERB, "discard")).toHaveLength(1);
+  expect(h.state.failure).toMatchObject({ code: "remote.dirty", disposition: "failed", phase: "finish_pending" });
+  expect(String(h.state.failure?.reason)).toContain("3 times with uncommitted or untracked files");
+  expect(String(h.state.failure?.reason)).toContain("a/notes.txt");
+});
+
+/** SuperBench's discard refused for one of its preconditions, in its own words. */
+const conflict = (message: string) => ({ ...reply("discard-refused-no-checkpoint"), detail: { message } });
+test("each discard refusal fails the run with its own reason, the bench held for an operator", async () => {
+  for (const [answer, code, words] of [
+    [reply("discard-refused-no-checkpoint"), "discard.no_checkpoint", "no confirmed checkpoint to return to"],
+    [conflict("the workspace root holds entries outside its members; discard keeps only member changes, so remove those first"),
+      "discard.root_entries", "entries outside its repositories"],
+    [conflict("a member has unmerged paths that discard cannot keep; resolve or abort the merge first"), "discard.unmerged", "unmerged paths"],
+    [conflict("the changes are too large to keep; remove them yourself or ask an administrator"), "discard.too_large", "too large"],
+    [conflict("workspace state conflicts with this operation"), "discard.conflict", "refused to discard them (conflict)"],
+    [reply("discard-refused-in-doubt"), "discard.in_doubt", "retained as 0123456789abcdef0123456789abcdef"],
+  ] as const) {
+    resetRemoteTurnsForTests();
+    const { attempt } = await remoteAttempt();
+    const h = harness(attempt);
+    h.state.capabilities = ["bench.remote.discard"];
+    h.state.discardReplies.push(answer);
+    await dirtyPastRetries(h);
+    expect(h.state.failure).toMatchObject({ code, disposition: "failed" });
+    expect(String(h.state.failure?.reason)).toContain(words);
+    expect(String(h.state.failure?.reason)).toEndWith("Nothing was reported as a pass.");
+    // Never a second discard, and never a finish after a refused one.
+    expect(h.sent(BENCH_COORDINATOR_VERB, "discard")).toHaveLength(1);
+    expect(h.sent(BENCH_COORDINATOR_VERB, "finish")).toHaveLength(3);
+  }
+});
+
+test("a discard that parks is asked again; a failure after a discard says what it kept", async () => {
+  const { attempt } = await remoteAttempt();
+  const h = harness(attempt);
+  h.state.capabilities = ["bench.remote.discard"];
+  h.state.discardReplies.push(reply("discard-pending"), reply("discarded"));
+  h.state.finishReplies.push(reply("finish-refused-dirty"), reply("finish-refused-dirty"), reply("finish-refused-dirty"),
+    { version: "agentpod.bench-coordinator.v1", operation: "finish", state: "refused", code: "verification_failed" });
+  await h.drive();
+  for (let tries = 0; tries <= REMOTE_DIRTY_RETRIES; tries++) { await h.turn().end(); await h.drive(); }
+  expect(h.state.failure).toBeUndefined();
+  expect(parseRemoteState(latestOf(h).row.remote)?.discardRequest).toBeDefined();
+  await h.drive();
+  expect(h.sent(BENCH_COORDINATOR_VERB, "discard")).toHaveLength(2);
+  expect(h.state.failure).toMatchObject({ code: "verification_failed" });
+  expect(String(h.state.failure?.reason)).toContain("Before that, the workspace was returned to its last checkpoint (SuperBench discard " +
+    "0123456789abcdef0123456789abcdef kept");
+});
+
+test("the hub's decision accepts a discard only for the bytes it retained, until it has its answer", async () => {
+  const { attempt } = await remoteAttempt();
+  const h = harness(attempt);
+  h.state.capabilities = ["bench.remote.discard"];
+  h.state.discardReplies.push(reply("discard-pending"));
+  await dirtyPastRetries(h);
+  const pending = latestOf(h);
+  const state = parseRemoteState(pending.row.remote);
+  const sent = h.sent(BENCH_COORDINATOR_VERB, "discard")[0]?.params;
+  const bindingSHA256 = String(sent?.binding_sha256);
+  const discardSHA = createHash("sha256").update(String(state?.discardRequest)).digest("hex");
+  expect(createHash("sha256").update(JSON.stringify(sent)).digest("hex")).toBe(discardSHA);
+  expect(remoteDecision(pending, "discard", discardSHA, bindingSHA256)).toBeUndefined();
+  expect(remoteDecision(pending, "discard", "f".repeat(64), bindingSHA256)).toBe("pending");
+  expect(remoteDecision(pending, "discard", discardSHA, "0".repeat(64))).toBe("pending");
+  // The finish's own bytes are not a discard, and a discard answered is not current again.
+  const finishSHA = createHash("sha256").update(String(state?.finishRequest)).digest("hex");
+  expect(remoteDecision(pending, "discard", finishSHA, bindingSHA256)).toBe("pending");
+  expect(remoteDecision({ ...pending, row: { ...pending.row, remote: canonicalCheckpoint({ ...state,
+    discarded: { id: "0".repeat(32), members: [{ name: "api", paths: 0, first_paths: [], committed: false }] } }) } },
+  "discard", discardSHA, bindingSHA256)).toBe("pending");
 });

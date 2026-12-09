@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 var responseTime = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`)
@@ -223,6 +224,8 @@ func validResponseResult(response Response, request Request) bool {
 		return request.Key == "" || len(r.Benches) == 1 && inventoryKey(r.Benches[0]) == request.Key
 	case *HostStatus:
 		return response.OK && r.DataFreeBytes <= MaxSafeInteger && r.StateFreeBytes <= MaxSafeInteger
+	case *DiscardOutcome:
+		return validDiscard(response, request, r)
 	}
 	mutation := responseMutation(response.Result)
 	if mutation == nil || !validWorkspace(mutation.Workspace) {
@@ -320,4 +323,30 @@ func validResponseResult(response Response, request Request) bool {
 		}
 	}
 	return true
+}
+
+// validDiscard binds a discard to its workspace as SuperBench does: every
+// member in checkpoint order against that checkpoint, no more paths named than
+// counted (at most five, each at most 256 bytes), a clean absolute retained
+// directory, and on success the lease still held and the workspace ready.
+func validDiscard(response Response, request Request, r *DiscardOutcome) bool {
+	w, d := r.Workspace, r.Discard
+	if response.Operation != "discard" || !validWorkspace(w) || request.Key != "" && w.Key != request.Key || w.Checkpoint == nil || !idPattern.MatchString(d.ID) {
+		return false
+	}
+	if root := d.Retained; len(root) > 4096 || strings.ContainsRune(root, 0) || !filepath.IsAbs(root) || filepath.Clean(root) != root || len(d.Members) != len(w.Checkpoint.Members) {
+		return false
+	}
+	for i, m := range d.Members {
+		c := w.Checkpoint.Members[i]
+		if m.Name != c.Name || m.Checkpoint != c.Commit || !commitPattern.MatchString(m.DiscardedHead) || len(m.DiscardedHead) != len(c.Commit) || m.Paths > MaxSafeInteger || len(m.FirstPaths) > 5 || uint64(len(m.FirstPaths)) > m.Paths {
+			return false
+		}
+		for _, path := range m.FirstPaths {
+			if path == "" || len(path) > 256 || !utf8.ValidString(path) {
+				return false
+			}
+		}
+	}
+	return !response.OK || w.Lease != nil && w.Pending == nil && w.Phase == "ready"
 }

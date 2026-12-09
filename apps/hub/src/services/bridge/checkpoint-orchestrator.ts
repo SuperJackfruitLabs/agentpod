@@ -15,7 +15,7 @@ import { retainedCheckpointSource } from "./checkpoint-current-decision";
 import { checkpointAuthorityMatches, readCheckpointAuthority } from "./checkpoint-current";
 import { requireInstalledCheckpointProfile } from "./checkpoint-profiles";
 import { CheckpointRefused, isRemoteProfile, type CheckpointRefusalReason } from "./checkpoint-profile";
-import { driveRemotePhase, endRemoteWork, REMOTE_PHASES, type RemoteSeams } from "./checkpoint-remote";
+import { driveRemotePhase, endRemoteWork, REMOTE_PHASES, type RemoteDriveDeps, type RemoteSeams } from "./checkpoint-remote";
 import { CheckpointSettlementRefusedError, createCheckpointServiceClient } from "./checkpoint-service-client";
 import { parseSourceReceipt, requireActiveSource } from "./checkpoint-source";
 import { buildCheckpointSettlement } from "./checkpoint-report";
@@ -167,6 +167,8 @@ export interface CheckpointDriveDeps {
   capacity?: CapacityBackoff;
   /** A remote bench stage's station: its ACP port and roster row (checkpoint-remote.ts). Without it a remote phase parks. */
   remote?: RemoteSeams;
+  /** The bench host's node's capabilities, for a remote stage's discard (checkpoint-remote.ts). Test seam. */
+  capabilities?: RemoteDriveDeps["capabilities"];
 }
 const defaultDeps: CheckpointDriveDeps = { authority: current, request: nodeRequest, service: createCheckpointServiceClient,
   advance: advanceCheckpointAttempt, fail: failCheckpointAttempt, close: closeFailedCheckpointAttempt,

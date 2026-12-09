@@ -668,7 +668,7 @@ set.
 | --- | --- | --- |
 | `attach_pending` | Asks the station's node for its public key (`bench.identity.ensure`). Retains the attach request's SHA-256 and the key's fingerprint, then sends `attach` to the bench host's node, then `bench.remote.attach` to the station's node with only the inner credential. | `working`, or `failure_pending` on a definite refusal |
 | `working` | Opens a fresh ACP session in the workspace root after the attach, and runs one turn. Renews the certificate (same key, same bytes) when less than ten minutes remain. Heartbeats only while the turn is alive and the station's node reports the attachment. | `finish_pending` at the agent's end of turn |
-| `finish_pending` | Sends `finish` with the agent's report. A `dirty` answer returns to `working`: re-attach, then a fresh session, at most twice. | `completed`, `working` (dirty), `failure_pending` |
+| `finish_pending` | Sends `finish` with the agent's report. A `dirty` answer returns to `working`: re-attach, then a fresh session, at most twice. Past that, on a bench node advertising `bench.remote.discard`, retains a `discard` request and sends it once; `discarded` rewrites the finish request with the hub's `discarded` field and sends it again. `unsupported` fails as before (`remote.dirty`); any other refusal fails with `discard.<why>`. | `completed`, `working` (dirty), `failure_pending` |
 
 At the end of the turn the hub reads `run.handoffDraft` from the run's context
 (`GET runs/:runId`): what the agent recorded with `superpipeline_complete`, which
@@ -676,8 +676,8 @@ on a checkpoint stage SuperPipeline checks against the stage's completion rule a
 stores without settling. Only a draft under the attempt's lease counts, and one
 that does not parse parks the finish rather than reading as nothing recorded. Its
 fields go in the finish report's handoff, ahead of the turn's own (`summary`,
-`station`, `session`, kept while there is room for 63 fields, one being kept
-for the hub's own `branch`; a recorded `branch` is never carried); a `changes-needed`
+`station`, `session`, kept while there is room for 62 fields, two being kept
+for the hub's own `branch` and `discarded`; a recorded `branch` or `discarded` is never carried); a `changes-needed`
 outcome and its findings are retained in the attempt's `remote` state beside the
 finish request (`verdict`), never changed after it.
 
@@ -694,7 +694,9 @@ From `completed` the settlement is the one-shot path's:
 
 The hub's current decision accepts `attach` only in `attach_pending` or `working`, and only for
 the retained attach bytes. It accepts `finish` only in `finish_pending`, and only for the
-retained finish bytes, whose identity, target and binding are the attempt's.
+retained finish bytes, whose identity, target and binding are the attempt's. It accepts `discard`
+only in `finish_pending`, only for the retained discard bytes, and only until the discard's answer
+is retained.
 
 ### When a remote attempt fails or its run ends
 
@@ -731,4 +733,5 @@ would not otherwise hear of it.
   run's `cardRunId`) out of its canonical report.
 
 The operator's steps are in [Remote bench stages](../../docs-site/src/content/docs/use/remote-bench-stages.md).
-A SuperBench release that discards a dirty tree to its last checkpoint is **not built yet**.
+A SuperBench with discard lets the operator free a held bench with `stop_admin` and `discard_admin`;
+the hub's own discard happens only at the finish, past the agent's retries.

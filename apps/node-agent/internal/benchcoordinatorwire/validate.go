@@ -168,10 +168,13 @@ func parseRequest(raw []byte, limit int) (Request, error) {
 				return Request{}, ErrInvalid
 			}
 		}
-	case "attach", "finish":
+	case "attach", "finish", "discard":
 		names := []string{"version", "operation", "tenant_id", "board_id", "station_id", "identity", "target", "binding_sha256", "public_key"}
-		if r.Operation == "finish" {
+		switch r.Operation {
+		case "finish":
 			names[len(names)-1] = "report"
+		case "discard":
+			names = names[:len(names)-1]
 		}
 		if !fields(raw, names...) || r.Identity == nil || r.Target == nil || !matched(*r.Identity, *r.Target) || !hashes(r.BindingSHA256) ||
 			r.TenantID != r.Identity.TenantID || r.BoardID != r.Identity.BoardID || r.StationID != r.Identity.StationID {
@@ -208,7 +211,7 @@ func ParseResponse(raw []byte, request Request) (Response, error) {
 		names = append(names, "detail")
 	}
 	if r.State == "refused" {
-		if !one(r.Code, "invalid", "unsupported", "unavailable", "unauthorized", "stale_owner", "conflict", "pending", "verification_failed", "capacity_exhausted", "dirty") || !fields(raw, append(names, "code")...) {
+		if !one(r.Code, "invalid", "unsupported", "unavailable", "unauthorized", "stale_owner", "conflict", "pending", "verification_failed", "capacity_exhausted", "dirty", "in_doubt") || !fields(raw, append(names, "code")...) {
 			return Response{}, ErrInvalid
 		}
 		return r, nil
@@ -246,6 +249,11 @@ func ParseResponse(raw []byte, request Request) (Response, error) {
 			return Response{}, ErrInvalid
 		}
 		return r, nil
+	case "discarded":
+		if r.Operation != "discard" || r.Discard == nil || !validDiscard(*r.Discard) || !fields(raw, append(names, "discard")...) {
+			return Response{}, ErrInvalid
+		}
+		return r, nil
 	case "completed":
 		if !one(r.Operation, "execute", "status", "finish") || r.Completion == nil || !validCompletion(*r.Completion) {
 			return Response{}, ErrInvalid
@@ -265,6 +273,26 @@ func ParseResponse(raw []byte, request Request) (Response, error) {
 		}
 	}
 	return r, nil
+}
+
+// validDiscard admits SuperBench's discard id and 1-32 members in name order,
+// each naming no more paths than it counts, at most five, each printable and
+// at most 256 bytes.
+func validDiscard(d Discard) bool {
+	if !bidPattern.MatchString(d.ID) || len(d.Members) < 1 || len(d.Members) > 32 {
+		return false
+	}
+	for i, m := range d.Members {
+		if !namePattern.MatchString(m.Name) || i > 0 && d.Members[i-1].Name >= m.Name || m.Paths > 9007199254740991 || len(m.FirstPaths) > 5 || uint64(len(m.FirstPaths)) > m.Paths {
+			return false
+		}
+		for _, path := range m.FirstPaths {
+			if path == "" || !printableDetail(path) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // validDetail admits a non-empty detail: lease, when present, is "held", and
