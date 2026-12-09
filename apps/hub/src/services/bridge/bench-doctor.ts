@@ -29,6 +29,13 @@ import { CHECKPOINT_SERVICE_SCOPES, serviceGrant } from "./bench-service-grant";
 import { stageProfile, targetDifference } from "./bench-stages";
 import { boardPolicyDifference, printedPolicy, readBoardStage, type StageCheckpointPolicy } from "./bench-stage-policy";
 
+const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+/** A task timeout in words: "30 minutes", "45 minutes 30 seconds". */
+function taskTimeoutWords(seconds: number): string {
+  const m = Math.floor(seconds / 60), r = seconds % 60;
+  return [m ? unit(m, "minute") : "", r ? unit(r, "second") : ""].filter(Boolean).join(" ");
+}
+
 /** How long the doctor waits for the station's node to check its Hermes (it imports two modules). */
 const PREFLIGHT_TIMEOUT_MS = 45_000;
 
@@ -264,6 +271,9 @@ export async function benchDoctor(tenantId: string, q: { name?: string; stationI
         pinProblem || bytesMoved ? `If the worker or node update was intended: fleet bench stage set ${name} --repin`
           : `fleet bench stage set ${name} --refresh`);
     }
+    if (stage) add("stage: task timeout", true, `${taskTimeoutWords(stage.taskTimeoutSeconds)} for one card's task` +
+      (isRemoteProfile(profile) ? ", and for its turn from the first start, across dirty-tree retries and hub restarts" : "") +
+      ` (fleet bench stage set ${name} --task-timeout, 5m to 60m)`);
     if (stage?.stageId) add("stage: SuperPipeline stage", true, stage.stageId);
     else add("stage: SuperPipeline stage", null,
       "no SuperPipeline stage id is recorded (a stage adopted from the profile file has none), so the printed policy command cannot name it",

@@ -18,6 +18,11 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   station-plane sign-in with no new token, until the row's first claim on the new sign-in.
 - `fleet bench stage add|set --allow-unchanged` prints the stage's policy with `allowUnchanged:
   true`, so a stage whose work makes no commit settles (migration 0143).
+- `fleet bench stage add|set --task-timeout D` sets how long one card's task may run, from `5m`
+  to `60m` (30 minutes, as before, when not given). A remote stage's turn is bounded by it, dirty-tree
+  retries and hub restarts included. It is stored per stage (migration 0144), shown in `stage list`
+  and by `fleet bench doctor NAME` (`stage: task timeout`), and applies from the next card: a change
+  does not replace the stage's profile, so an attempt already running keeps its own.
 - `fleet bench doctor NAME` compares the board's stored policy with the one the hub expects and
   names each difference (`stage: board policy`). It reads the board with the stage agent's own
   credential, which needs SuperPipeline's `read` scope; without it the line is a warning.

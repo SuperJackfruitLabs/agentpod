@@ -6,12 +6,13 @@
  * A row whose profile no longer parses is skipped and logged, never served half-read.
  */
 import { and, eq } from "drizzle-orm";
+import { BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS } from "@agentpod/contract";
 
 import { db } from "../../db/drizzle";
 import { benchStages, type BenchStageRow } from "../../db/schema/bench-stages";
 import { createLogger } from "../../utils/logger";
 import { canonicalCheckpoint } from "./checkpoint-json";
-import { parseCheckpointProfile, type CheckpointProfile } from "./checkpoint-profile";
+import { checkpointProfileId, parseCheckpointProfile, type CheckpointProfile } from "./checkpoint-profile";
 import { installTableCheckpointProfiles } from "./checkpoint-profiles";
 
 const log = createLogger("bench-stages");
@@ -59,9 +60,20 @@ export async function installStageProfilesAtStartup(): Promise<void> {
   }
 }
 
+/**
+ * The stage's task timeout in seconds (`--task-timeout`), read from its row when a card is claimed.
+ * It is the row's, not the profile's: a profile change replaces the stage's running attempt, and a
+ * new timeout must not. A profile only in the file has no row and gets the default, 30 minutes.
+ */
+export async function stageTaskTimeoutSeconds(profile: CheckpointProfile): Promise<number> {
+  const [row] = await db.select({ seconds: benchStages.taskTimeoutSeconds }).from(benchStages)
+    .where(and(eq(benchStages.tenantId, profile.target.tenant_id), eq(benchStages.name, checkpointProfileId(profile))));
+  return row?.seconds ?? BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS;
+}
+
 export async function upsertStage(input: {
   tenantId: string; name: string; profile: CheckpointProfile; stageId?: string | null;
-  origin: "fleet" | "file"; createdBy?: string | null; keepBench?: boolean; allowUnchanged?: boolean;
+  origin: "fleet" | "file"; createdBy?: string | null; keepBench?: boolean; allowUnchanged?: boolean; taskTimeoutSeconds?: number;
 }): Promise<void> {
   const values = {
     tenantId: input.tenantId, name: input.name, boardId: input.profile.target.board_id, stationId: input.profile.target.station_id,
@@ -73,6 +85,7 @@ export async function upsertStage(input: {
     // Left out, a re-pin of another stage keeps this stage's own choice.
     ...(input.keepBench !== undefined ? { keepBench: input.keepBench } : {}),
     ...(input.allowUnchanged !== undefined ? { allowUnchanged: input.allowUnchanged } : {}),
+    ...(input.taskTimeoutSeconds !== undefined ? { taskTimeoutSeconds: input.taskTimeoutSeconds } : {}),
   };
   await db.insert(benchStages).values({ ...values, createdBy: input.createdBy ?? null })
     .onConflictDoUpdate({ target: [benchStages.tenantId, benchStages.name], set: values });

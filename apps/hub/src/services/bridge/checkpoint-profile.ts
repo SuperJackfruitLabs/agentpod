@@ -1,6 +1,6 @@
 /** Proposed server-owned coordinator mapping; explicit private installation remains default off. */
 import { z } from "zod";
-import { BenchCoordinatorTarget } from "@agentpod/contract";
+import { BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS, BenchCoordinatorTarget } from "@agentpod/contract";
 import type { PendingCheckpointClaim } from "./checkpoint-claim";
 import type { BridgeCredentialRefusalReason } from "./plane-credential";
 
@@ -236,8 +236,12 @@ export function checkpointProfileId(profile: CheckpointProfile): string {
   return profile.coordinatorProfileId ?? profile.profileKey;
 }
 
-/** The task's own timeout: the producer stops a run at it, and the Hub's run-ended grace counts from it. */
-export const CHECKPOINT_TASK_TIMEOUT_SECONDS = 1800;
+/**
+ * The task's timeout when its stage sets none (a profile only in the file): the producer stops a run
+ * at it, the Hub's run-ended grace counts from it, and it bounds a remote stage's turn. A stage's own
+ * is `bench_stages.task_timeout_seconds` (`fleet bench stage --task-timeout`).
+ */
+export const CHECKPOINT_TASK_TIMEOUT_SECONDS = BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS;
 
 /**
  * The bench task for a claimed card. `repository_name` is the claim's checkpoint repository: the
@@ -247,12 +251,14 @@ export const CHECKPOINT_TASK_TIMEOUT_SECONDS = 1800;
  * (`claimRefusal` requires it). For a stage whose cards choose, `repository_names` is the card's
  * selection, and the node prepares the bench with only those members of its registry profile.
  * A fixed stage's task carries no `repository_names`, so its bytes are what they always were.
+ * `timeoutSeconds` is the stage's task timeout, read from its row when the card is claimed.
  */
-export function checkpointTask(profile: CheckpointProfile, claim: PendingCheckpointClaim, prompt: string): {
+export function checkpointTask(profile: CheckpointProfile, claim: PendingCheckpointClaim, prompt: string,
+  timeoutSeconds: number = CHECKPOINT_TASK_TIMEOUT_SECONDS): {
   profile_id: string; prompt: string; timeout_seconds: number; repository_name: string; repository_names?: string[];
 } {
   const repositories = claimedRepositories(profile, claim);
-  return { profile_id: checkpointProfileId(profile), prompt, timeout_seconds: CHECKPOINT_TASK_TIMEOUT_SECONDS,
+  return { profile_id: checkpointProfileId(profile), prompt, timeout_seconds: timeoutSeconds,
     repository_name: claim.policy.checkpointRepository,
     ...(profile.repositorySelection === "card" ? { repository_names: repositories.map((r) => r.name) } : {}) };
 }

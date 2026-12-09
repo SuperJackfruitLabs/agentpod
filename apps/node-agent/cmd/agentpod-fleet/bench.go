@@ -68,6 +68,16 @@ func parseBenchRepo(v string) (map[string]any, error) {
 	return out, nil
 }
 
+// taskTimeoutSeconds reads --task-timeout: a duration such as 45m or 1h, in whole seconds. The hub
+// holds the bounds (5 to 60 minutes) and refuses anything outside them.
+func taskTimeoutSeconds(v string) (int64, error) {
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 || d%time.Second != 0 {
+		return 0, fmt.Errorf("--task-timeout takes a duration in whole seconds, such as 45m or 1h, got %q", v)
+	}
+	return int64(d / time.Second), nil
+}
+
 func fleetBenchStage(args []string) {
 	if len(args) == 0 || helpRequested(args) {
 		fmt.Println(fleetcli.BenchUsage)
@@ -92,6 +102,7 @@ func fleetBenchStage(args []string) {
 	refresh := fs.Bool("refresh", false, "re-derive the hub's pins and the node's target, changing nothing else (set)")
 	keepBench := fs.Bool("keep-bench", false, "never clear this stage's benches, even once a card is done, cancelled or dormant; --keep-bench=false clears them again (the default)")
 	allowUnchanged := fs.Bool("allow-unchanged", false, "the stage's work may settle with no new commit (reproduce, verify); --allow-unchanged=false refuses that again (the default)")
+	taskTimeout := fs.String("task-timeout", "", "how long one card's task may run, and a remote stage's turn with its retries: 5m to 60m (default 30m)")
 	cardsChoose := fs.Bool("cards-choose", false, "each card chooses its repositories from --repo, the allow-list (set: --cards-choose=false turns it off)")
 	noDefault := fs.Bool("no-default-repo", false, "remove the stage's default repositories (set)")
 	restoreToken := fs.Bool("restore-token", false, "rm: also return the stage's roster row to the claim token it held before add switched it")
@@ -190,6 +201,14 @@ func fleetBenchStage(args []string) {
 	}
 	if given["allow-unchanged"] {
 		body["allowUnchanged"] = *allowUnchanged
+	}
+	if given["task-timeout"] {
+		seconds, err := taskTimeoutSeconds(*taskTimeout)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		body["taskTimeoutSeconds"] = seconds
 	}
 	if given["cards-choose"] {
 		body["cardsChoose"] = *cardsChoose

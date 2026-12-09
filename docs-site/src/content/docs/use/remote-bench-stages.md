@@ -157,9 +157,18 @@ From then on every claim on the board uses the occupant's grant.
 4. **Detach.** The station's terminal configuration and `known_hosts` go back to the bytes they had
    before the attach. A `known_hosts` (and `~/.ssh`) that the attach created is removed again.
 
-The turn's time limit is the stage task's timeout, 30 minutes. It counts from the first turn,
-across hub restarts and dirty-tree retries. Work longer than that is cut off and the run is
-reclaimed.
+The turn's time limit is the stage's task timeout, 30 minutes unless the stage sets another. It
+counts from the first turn, across hub restarts and dirty-tree retries. Work longer than that is
+cut off and the run is reclaimed. A stage that installs dependencies or runs a long suite on a cold
+bench can have up to an hour:
+
+```sh
+fleet bench stage set NAME --task-timeout 50m
+```
+
+It takes `5m` to `60m`; an hour is the bench task's own ceiling. A change applies from the next
+card: an attempt already running keeps the limit it was claimed with. `fleet bench doctor NAME`
+prints the stage's limit as `stage: task timeout`.
 
 Questions work as on any stage. In `ask` or `accept-edits` mode, a permission request the mode
 does not answer is asked on the board. The turn waits up to the roster row's permission wait for
@@ -355,7 +364,7 @@ is refused 403.
 
 ## Known limits
 
-- The turn's 30-minute limit is fixed; a stage cannot raise it yet.
+- A turn cannot run longer than an hour, the most `--task-timeout` takes.
 - Hermes background processes started on the remote side end within seconds. Ask the agent to run
   long commands in the foreground, under the terminal tool's own limit.
 - SuperBench's SFTP view is rooted at the workspace, while commands see absolute paths. Hermes

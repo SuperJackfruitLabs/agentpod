@@ -227,7 +227,8 @@ var adminCommands = []clidoc.Command{
 			"                     --worker PATH [--worker-arg A ...] [--env K=V ...] [--launch registered-v1|grouped]\n" +
 			"                     | --execution remote --bench-node NODE\n" +
 			"                     [--cards-choose [--default-repo N ...]]\n" +
-			"                     [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench] [--allow-unchanged]",
+			"                     [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench] [--allow-unchanged]\n" +
+			"                     [--task-timeout D]",
 		Detail: "First, before anything is written, the station's roster row for the board is checked: a row to create, or a " +
 			"token row to switch to station-plane sign-in, must pass the switch's checks now, a trial exchange of the occupant's " +
 			"grant included, or the whole add is refused (409 `ROSTER_SWITCH_REFUSED`, naming any missing `claim` or `run` " +
@@ -250,6 +251,9 @@ var adminCommands = []clidoc.Command{
 			"one policy holds one. `--allow-unchanged` prints `allowUnchanged: true`, so a stage whose work makes no commit " +
 			"(reproduce a bug, verify a commit) settles rather than being refused `unchanged`. No route writes the policy to " +
 			"the board yet: a person sets it there. " +
+			"`--task-timeout D` (a duration such as `45m`, from `5m` to `60m`; `30m` when not given) is how long one card's " +
+			"task may run; for a remote stage it bounds the agent's turn from the first start, across dirty-tree retries and " +
+			"hub restarts, after which the session is ended and the board reclaims the run. " +
 			"`--source-tenant` is needed only for the workspace's first stage. A stage is `one-shot` by default: the bench " +
 			"host's node runs `--worker` as one task. `--execution remote --bench-node NODE` instead has the station's agent, " +
 			"which must be Hermes, work in the card's bench from its own node over SSH; the registry profile is written on " +
@@ -277,6 +281,7 @@ var adminCommands = []clidoc.Command{
 			{Name: "repin"},
 			{Name: "keep-bench"},
 			{Name: "allow-unchanged"},
+			{Name: "task-timeout", Arg: "D"},
 			{Name: "cards-choose"},
 			{Name: "default-repo", Arg: "N", Repeatable: true},
 		},
@@ -291,7 +296,7 @@ var adminCommands = []clidoc.Command{
 			"                     [--execution one-shot|remote] [--bench-node NODE]\n" +
 			"                     [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]\n" +
 			"                     [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]\n" +
-			"                     [--allow-unchanged[=false]]",
+			"                     [--allow-unchanged[=false]] [--task-timeout D]",
 		Detail: "Fields not given keep their value on the node and in the hub. `--board` moves the stage and its roster row to " +
 			"another board in one write. `--repo` replaces the whole allow-list. `--cards-choose` lets each card choose " +
 			"from it and `--cards-choose=false` stops that (and drops the default); `--default-repo` replaces the default " +
@@ -305,8 +310,10 @@ var adminCommands = []clidoc.Command{
 			"A card keeps its bench from stage to stage and across review bounces; the hub clears it (its tree and quota) " +
 			"once the card is done, cancelled or dormant (`BENCH_DORMANT_AFTER_HOURS`, 72 by default). `--keep-bench` " +
 			"means the hub never clears this stage's benches, and `--keep-bench=false` returns to the default. `--allow-unchanged` and " +
-			"`--allow-unchanged=false` turn the printed policy's `allowUnchanged` on and off. The reply's `changed` names each pin " +
-			"the write changed, and `keepBench` or `allowUnchanged` when it flipped, each with its value before and after; its policy is " +
+			"`--allow-unchanged=false` turn the printed policy's `allowUnchanged` on and off. `--task-timeout D` (`5m` to `60m`) " +
+			"changes how long one card's task may run, from the next card on: an attempt already running keeps the timeout it " +
+			"was claimed with, and the stage's profile is not replaced. The reply's `changed` names each pin " +
+			"the write changed, and `keepBench`, `allowUnchanged` or `taskTimeoutSeconds` when it changed, each with its value before and after; its policy is " +
 			"printed as `checkpointPolicy` or, for a stage whose cards choose, `cardCheckpointPolicy`.",
 		Args:     []clidoc.Arg{{Name: "NAME", Meaning: "the stage's name"}},
 		Handlers: []string{"fleetBenchStage"},
@@ -323,6 +330,7 @@ var adminCommands = []clidoc.Command{
 			{Name: "refresh"},
 			{Name: "keep-bench"},
 			{Name: "allow-unchanged"},
+			{Name: "task-timeout", Arg: "D"},
 			{Name: "cards-choose"},
 			{Name: "default-repo", Arg: "N", Repeatable: true},
 			{Name: "no-default-repo"},
@@ -350,6 +358,7 @@ var adminCommands = []clidoc.Command{
 			"the installed bytes; the roster row, its credential source, a trial exchange of the agent's grant (`claim` and " +
 			"`run`), the run-only MCP token and the owner's dispatch grant; the hub's service grant (`checkpoints:submit` and " +
 			"`checkpoints:read`); and, for a stage, the hub's pins, the node's served target and its SuperPipeline stage id, " +
+			"its task timeout (`stage: task timeout`), " +
 			"whether the stages registered against that SuperPipeline stage agree on one policy (`stage: one policy`), and the " +
 			"board's stored policy against that one, each difference named (`stage: board policy`; read with the stage agent's " +
 			"own credential, which needs SuperPipeline's `read` scope, a WARN line when it cannot read the board). " +
