@@ -27,6 +27,7 @@ import { checkpointCurrentRoutes } from "../../src/routes/checkpoint-current";
 import { connectionManager, handleNodeMessage } from "../../src/services/broker";
 import { checkpointProfileId, parseCheckpointProfile } from "../../src/services/bridge/checkpoint-profile";
 import { readCheckpointAttempt, reserveCheckpointAttempt, type RetainedCheckpointAttempt } from "../../src/services/bridge/checkpoint-ledger";
+import { latestWriterHost } from "../../src/services/bridge/checkpoint-writer-host";
 import { checkpointDriveDeps, driveCheckpointAttempt } from "../../src/services/bridge/checkpoint-orchestrator";
 import { checkpointAgentClient } from "../../src/services/bridge/checkpoint-agent-client";
 import { canonicalCheckpoint, checkpointDigest, parseCheckpointJSON } from "../../src/services/bridge/checkpoint-json";
@@ -345,6 +346,17 @@ test("remote attempt attaches, runs the turn in the workspace root and settles w
   expect(row.phase).toBe("reported");
   expect(parseRemoteState(row.remote)).toMatchObject({ attached: true, detached: true, dirtyTries: 0 });
   expect(seen.settlements).toHaveLength(1);
+});
+
+test("a checks-only stage finds the card's workspace on the bench host of its latest attempt that pushed a checkpoint", async () => {
+  // The attempt above settled with a completion: it is the card's writer. Another attempt on the same card reads its host.
+  const writer = await readCheckpointAttempt(tenantId, attempt.row.attemptId);
+  if (!writer?.row.completion) throw new Error("the settled attempt is missing");
+  const check = { ...writer, row: { ...writer.row, attemptId: "attempt_check_" + suffix } };
+  expect(await latestWriterHost(check)).toBe(writer.profile.target.host_id);
+  // The attempt itself, and a card no attempt pushed for, have no writer.
+  expect(await latestWriterHost(writer)).toBeUndefined();
+  expect(await latestWriterHost({ ...check, claim: { ...check.claim, cardId: "card_none" + suffix } })).toBeUndefined();
 });
 
 test("attach sends only the public key and stores no certificate or token", async () => {

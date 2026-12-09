@@ -13,7 +13,12 @@ Source: [`internal/benchlaunch`](../apps/node-agent/internal/benchlaunch),
 A remote stage (`fleet bench stage set --execution remote`) uses launch `remote-v1` instead: the
 same prepare, lease and baseline checkpoint, then `attach` and `finish` in place of a run, and
 `discard` (SuperBench's, with the record's own token and request id `dc_<digest>`) when the agent
-left a dirty tree past its retries. See
+left a dirty tree past its retries. A checks-only stage's prepare (`task.checks_only`) then
+recovers a copy of that checkpoint into a workspace of the record's own (`ck_<digest>`, task branch
+`card/<card>-check-<digest of the attempt id>`: under `card/`, beside the card's own branch, because a
+bench host's deploy key may push only `card/*` and SuperBench's checkpoint refs), leases it and checkpoints it; the agent attaches to the copy, and the
+finish checkpoints, releases and reclaims the copy before it checkpoints and releases the card's
+bench, unchanged. A commit in the copy ends the record refused `committed`. See
 `docs/contributor/bench-coordinator-wire.md`, "Remote launch", and
 `docs/contributor/bench-checkpoint-reporting.md`, "Remote stages". A retired `remote-v1` record
 checkpoints a clean tree before it releases its lease, and holds a dirty one for the operator path
@@ -187,6 +192,15 @@ stage (`bench_stages.task_timeout_seconds`, migration 0144) and read when a card
 claimed, so a change applies from the next card and does not replace the stage's
 profile under a running attempt. An hour is the ceiling because the bench task's
 `timeout_seconds` is at most 3600 in the contract and on the node.
+
+**Checks only.** `--checks-only` on a remote stage (`bench_stages.checks_only`,
+migration 0146, only with `execution = 'remote'`) gives its agent its own copy of
+the card's bench, recovered from the card's last checkpoint, and settles that
+checkpoint unchanged; it implies `--allow-unchanged`. It is read at the claim, as
+the task timeout is, and carried as the task's `checks_only`. The bench node must
+advertise `bench.remote.checks-only`; the node refuses a checks-only prepare that
+finds no bench of the card's on its host (`unsupported`), and the hub refuses one
+whose bench host is not the host of the card's latest checkpointed attempt.
 
 **What stays manual**, printed by `stage add` and `doctor`:
 

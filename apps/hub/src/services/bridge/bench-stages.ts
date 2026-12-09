@@ -99,6 +99,8 @@ const BENCH_REMOTE_CREDENTIAL = NodeCapability.enum["bench.remote.credential"];
 /** Advertised by an agent's node that can point its station's harness at a remote bench. */
 // Typed, so a name the contract's NodeCapability does not know fails to compile.
 const BENCH_REMOTE_ATTACH: NodeCapability = "bench.remote.attach";
+/** Advertised by a bench host's node that gives a checks-only stage its own copy of the card's bench. */
+const BENCH_REMOTE_CHECKS_ONLY: NodeCapability = "bench.remote.checks-only";
 
 interface Placement {
   /** The node that serves the stage's registry profile: the station's own, or a remote stage's bench node. */
@@ -125,6 +127,16 @@ async function placementFor(tenantId: string, station: StationFacts, benchNodeId
   if (station.harness !== "hermes")
     refuse(409, `a remote stage needs a Hermes station; this station runs ${station.harness}`, "REMOTE_HARNESS_UNSUPPORTED");
   return { registryNode: benchNodeId, executor: { execution: "remote", stationId: station.id, nodeId: station.nodeId } };
+}
+
+/**
+ * A checks-only stage's bench node must make the copy it works in (SuperBench `recover`); a node that
+ * predates it would hand the agent the writer's own tree, so the write is refused instead.
+ */
+async function requireChecksOnlyNode(tenantId: string, benchNodeId: string): Promise<void> {
+  if (!(await capabilitiesOf(tenantId, benchNodeId) ?? []).includes(BENCH_REMOTE_CHECKS_ONLY))
+    refuse(409, `the bench node ${benchNodeId} cannot give a checks-only stage its own copy of the card's bench (it does not ` +
+      `advertise ${BENCH_REMOTE_CHECKS_ONLY}); update it (fleet nodes update) and retry`, "BENCH_NODE_UNSUPPORTED");
 }
 
 async function organizationOf(tenantId: string): Promise<string> {
@@ -310,11 +322,12 @@ export function targetDifference(served: CheckpointProfile["target"], pinned: Ch
 }
 
 /** What a stage's row holds beside its profile; a profile only in the file has the defaults. */
-interface RowSettings { keepBench: boolean; allowUnchanged: boolean; taskTimeoutSeconds: number }
-const ROW_FIELDS = ["keepBench", "allowUnchanged", "taskTimeoutSeconds"] as const;
-const ROW_DEFAULTS: RowSettings = { keepBench: false, allowUnchanged: false, taskTimeoutSeconds: BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS };
+interface RowSettings { keepBench: boolean; allowUnchanged: boolean; taskTimeoutSeconds: number; checksOnly: boolean }
+const ROW_FIELDS = ["keepBench", "allowUnchanged", "taskTimeoutSeconds", "checksOnly"] as const;
+const ROW_DEFAULTS: RowSettings = { keepBench: false, allowUnchanged: false, taskTimeoutSeconds: BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS, checksOnly: false };
 const rowSettings = (row: RowSettings | undefined): RowSettings => row
-  ? { keepBench: row.keepBench, allowUnchanged: row.allowUnchanged, taskTimeoutSeconds: row.taskTimeoutSeconds } : ROW_DEFAULTS;
+  ? { keepBench: row.keepBench, allowUnchanged: row.allowUnchanged, taskTimeoutSeconds: row.taskTimeoutSeconds, checksOnly: row.checksOnly }
+  : ROW_DEFAULTS;
 
 function view(profile: CheckpointProfile, origin: BenchStageView["origin"], stageId: string | null,
   node: NodeAnswer | undefined, settings: RowSettings = ROW_DEFAULTS): BenchStageView {
@@ -386,16 +399,19 @@ function pinChanges(before: CheckpointProfile | undefined, after: CheckpointProf
 }
 
 /** What a write sets beside the profile. Each left out keeps the row's value (a new row: the default, off). */
-interface FinishOptions { before?: CheckpointProfile; keepBench?: boolean; allowUnchanged?: boolean; taskTimeoutSeconds?: number; rosterSwitched?: boolean }
+interface FinishOptions { before?: CheckpointProfile; keepBench?: boolean; allowUnchanged?: boolean; taskTimeoutSeconds?: number;
+  checksOnly?: boolean; rosterSwitched?: boolean }
 
 async function finish(userId: string, tenantId: string, name: string, profile: CheckpointProfile, stageId: string | null,
   status: BenchRegistryStatus, created: boolean, rosterKey: string, opts: FinishOptions = {}): Promise<StageResult> {
-  const { before, keepBench, allowUnchanged, taskTimeoutSeconds, rosterSwitched = false } = opts;
+  const { before, keepBench, taskTimeoutSeconds, checksOnly, rosterSwitched = false } = opts;
+  // A checks-only stage settles the writer's checkpoint unchanged: its printed policy allows that.
+  const allowUnchanged = checksOnly ? true : opts.allowUnchanged;
   // Read before the write: a stage with no row yet (one adopted from the profile file) has the defaults.
   const rowBefore = (await readStage(tenantId, name))?.row;
   await upsertStage({ tenantId, name, profile, stageId, origin: "fleet", createdBy: userId,
     ...(keepBench === undefined ? {} : { keepBench }), ...(allowUnchanged === undefined ? {} : { allowUnchanged }),
-    ...(taskTimeoutSeconds === undefined ? {} : { taskTimeoutSeconds }) });
+    ...(taskTimeoutSeconds === undefined ? {} : { taskTimeoutSeconds }), ...(checksOnly === undefined ? {} : { checksOnly }) });
   const stored = await readStages(tenantId);
   const rowAfter = stored.find((s) => s.row.name === name)?.row;
   const settings = rowSettings(rowAfter);
@@ -440,6 +456,7 @@ export function addBenchStage(userId: string, tenantId: string, req: BenchStageA
       refuse(409, "another stage already serves this board on this station");
     const station = await stationFacts(tenantId, req.stationId);
     const placement = await placementFor(tenantId, station, req.execution === "remote" ? req.benchNodeId : undefined);
+    if (req.checksOnly) await requireChecksOnlyNode(tenantId, placement.registryNode);
     const organizationId = await organizationOf(tenantId);
     const at = audience();
     const sourceTenantId = sourceTenant(tenantId, req.sourceTenantId, stages);
@@ -459,7 +476,8 @@ export function addBenchStage(userId: string, tenantId: string, req: BenchStageA
     const roster = await applyRoster(userId, tenantId, plan, req.stationId, req.boardId);
     return finish(userId, tenantId, req.name, profile, req.stageId ?? null, status, true, roster.key,
       { keepBench: req.keepBench ?? false, allowUnchanged: req.allowUnchanged ?? false,
-        taskTimeoutSeconds: req.taskTimeoutSeconds ?? BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS, rosterSwitched: plan.action === "switch" });
+        taskTimeoutSeconds: req.taskTimeoutSeconds ?? BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS, checksOnly: req.checksOnly ?? false,
+        rosterSwitched: plan.action === "switch" });
   });
 }
 
@@ -498,6 +516,7 @@ export function setBenchStage(userId: string, tenantId: string, name: string, re
     const stationId = req.stationId ?? before.target.station_id;
     const station = await stationFacts(tenantId, stationId);
     const placement = await placementFor(tenantId, station, remoteBenchNode(before, req));
+    const checksOnly = await checksOnlyAfter(tenantId, name, req, placement);
     const moved = placement.registryNode !== before.target.node_id;
     if (moved && placement.executor && !req.repositories)
       refuse(400, "the stage's bench moves to another node: give its --repo list again, which only the old node holds");
@@ -539,8 +558,27 @@ export function setBenchStage(userId: string, tenantId: string, name: string, re
       repositories: req.repositories ?? before.repositories, checkpointRepository: req.checkpointRepository ?? before.checkpointRepository,
       choice, placement });
     return finish(userId, tenantId, name, profile, req.stageId ?? stageId, status, false, roster.key,
-      { before, keepBench: req.keepBench, allowUnchanged: req.allowUnchanged, taskTimeoutSeconds: req.taskTimeoutSeconds });
+      { before, keepBench: req.keepBench, allowUnchanged: req.allowUnchanged, taskTimeoutSeconds: req.taskTimeoutSeconds, checksOnly });
   });
+}
+
+/**
+ * A `set`'s checks-only setting: the request's, else the row's. Only a remote stage checks only, so a
+ * stage that becomes one-shot stops; one that checks needs its bench node to make the copy, and cannot
+ * also refuse unchanged.
+ */
+async function checksOnlyAfter(tenantId: string, name: string, req: BenchStageSetRequest, placement: Placement): Promise<boolean> {
+  const before = (await readStage(tenantId, name))?.row.checksOnly ?? false;
+  if (!placement.executor) {
+    if (req.checksOnly) refuse(400, "--checks-only is for a remote stage (--execution remote)");
+    return false;
+  }
+  const after = req.checksOnly ?? before;
+  if (after && req.allowUnchanged === false)
+    refuse(400, "a checks-only stage settles the writer's checkpoint unchanged: it cannot also refuse unchanged (--allow-unchanged=false)");
+  // Asked on every write that keeps it on: the stage may have moved to another bench node.
+  if (after) await requireChecksOnlyNode(tenantId, placement.registryNode);
+  return after;
 }
 
 /** Why `rm --restore-token` cannot restore, refused before anything is removed. */
@@ -606,12 +644,12 @@ export async function listBenchStages(tenantId: string): Promise<{ stages: Bench
 
 /** For the doctor: the stage's pinned profile, from the table or the file, its task timeout and its one merged policy. */
 export async function stageProfile(tenantId: string, name: string): Promise<{ profile: CheckpointProfile; origin: string;
-  stageId: string | null; taskTimeoutSeconds: number; policy: MergedStagePolicy } | undefined> {
+  stageId: string | null; taskTimeoutSeconds: number; checksOnly: boolean; policy: MergedStagePolicy } | undefined> {
   const stages = await readStages(tenantId);
   const stored = stages.find((s) => s.row.name === name);
   if (stored) return { profile: stored.profile, origin: stored.row.origin, stageId: stored.row.stageId,
-    taskTimeoutSeconds: stored.row.taskTimeoutSeconds, policy: mergedStagePolicy({ name, profile: stored.profile, allowUnchanged: stored.row.allowUnchanged, stageId: stored.row.stageId }, stages) };
+    taskTimeoutSeconds: stored.row.taskTimeoutSeconds, checksOnly: stored.row.checksOnly, policy: mergedStagePolicy({ name, profile: stored.profile, allowUnchanged: stored.row.allowUnchanged, stageId: stored.row.stageId }, stages) };
   const file = installedFileCheckpointProfiles().find((p) => p.target.tenant_id === tenantId && (p.coordinatorProfileId ?? p.profileKey) === name);
-  return file ? { profile: file, origin: "file-only", stageId: null, taskTimeoutSeconds: BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS,
+  return file ? { profile: file, origin: "file-only", stageId: null, taskTimeoutSeconds: BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS, checksOnly: false,
     policy: mergedStagePolicy({ name, profile: file, allowUnchanged: false, stageId: null }, stages) } : undefined;
 }

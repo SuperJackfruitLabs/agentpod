@@ -136,6 +136,12 @@ const stageFields = {
   allowUnchanged: z.boolean().optional(),
   /** The stage's task timeout in seconds (`--task-timeout`), 300 to 3600. Left out: 1800, or a `set` keeps the stage's. */
   taskTimeoutSeconds: BenchStageTaskTimeout.optional(),
+  /**
+   * A remote stage that only checks the work (`--checks-only`): its agent works in its own copy of the
+   * card's bench, recovered from the writer's last confirmed checkpoint on the same bench host, and the
+   * stage settles the writer's checkpoint unchanged with its findings. A commit made in the copy is refused.
+   */
+  checksOnly: z.boolean().optional(),
 };
 
 const distinctRepositories = (v: { repositories?: BenchStageRepository[]; checkpointRepository?: string }) =>
@@ -160,6 +166,9 @@ export const BenchStageAddRequest = z.object({
   .refine(remoteNeedsBenchNode, "--bench-node is for a remote stage (--execution remote)")
   .refine((v) => (v.execution === "remote") !== (v.worker !== undefined),
     "a one-shot stage needs its --worker; a remote stage runs no worker on the bench host")
+  .refine((v) => v.checksOnly !== true || v.execution === "remote", "--checks-only is for a remote stage (--execution remote)")
+  .refine((v) => v.checksOnly !== true || v.allowUnchanged !== false,
+    "a checks-only stage settles the writer's checkpoint unchanged: it cannot also refuse unchanged (--allow-unchanged=false)")
   .refine((v) => v.repositories.some((r) => r.name === v.checkpointRepository), "the checkpoint repository is one of the repositories");
 export type BenchStageAddRequest = z.infer<typeof BenchStageAddRequest>;
 
@@ -184,6 +193,7 @@ export const BenchStageSetRequest = z.object({
   keepBench: z.boolean().optional(),
   allowUnchanged: stageFields.allowUnchanged,
   taskTimeoutSeconds: stageFields.taskTimeoutSeconds,
+  checksOnly: stageFields.checksOnly,
   /** Re-derive the hub's pins (occupant, owner, epoch, roster, reporter) and the node's target, changing nothing else. */
   refresh: z.boolean().optional(),
 }).strict().refine(distinctRepositories, "each repository appears once, by name and by OWNER/REPO");
@@ -217,6 +227,8 @@ export const BenchStageView = z.object({
   allowUnchanged: z.boolean(),
   /** How long one card's task may run, in seconds (`--task-timeout`); a remote stage's turn, retries included. */
   taskTimeoutSeconds: z.number().int(),
+  /** Whether the stage only checks the work, in its own copy of the card's bench (`--checks-only`). */
+  checksOnly: z.boolean(),
   served: BenchStageServed,
   /** For `drifted`: the target fields that differ. For `unknown`: why the node was not asked. */
   detail: z.string().optional(),

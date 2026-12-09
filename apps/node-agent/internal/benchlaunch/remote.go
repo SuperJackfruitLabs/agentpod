@@ -190,6 +190,17 @@ func (c Coordinator) Granted(ctx context.Context, spec benchdispatch.SourceSpec,
 	return m.Grant.LeaseToken, m, nil
 }
 
+// Grow performs one journaled growth step of a remote launch's own, named
+// "copy_…": a checks-only stage's copy of the card's bench (recover, then
+// lease). Each is sent at most once; a lost reply is recovered from SuperBench's
+// receipt, never sent again.
+func (c Coordinator) Grow(ctx context.Context, spec benchdispatch.SourceSpec, name string, request benchworkspace.Request) (benchworkspace.Response, error) {
+	if !strings.HasPrefix(name, "copy_") || request.Operation != "recover" && request.Operation != "lease" {
+		return benchworkspace.Response{}, benchdispatch.ErrInvalid
+	}
+	return c.ordinary(ctx, spec, name, request, false)
+}
+
 // Discard sends a discard (a growth operation, never cancellable) under its own
 // journaled name, and returns SuperBench's journaled reply. Until a reply is
 // journaled it is sent again with the same request id, which SuperBench answers

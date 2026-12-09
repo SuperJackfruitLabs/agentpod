@@ -52,7 +52,8 @@ func ValidSpec(s SourceSpec) bool {
 	if s.Labels != nil && (!s.Create || len(s.Labels) != 2 || s.Labels["board"] != s.Identity.BoardID || s.Labels["card"] != s.Identity.CardID) {
 		return false
 	}
-	if !found || s.LeaseRequestID == s.RunRequestID || s.Create && (s.CreateRequestID == s.LeaseRequestID || s.CreateRequestID == s.RunRequestID) || !s.Create && s.CreateRequestID != "" {
+	// A checks-only spec checks a bench the card already has: it never creates one.
+	if !found || s.ChecksOnly && s.Create || s.LeaseRequestID == s.RunRequestID || s.Create && (s.CreateRequestID == s.LeaseRequestID || s.CreateRequestID == s.RunRequestID) || !s.Create && s.CreateRequestID != "" {
 		return false
 	}
 	for _, id := range []string{s.LeaseRequestID, s.RunRequestID} {

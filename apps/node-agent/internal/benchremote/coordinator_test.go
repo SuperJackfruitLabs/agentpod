@@ -66,6 +66,7 @@ func newTrial(t *testing.T) *trial {
 		t.Fatal(err)
 	}
 	f, client := newFakeBenchd(t, spec.BenchKey)
+	f.copyKey = copyKey(spec)
 	tr := &trial{fakeBenchd: f, spec: spec, task: task, root: root}
 	tr.c = Coordinator{Journal: Journal{Root: root}, Producer: client, Client: client, Repositories: repos, Current: func(context.Context, benchdispatch.SourceSpec) error {
 		if tr.superseded.Load() {

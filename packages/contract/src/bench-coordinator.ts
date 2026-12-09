@@ -165,6 +165,12 @@ const requestUnion = z.discriminatedUnion("operation", [
      * and `repository_name` (required with it) is one of them. Absent: every registry repository.
      */
     repository_names: z.array(name).min(1).max(32).optional(),
+    /**
+     * A checks-only stage (node capability `bench.remote.checks-only`): the node gives the agent its own
+     * copy of the card's bench, recovered from the writer's last confirmed checkpoint, and settles the
+     * writer's checkpoint unchanged. Absent: the bytes every other stage's prepare always had.
+     */
+    checks_only: z.literal(true).optional(),
   }).strict().refine((t) => t.repository_names === undefined || (t.repository_name !== undefined &&
     t.repository_names.includes(t.repository_name) &&
     t.repository_names.every((n, i) => i === 0 || (t.repository_names?.[i - 1] ?? "") < n))) }).strict(),
@@ -251,8 +257,9 @@ export const BenchCoordinatorResponse = z.union([
   z.object({ ...fixed, operation: z.enum(["ready", "prepare", "execute", "status", "attach", "finish", "discard"]), state: z.literal("refused"),
     // dirty: a remote finish found uncommitted or untracked files; the lease is kept, the agent may commit and finish again.
     // in_doubt: a discard did not finish; SuperBench's message names what it kept. The lease is kept for an operator.
+    // committed: a checks-only stage's finish found a commit in its copy; the copy and the card's bench are released.
     code: z.enum(["invalid", "unsupported", "unavailable", "unauthorized", "stale_owner", "conflict", "pending", "verification_failed",
-      "capacity_exhausted", "dirty", "in_doubt"]), detail: BenchCoordinatorDetail.optional() }).strict(),
+      "capacity_exhausted", "dirty", "in_doubt", "committed"]), detail: BenchCoordinatorDetail.optional() }).strict(),
   pending, prepared, completed, attached, discarded,
 ]).refine((r) => {
   if (!("identity" in r)) return true;

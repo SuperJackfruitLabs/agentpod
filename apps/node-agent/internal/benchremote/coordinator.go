@@ -9,7 +9,8 @@
 // stops and releases the lease, and completes with the remote execution and
 // the agent's report. A dirty tree refuses the finish and keeps the lease, so
 // the agent can commit and finish again; past its retries the hub may discard
-// the tree instead (discard.go).
+// the tree instead (discard.go). A checks-only stage works in its own copy of
+// the card's bench (copy.go).
 package benchremote
 
 import (
@@ -83,8 +84,16 @@ func (c Coordinator) current(ctx context.Context, spec benchdispatch.SourceSpec)
 // Prepare creates or recovers the bench, leases it and takes the baseline
 // checkpoint, as the registered launch does, with no registration observation
 // and no run.
+// A checks-only record then makes its own copy of the bench (copy.go).
 func (c Coordinator) Prepare(ctx context.Context, spec benchdispatch.SourceSpec, task benchdispatch.SourceTask) (benchcoordinator.Prepared, error) {
-	return c.launch().Prepare(ctx, spec, task)
+	p, err := c.launch().Prepare(ctx, spec, task)
+	if err != nil || !spec.ChecksOnly {
+		return p, err
+	}
+	if err := c.prepareCopy(ctx, spec, p.Binding); err != nil {
+		return benchcoordinator.Prepared{}, err
+	}
+	return p, nil
 }
 
 // Execute is unsupported: a remote launch runs nothing on the bench host.
@@ -95,22 +104,45 @@ func (c Coordinator) Execute(context.Context, benchdispatch.SourceSpec, benchdis
 // Status reconciles from the journal, as the registered launch does: a
 // prepared record is prepared, a finished one completed. A record the hub has
 // definitely superseded is cancelled.
+// A checks-only record that has ended lets its copy go.
 func (c Coordinator) Status(ctx context.Context, spec benchdispatch.SourceSpec) (benchcoordinator.Status, error) {
-	return c.launch().Status(ctx, spec)
+	return c.endCopy(ctx, spec)(c.launch().Status(ctx, spec))
+}
+
+// endCopy lets a checks-only record's copy go once the record has ended
+// (completed, refused or cancelled): never while its agent may still work in it.
+// A copy SuperBench will not release is reported as a held lease (status
+// release_refused, lease "held", the message naming the copy's key), as a held
+// bench is, so the hub says it on the card and the attempt waits for an operator.
+func (c Coordinator) endCopy(ctx context.Context, spec benchdispatch.SourceSpec) func(benchcoordinator.Status, error) (benchcoordinator.Status, error) {
+	return func(status benchcoordinator.Status, err error) (benchcoordinator.Status, error) {
+		if !spec.ChecksOnly {
+			return status, err
+		}
+		_, view, e := c.readState(ctx, spec)
+		if e != nil || view.Phase != "completed" && view.Phase != "refused" && !view.Cancelled {
+			return status, err
+		}
+		var held *copyHeld
+		if errors.As(c.dropCopy(ctx, spec), &held) && !status.LeaseHeld {
+			return benchcoordinator.Status{State: "release_refused", RequiresReconciliation: true, LeaseHeld: true, Message: held.message}, nil
+		}
+		return status, err
+	}
 }
 
 // Cancel ends this attempt after the hub answered stale_owner: it stops the
 // lease (fencing every session), releases it, then retires the record. A
 // cancelled record refuses every later attach.
 func (c Coordinator) Cancel(ctx context.Context, spec benchdispatch.SourceSpec) (benchcoordinator.Status, error) {
-	return c.launch().Cancel(ctx, spec)
+	return c.endCopy(ctx, spec)(c.launch().Cancel(ctx, spec))
 }
 
 // RetireUnlaunched retires this record for a target the node no longer
 // serves (the hub said stale_owner): stop, release, retire, as Cancel does. A
 // remote record never sends a run, so nothing holds it back.
 func (c Coordinator) RetireUnlaunched(ctx context.Context, spec benchdispatch.SourceSpec) (benchcoordinator.Status, error) {
-	return c.launch().RetireUnlaunched(ctx, spec)
+	return c.endCopy(ctx, spec)(c.launch().RetireUnlaunched(ctx, spec))
 }
 
 // Reserved returns the exact spec this journal reserved for the attempt.
@@ -156,10 +188,21 @@ func (c Coordinator) Attach(ctx context.Context, spec benchdispatch.SourceSpec, 
 	if err = c.current(ctx, spec); err != nil {
 		return zero, err
 	}
+	// A checks-only record whose prepare was answered from its status before the copy was made
+	// (a hub restart re-reads a prepare) makes it now: the agent never attaches to the bench itself.
+	if spec.ChecksOnly {
+		if s, view, err := c.readState(ctx, spec); err == nil && s.Copy == nil && view.Binding != nil && view.Phase == "prepared" {
+			if err := c.prepareCopy(ctx, spec, *view.Binding); err != nil {
+				return zero, err
+			}
+		}
+	}
 	err = c.claim(ctx, spec, binding, func(s *state) (bool, error) {
 		switch {
 		case s.Finishing:
 			return false, refuse("conflict")
+		case spec.ChecksOnly && (s.Copy == nil || len(s.Copy.Commits) == 0 || s.Copy.Released):
+			return false, benchdispatch.ErrPending // the copy is not made yet (or already let go)
 		case s.Fingerprint == fingerprint:
 			return false, nil
 		case s.Fingerprint != "":
@@ -171,16 +214,16 @@ func (c Coordinator) Attach(ctx context.Context, spec benchdispatch.SourceSpec, 
 	if err != nil {
 		return zero, err
 	}
-	l := c.launch()
-	token, err := l.LeaseToken(ctx, spec)
+	// The card's bench, or a checks-only stage's own copy of it.
+	key, token, err := c.agentWorkspace(ctx, spec)
 	if err != nil {
 		return zero, err
 	}
-	credential, err := c.Client.RemoteCredential(ctx, benchworkspace.RemoteCredentialRequest{Key: spec.BenchKey, LeaseToken: token, PublicKey: publicKey})
+	credential, err := c.Client.RemoteCredential(ctx, benchworkspace.RemoteCredentialRequest{Key: key, LeaseToken: token, PublicKey: publicKey})
 	if err != nil {
 		return zero, credentialRefusal(err)
 	}
-	id, err := c.Client.RemoteExecutionID(ctx, spec.BenchKey)
+	id, err := c.Client.RemoteExecutionID(ctx, key)
 	if errors.Is(err, benchworkspace.ErrInvalid) || err == nil && !hex32.MatchString(id) {
 		return zero, refuse("verification_failed")
 	}
@@ -304,11 +347,12 @@ func (c Coordinator) Finish(ctx context.Context, spec benchdispatch.SourceSpec, 
 		return zero, benchdispatch.ErrPending
 	}
 	b := *view.Binding
-	token, err := l.LeaseToken(ctx, spec)
+	// The agent's workspace: the card's bench, or a checks-only stage's own copy.
+	key, token, err := c.agentWorkspace(ctx, spec)
 	if err != nil {
 		return zero, err
 	}
-	request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "checkpoint", Key: spec.BenchKey, LeaseToken: token}
+	request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "checkpoint", Key: key, LeaseToken: token}
 	reply, body, _, err := l.Exchange(ctx, spec, "finish_checkpoint", request)
 	if err != nil {
 		return zero, err
@@ -326,6 +370,11 @@ func (c Coordinator) Finish(ctx context.Context, spec benchdispatch.SourceSpec, 
 		return zero, l.Terminate(ctx, spec, code, code != "stale_owner", benchlaunch.ProducerMessage(reply.Error))
 	}
 	cp, _ := reply.Result.(*benchworkspace.Mutation)
+	if spec.ChecksOnly {
+		if cp, body, err = c.finishCopy(ctx, spec, b, cp); err != nil {
+			return zero, err
+		}
+	}
 	if !checkpointed(spec, b, cp) {
 		return zero, l.Terminate(ctx, spec, "verification_failed", true, "")
 	}

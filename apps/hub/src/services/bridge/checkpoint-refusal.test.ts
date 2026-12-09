@@ -32,6 +32,7 @@ const RULING = {
   pending: [undefined, undefined],
   dirty: [undefined, undefined],
   in_doubt: [undefined, undefined],
+  committed: [undefined, undefined],
 } as const;
 
 test.each(Object.entries(RULING))("refusal %s is ruled per phase", async (code, [prepare, execute]) => {

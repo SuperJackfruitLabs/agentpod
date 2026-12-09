@@ -16,6 +16,8 @@ import { checkpointAuthorityMatches, readCheckpointAuthority } from "./checkpoin
 import { requireInstalledCheckpointProfile } from "./checkpoint-profiles";
 import { CheckpointRefused, isRemoteProfile, type CheckpointRefusalReason } from "./checkpoint-profile";
 import { driveRemotePhase, endRemoteWork, REMOTE_PHASES, type RemoteDriveDeps, type RemoteSeams } from "./checkpoint-remote";
+import { writerHostRefusal, type WriterHost } from "./checkpoint-writer-host";
+import { heldCopyKey } from "./checkpoint-remote-state";
 import { CheckpointSettlementRefusedError, createCheckpointServiceClient } from "./checkpoint-service-client";
 import { parseSourceReceipt, requireActiveSource } from "./checkpoint-source";
 import { buildCheckpointSettlement } from "./checkpoint-report";
@@ -78,7 +80,8 @@ function retainedBenchKey(attempt: RetainedCheckpointAttempt): string | undefine
 /** Say on the card, once per attempt, that its bench lease is held and what an operator must do. */
 async function sayLeaseHeld(client: SuperpipelineClient, attempt: RetainedCheckpointAttempt, response: BenchCoordinatorResponse,
   phase: string): Promise<void> {
-  const benchKey = retainedBenchKey(attempt);
+  // A checks-only stage's copy the node could not release names its own key; anything else is the card's bench.
+  const benchKey = heldCopyKey("detail" in response ? response.detail?.message : undefined) ?? retainedBenchKey(attempt);
   log.warn("checkpoint bench lease held after a refused release; operator action needed", { tenantId: attempt.row.tenantId,
     boardId: attempt.row.boardId, runId: attempt.claim.runId, attemptId: attempt.row.attemptId, phase, benchKey });
   await postCheckpointActivity(client, attempt, "lease_held", checkpointActivity("lease_held",
@@ -167,6 +170,8 @@ export interface CheckpointDriveDeps {
   capacity?: CapacityBackoff;
   /** A remote bench stage's station: its ACP port and roster row (checkpoint-remote.ts). Without it a remote phase parks. */
   remote?: RemoteSeams;
+  /** Where the card's workspace is, for a checks-only stage (checkpoint-writer-host.ts). Test seam. */
+  writerHost?: WriterHost;
   /** The bench host's node's capabilities, for a remote stage's discard (checkpoint-remote.ts). Test seam. */
   capabilities?: RemoteDriveDeps["capabilities"];
 }
@@ -416,6 +421,12 @@ async function drive(initial: RetainedCheckpointAttempt, client: SuperpipelineCl
       await deps.authority(attempt);
       switch (attempt.row.phase) {
         case "prepare_pending": {
+          // A checks-only stage checks the card's work where it is, or nowhere: refused before any prepare.
+          const elsewhere = await writerHostRefusal(attempt, deps.writerHost);
+          if (elsewhere) {
+            attempt = (await deps.fail(attempt, { ...elsewhere, disposition: "failed", evidence: JSON.stringify({ host: attempt.profile.target.host_id }) })).attempt;
+            break;
+          }
           await client.heartbeat(attempt.claim);
           let response = await exchange(attempt, sendPrepare ? attempt.row.prepareRequest : statusRequest(attempt), deps);
           if (!sendPrepare && (response.state === "unknown" || response.state === "pending")) {

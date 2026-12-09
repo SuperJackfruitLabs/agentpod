@@ -199,6 +199,43 @@ the answer.
 While a station is attached to a bench, resuming its turn after a hub restart, or retiring its
 attempt, closes **every** session on that station. That includes a workspace admin's Console chat.
 
+### A stage that only checks the work
+
+A stage that reviews or verifies a card, and makes no change, can run in its own copy of the
+card's bench instead of the writer's tree:
+
+```sh
+fleet bench stage set NAME --checks-only
+```
+
+- Only a remote stage, on a bench node that advertises `bench.remote.checks-only`. It implies
+  `--allow-unchanged`, and the stage settles the writer's checkpoint unchanged.
+- At the claim the hub checks that the stage's bench host holds the card's workspace: the host of
+  the card's latest attempt that pushed a checkpoint. On any other host, or for a card that no
+  stage has checkpointed, the attempt fails before anything is prepared
+  (`checks_only.other_host`, `checks_only.no_writer`). It never falls back to the writer's tree.
+- The bench host's node leases and checkpoints the card's bench as for any stage, then recovers a
+  copy of that checkpoint into a workspace of the attempt's own (SuperBench `recover`, with its
+  own task branch, `card/<card id>-check-<digest>`), and the agent attaches to the copy. Build output,
+  installed dependencies and local configuration the writer left in its tree are not in the copy.
+- The agent records its outcome with `superpipeline_complete` (pass, or changes-needed with its
+  findings), and that is the settlement's outcome.
+- At the finish the node checkpoints the copy, then releases and reclaims it. A commit in the copy
+  fails the run (`remote.committed`), naming the repositories. A dirty copy gets the same retries
+  as any tree, the agent being told to remove the files, and then the same discard.
+- The copy is also released and reclaimed when the attempt fails or its run ends. A copy whose
+  release SuperBench refuses, and that discard cannot clean (or a SuperBench without discard), is
+  never left silently: the run fails (`remote.copy_held`, naming the copy's key) or, when it had
+  already ended, the card says the copy's key is held, with the operator steps for a held bench
+  (below, with the copy's key), and the attempt keeps its station until it is released.
+- SuperBench's recovery pushes the copy's branch to every repository. The forge's limit for a
+  bench host's deploy key lets it push `card/*` but delete nothing, so the branch stays after the
+  copy is reclaimed. The hub records it on the attempt (its remote state's `copyBranch`) and says
+  it on the card once (`checkpoint.check_branch`); nothing deletes it yet, so whoever cleans up the
+  card's branches removes it too.
+- `stage list` shows `checksOnly`, a `set` names it in `changed`, and `fleet bench doctor NAME`
+  prints `stage: checks only`. A change applies from the next card.
+
 ### Other sessions on the station
 
 Hermes reads a profile's terminal when a session opens. A session opened while the station is

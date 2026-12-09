@@ -158,7 +158,7 @@ func parseRequest(raw []byte, limit int) (Request, error) {
 		}
 		if r.Operation == "prepare" {
 			t := r.Task
-			if t == nil || !ids(t.ProfileID) || t.Prompt == "" || len(utf16.Encode([]rune(t.Prompt))) > 65536 || t.TimeoutSeconds < 1 || t.TimeoutSeconds > 3600 || (t.RepositoryName != "" && !namePattern.MatchString(t.RepositoryName)) || !validRepositoryNames(t) {
+			if t == nil || !ids(t.ProfileID) || t.Prompt == "" || len(utf16.Encode([]rune(t.Prompt))) > 65536 || t.TimeoutSeconds < 1 || t.TimeoutSeconds > 3600 || (t.RepositoryName != "" && !namePattern.MatchString(t.RepositoryName)) || !validRepositoryNames(t) || t.ChecksOnly != nil && !*t.ChecksOnly {
 				return Request{}, ErrInvalid
 			}
 		}
@@ -211,7 +211,7 @@ func ParseResponse(raw []byte, request Request) (Response, error) {
 		names = append(names, "detail")
 	}
 	if r.State == "refused" {
-		if !one(r.Code, "invalid", "unsupported", "unavailable", "unauthorized", "stale_owner", "conflict", "pending", "verification_failed", "capacity_exhausted", "dirty", "in_doubt") || !fields(raw, append(names, "code")...) {
+		if !one(r.Code, "invalid", "unsupported", "unavailable", "unauthorized", "stale_owner", "conflict", "pending", "verification_failed", "capacity_exhausted", "dirty", "in_doubt", "committed") || !fields(raw, append(names, "code")...) {
 			return Response{}, ErrInvalid
 		}
 		return r, nil

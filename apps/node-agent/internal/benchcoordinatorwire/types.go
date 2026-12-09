@@ -142,6 +142,11 @@ type Task struct {
 	// stage whose cards choose: sorted, unique, holding RepositoryName. Empty
 	// means every repository of the profile.
 	RepositoryNames []string `json:"repository_names,omitempty"`
+	// ChecksOnly is a checks-only stage's prepare: the agent gets its own
+	// copy of the card's bench, recovered from the writer's last confirmed
+	// checkpoint, and the writer's checkpoint settles unchanged. Only true is
+	// sent; absent is every other stage's prepare, byte for byte.
+	ChecksOnly *bool `json:"checks_only,omitempty"`
 }
 
 // Report is a remote agent's account of its turn, as the hub sends it to

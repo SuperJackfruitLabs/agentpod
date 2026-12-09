@@ -40,7 +40,8 @@ func discardRequestID(spec benchdispatch.SourceSpec) string {
 	return "dc_" + digest([]byte(spec.Holder))
 }
 
-// Discard returns the agent's workspace (the card's bench) to its last confirmed checkpoint with SuperBench's discard,
+// Discard returns the agent's workspace (the card's bench, or a checks-only
+// stage's copy) to its last confirmed checkpoint with SuperBench's discard,
 // after the agent ended its turns with a dirty tree. The lease stays held and
 // the record unchanged, so the finish that follows checkpoints and releases as
 // usual. A refusal changes nothing here and ends nothing: the hub decides.
@@ -63,6 +64,8 @@ func (c Coordinator) Discard(ctx context.Context, spec benchdispatch.SourceSpec,
 			return false, refuse("conflict") // never attached: nothing of the agent's to discard
 		case st.Checkpointed:
 			return false, refuse("conflict") // the work is already checkpointed
+		case spec.ChecksOnly && (st.Copy == nil || len(st.Copy.Commits) == 0 || st.Copy.Released):
+			return false, refuse("conflict")
 		}
 		s = *st
 		return false, nil
@@ -119,6 +122,12 @@ func (c Coordinator) Discard(ctx context.Context, spec benchdispatch.SourceSpec,
 			return false
 		}
 		st.Discarded = &d
+		// A checks-only copy whose HEAD had moved held a commit the stage may not make.
+		if st.Copy != nil {
+			for _, m := range d.Members {
+				st.Copy.Committed = st.Copy.Committed || m.Committed
+			}
+		}
 		return true
 	})
 	if err != nil {
@@ -144,9 +153,14 @@ func printable(path string) bool {
 	return path != "" && !strings.ContainsFunc(path, unicode.IsControl)
 }
 
-// agentWorkspace is where the agent works, the card's bench: its key and the
-// lease token, reading only the journal.
+// agentWorkspace is where the agent works: a checks-only stage's copy, else
+// the card's bench. It returns the key and the lease token, reading only the journal.
 func (c Coordinator) agentWorkspace(ctx context.Context, spec benchdispatch.SourceSpec) (string, string, error) {
-	token, err := c.launch().LeaseToken(ctx, spec)
-	return spec.BenchKey, token, err
+	l := c.launch()
+	if !spec.ChecksOnly {
+		token, err := l.LeaseToken(ctx, spec)
+		return spec.BenchKey, token, err
+	}
+	token, _, err := l.Granted(ctx, spec, "copy_lease", copyLeaseRequest(spec))
+	return copyKey(spec), token, err
 }

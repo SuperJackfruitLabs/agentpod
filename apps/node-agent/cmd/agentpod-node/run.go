@@ -358,8 +358,8 @@ func runCmd() {
 	extras.Capabilities = append(extras.Capabilities, benchbridge.ManageCapability, benchbridge.ReclaimCapability, benchremote.Capability)
 	// bench.remote.discard: a remote-v1 profile's discard (SuperBench returns a dirty workspace to its last
 	// checkpoint and keeps what it removed; a SuperBench without it answers unsupported, and the hub keeps
-	// its earlier path).
-	extras.Capabilities = append(extras.Capabilities, benchremote.DiscardCapability)
+	// its earlier path). bench.remote.checks-only: a checks-only stage's own copy of the card's bench.
+	extras.Capabilities = append(extras.Capabilities, benchremote.DiscardCapability, benchremote.CopyCapability)
 	// bench.watch: bench.watch|unwatch relay a person's watcher certificate for a card's bench.
 	// Only a node with a bench registry pinned serves benches, so only it says so.
 	if cfg.ProposedCheckpointRegistry != "" {

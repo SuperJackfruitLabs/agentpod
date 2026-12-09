@@ -698,6 +698,13 @@ retained finish bytes, whose identity, target and binding are the attempt's. It 
 only in `finish_pending`, only for the retained discard bytes, and only until the discard's answer
 is retained.
 
+A checks-only stage (`task.checks_only`) has the same phases. The hub refuses its claim in
+`prepare_pending`, before any prepare, unless the stage's bench host is the host of the card's
+latest attempt that retained a completion (`checks_only.other_host`, `checks_only.no_writer`). The
+agent is told it works in a copy and makes no commit, and a `committed` finish fails the run
+(`remote.committed`). Its settlement is the card's bench's checkpoint, unchanged, with the
+outcome the agent recorded.
+
 ### When a remote attempt fails or its run ends
 
 The failure is often the station's node's or the hub's (an attach refused for

@@ -23,6 +23,8 @@ const (
 	fakeCommitE = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 	fakeToken   = "66666666666666666666666666666666"
 	benchID     = "11111111111111111111111111111111"
+	copyToken   = "77777777777777777777777777777777"
+	copyBenchID = "99999999999999999999999999999999"
 	discardID   = "0123456789abcdef0123456789abcdef"
 )
 
@@ -52,6 +54,16 @@ type fakeBenchd struct {
 	// discard is how this benchd answers a discard: "" does it, "old" predates
 	// it, "conflict" refuses a precondition, "doubt" did not finish.
 	discard string
+	// unchanged keeps the bench's checkpoints at its baseline (nobody works in it).
+	unchanged bool
+	// A checks-only record's copy of the bench (copy.go).
+	copyKey       string
+	copyLeased    bool
+	copyStopped   bool
+	copyDirty     bool // the copy's tree holds uncommitted files
+	copyMoved     bool // the agent committed in the copy
+	copyReclaimed bool
+	copyRefused   bool // every release of the copy is refused, for a reason that is not its tree
 }
 
 func newFakeBenchd(t *testing.T, key string) (*fakeBenchd, *benchworkspace.Client) {
@@ -173,7 +185,9 @@ func (f *fakeBenchd) serve(w http.ResponseWriter, r *http.Request) {
 			PublicKey  string `json:"public_key"`
 		}
 		_ = json.Unmarshal(raw, &req)
-		if !f.leased || req.LeaseToken != fakeToken || req.Key != f.key {
+		bench := f.leased && req.LeaseToken == fakeToken && req.Key == f.key
+		copied := f.copyLeased && req.LeaseToken == copyToken && req.Key == f.copyKey && f.copyKey != ""
+		if !bench && !copied {
 			reply(w, 403, []byte(`{"version":"superbench.remote.v1","operation":"writer_certificate","ok":false,"error":{"code":"forbidden","message":"lease token does not own the workspace lease"}}`))
 			return
 		}
@@ -221,6 +235,10 @@ func (f *fakeBenchd) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := request.Operation
+	if f.copyKey != "" && request.Key == f.copyKey {
+		f.serveCopy(w, request)
+		return
+	}
 	f.ops = append(f.ops, op)
 	if body, ok := f.receipts[request.RequestID]; ok && request.RequestID != "" {
 		reply(w, 200, body)
@@ -275,7 +293,7 @@ func (f *fakeBenchd) serve(w http.ResponseWriter, r *http.Request) {
 		case "checkpoint":
 			f.committed = false
 			generation, commit := strings.Repeat("2", 32), fakeCommitA
-			if f.countLocked("checkpoint") > 1 {
+			if f.countLocked("checkpoint") > 1 && !f.unchanged {
 				generation, commit = strings.Repeat("4", 32), fakeCommitE
 			}
 			reply(w, 200, envelope(op, "", true, benchworkspace.Mutation{Workspace: f.workspace(true, generation, commit, fakeCommitB)}, "", ""))
@@ -334,4 +352,99 @@ func (f *fakeBenchd) serveDiscard(w http.ResponseWriter, request benchworkspace.
 	body := envelope("discard", rid, true, out, "", "")
 	f.receipts[rid] = body
 	reply(w, 200, body)
+}
+
+// copyWorkspace is the copy as benchd shows it, recovered from the bench's baseline.
+func (f *fakeBenchd) copyWorkspace(held bool, phase string, commit string) benchworkspace.Workspace {
+	w := benchworkspace.Workspace{Key: f.copyKey, BenchID: copyBenchID, Phase: phase, MemberCount: 2, CheckpointRepository: "a", ReadyForAcquisition: !held && phase == "ready",
+		QuotaBytes: 1 << 30, QuotaInodes: 1 << 20, RecoveredFrom: &benchworkspace.Recovery{BenchID: benchID, Seal: fakeCommitA, ManifestSHA256: strings.Repeat("c", 64)},
+		Checkpoint: &benchworkspace.Checkpoint{GenerationID: strings.Repeat("7", 32), ManifestSHA256: strings.Repeat("8", 64),
+			Members: []benchworkspace.Commit{{Name: "a", Commit: commit}, {Name: "b", Commit: fakeCommitB}}, Seal: commit}}
+	if held {
+		w.Lease = &benchworkspace.LeaseSummary{Holder: f.holder, Mode: "cooperative", StopRequested: f.copyStopped}
+	}
+	return w
+}
+
+// serveCopy is benchd's answer for the copy's key, recorded as "copy:<op>".
+func (f *fakeBenchd) serveCopy(w http.ResponseWriter, request benchworkspace.Request) {
+	op, rid := request.Operation, request.RequestID
+	f.ops = append(f.ops, "copy:"+op)
+	if body, ok := f.receipts[rid]; ok && rid != "" {
+		reply(w, 200, body)
+		return
+	}
+	owned := f.copyLeased && request.LeaseToken == copyToken
+	conflict := func() {
+		reply(w, 409, envelope(op, rid, false, nil, "conflict", "workspace state conflicts with this operation"))
+	}
+	dirty := func() {
+		reply(w, 409, envelope(op, "", false, nil, "conflict", "workspace has uncommitted or untracked files; commit or remove them before checkpoint or release: a/scratch.txt"))
+	}
+	head := fakeCommitA
+	if f.copyMoved {
+		head = fakeCommitE
+	}
+	switch op {
+	case "recover":
+		if request.Source == nil || request.Source.BenchID != benchID || request.Source.Commit != fakeCommitA || !strings.HasPrefix(request.Repositories[0].Branch, "card/card_card01-check-") {
+			f.t.Errorf("recover not from the bench's checkpoint under a distinct branch: %+v", request)
+		}
+		body := envelope(op, rid, true, benchworkspace.Mutation{Workspace: f.copyWorkspace(false, "ready", fakeCommitA), RootPath: "/data/benches/" + f.copyKey}, "", "")
+		f.receipts[rid] = body
+		reply(w, 200, body)
+	case "lease":
+		f.copyLeased, f.copyStopped = true, false
+		body := envelope(op, rid, true, benchworkspace.Mutation{Workspace: f.copyWorkspace(true, "ready", fakeCommitA), Grant: &benchworkspace.Grant{LeaseToken: copyToken}, RootPath: "/data/benches/" + f.copyKey}, "", "")
+		f.receipts[rid] = body
+		reply(w, 200, body)
+	case "checkpoint":
+		if !owned {
+			conflict()
+			return
+		}
+		if f.execKey == f.copyKey {
+			f.execution = ""
+		}
+		if f.copyDirty {
+			dirty()
+			return
+		}
+		reply(w, 200, envelope(op, "", true, benchworkspace.Mutation{Workspace: f.copyWorkspace(true, "ready", head)}, "", ""))
+	case "stop":
+		if !owned {
+			conflict()
+			return
+		}
+		f.copyStopped = true
+		reply(w, 200, envelope(op, "", true, benchworkspace.Mutation{Workspace: f.copyWorkspace(true, "ready", head)}, "", ""))
+	case "release":
+		if !owned {
+			reply(w, 403, envelope(op, "", false, nil, "forbidden", "valid holder capability required"))
+			return
+		}
+		if f.copyDirty {
+			dirty()
+			return
+		}
+		if f.copyRefused {
+			conflict()
+			return
+		}
+		f.copyLeased = false
+		reply(w, 200, envelope(op, "", true, benchworkspace.Mutation{Workspace: f.copyWorkspace(false, "ready", head)}, "", ""))
+	case "discard":
+		ws := f.copyWorkspace(true, "ready", fakeCommitA)
+		f.serveDiscard(w, request, owned, &f.copyDirty, &f.copyMoved, ws, f.copyKey)
+	case "reclaim":
+		if f.copyLeased {
+			conflict()
+			return
+		}
+		f.copyReclaimed = true
+		reply(w, 200, envelope(op, "", true, benchworkspace.Mutation{Workspace: f.copyWorkspace(false, "reclaimed", head)}, "", ""))
+	default:
+		f.t.Errorf("unexpected copy operation %s", op)
+		reply(w, 400, envelope(op, "", false, nil, "invalid_request", "invalid"))
+	}
 }

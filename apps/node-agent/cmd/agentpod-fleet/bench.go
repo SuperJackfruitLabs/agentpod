@@ -102,6 +102,7 @@ func fleetBenchStage(args []string) {
 	refresh := fs.Bool("refresh", false, "re-derive the hub's pins and the node's target, changing nothing else (set)")
 	keepBench := fs.Bool("keep-bench", false, "never clear this stage's benches, even once a card is done, cancelled or dormant; --keep-bench=false clears them again (the default)")
 	allowUnchanged := fs.Bool("allow-unchanged", false, "the stage's work may settle with no new commit (reproduce, verify); --allow-unchanged=false refuses that again (the default)")
+	checksOnly := fs.Bool("checks-only", false, "a remote stage that only checks the work, in its own copy of the card's bench; settles the writer's checkpoint unchanged (--checks-only=false turns it off)")
 	taskTimeout := fs.String("task-timeout", "", "how long one card's task may run, and a remote stage's turn with its retries: 5m to 60m (default 30m)")
 	cardsChoose := fs.Bool("cards-choose", false, "each card chooses its repositories from --repo, the allow-list (set: --cards-choose=false turns it off)")
 	noDefault := fs.Bool("no-default-repo", false, "remove the stage's default repositories (set)")
@@ -201,6 +202,9 @@ func fleetBenchStage(args []string) {
 	}
 	if given["allow-unchanged"] {
 		body["allowUnchanged"] = *allowUnchanged
+	}
+	if given["checks-only"] {
+		body["checksOnly"] = *checksOnly
 	}
 	if given["task-timeout"] {
 		seconds, err := taskTimeoutSeconds(*taskTimeout)

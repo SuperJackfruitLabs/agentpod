@@ -46,13 +46,13 @@ const BenchUsage = `usage:
                        | --execution remote --bench-node NODE
                        [--cards-choose [--default-repo N ...]]
                        [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench] [--allow-unchanged]
-                       [--task-timeout D]
+                       [--task-timeout D] [--checks-only]
   fleet bench stage set NAME [--board B] [--station S] [--agent agt_…] [--checkpoint-repo N] [--repo ... ...]
                        [--worker PATH [--worker-arg A ...] [--env K=V ...] [--launch L]]
                        [--execution one-shot|remote] [--bench-node NODE]
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
-                       [--allow-unchanged[=false]] [--task-timeout D]
+                       [--allow-unchanged[=false]] [--task-timeout D] [--checks-only[=false]]
   fleet bench stage rm NAME [--restore-token]
   fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
@@ -69,7 +69,9 @@ cardCheckpointPolicy with --cards-choose; one policy names every agent registere
 against the same --stage-id on the board, and doctor compares it with the board's.
 --allow-unchanged lets a stage that makes no commit settle. --task-timeout is
 how long one card's task may run (and a remote stage's turn, retries included):
-5m to 60m, 30m by default. Moving a stage to another board is one
+5m to 60m, 30m by default. --checks-only (remote) gives the stage's agent its
+own copy of the card's bench and settles the writer's checkpoint unchanged.
+Moving a stage to another board is one
 "stage set NAME --board B". A card's bench is kept from stage to stage and
 cleared once the card is done, cancelled or dormant; the hub never clears the
 benches of a stage set --keep-bench. A stage is one-shot by default: the bench

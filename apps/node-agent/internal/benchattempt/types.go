@@ -104,6 +104,11 @@ type SourceSpec struct {
 	// Labels go on the create when benchd advertised "labels" as the spec was first journaled:
 	// exactly {"board": board, "card": card}. Absent, the spec and its create are M2's bytes.
 	Labels map[string]string `json:"labels,omitempty"`
+	// ChecksOnly is a remote launch for a checks-only stage: the agent works in
+	// its own copy of the card's bench, recovered from this bench's checkpoint,
+	// and the card's bench is checkpointed unchanged. Absent on every other spec,
+	// whose bytes (and so its record id) are what they always were.
+	ChecksOnly bool `json:"checks_only,omitempty"`
 }
 
 type SourceRepository struct {

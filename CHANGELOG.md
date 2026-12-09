@@ -32,6 +32,16 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   refusal (no confirmed checkpoint, stray root entries, unmerged paths, too large, did not finish)
   fails the run with its own reason. The held-bench operator path now starts with
   `stop_admin` and `discard_admin`.
+- `fleet bench stage add|set --checks-only`: a remote stage that only checks the work gets its own
+  copy of the card's bench, recovered with SuperBench `recover` from the writer's last confirmed
+  checkpoint on the same bench host, and settles that checkpoint unchanged with the outcome the
+  agent recorded (pass, or changes-needed with its findings). A commit in the copy fails the run
+  (`remote.committed`); the copy is released and reclaimed when the turn ends, and one SuperBench
+  will not release is reported held with its key (`remote.copy_held`, and on the card). Its branch,
+  `card/<card>-check-<digest>` (inside the forge's `card/*` push limit), is named on the card and
+  recorded on the attempt for removal: a bench host cannot delete it. A claim whose bench
+  host does not hold the card's workspace is refused before anything is prepared. Stored per stage
+  (migration 0146), read at the claim; the bench node must advertise `bench.remote.checks-only`.
 - `fleet bench doctor NAME` compares the board's stored policy with the one the hub expects and
   names each difference (`stage: board policy`). It reads the board with the stage agent's own
   credential, which needs SuperPipeline's `read` scope; without it the line is a warning.

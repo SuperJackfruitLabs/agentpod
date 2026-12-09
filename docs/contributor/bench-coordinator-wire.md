@@ -167,9 +167,13 @@ and the prepared `binding_sha256`.
   - A tree with uncommitted or untracked files is refused `dirty`, with SuperBench's message in
     `detail`. The lease stays held, and the same record may attach again and finish.
   - A finish whose reply was lost is safe to send again: a completed record answers its completion.
+  - A checks-only record (prepare `task.checks_only: true`, node capability
+    `bench.remote.checks-only`) checkpoints its own copy of the bench, releases and reclaims it,
+    then checkpoints and releases the card's bench unchanged. A copy whose members moved past its
+    baseline is refused `committed`, with the members named in `detail`.
 - **`discard`** (node capability `bench.remote.discard`) carries nothing beyond the selectors,
   identity, target and binding. The node sends SuperBench's `discard` for the agent's workspace (the
-  card's bench) with the record's token and one request id, and answers
+  card's bench, or the checks-only copy) with the record's token and one request id, and answers
   `state: "discarded"` with `discard`: SuperBench's retained `id` and, per member in name order,
   `paths`, up to five `first_paths` and `committed` (its HEAD had moved past the checkpoint). The
   directory SuperBench kept them in stays on the host. The lease stays held for the finish.

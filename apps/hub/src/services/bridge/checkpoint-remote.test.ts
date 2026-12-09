@@ -15,7 +15,7 @@ import { parseCheckpointProfile } from "./checkpoint-profile";
 import { createCheckpointServiceClient } from "./checkpoint-service-client";
 import { driveCheckpointAttempt, setParkedLogForTests, type CheckpointDriveDeps } from "./checkpoint-orchestrator";
 import { createQuietLog } from "./quiet-log";
-import { endRemoteWork, finishRequest, REMOTE_DIRTY_PROMPT, REMOTE_DIRTY_RETRIES, REMOTE_HEARTBEAT_MS, REMOTE_PHASES, REMOTE_REATTACH_RETRY_MS,
+import { copyBranch, endRemoteWork, finishRequest, REMOTE_CHECK_DIRTY_PROMPT, REMOTE_CHECK_PREFACE, REMOTE_DIRTY_PROMPT, REMOTE_DIRTY_RETRIES, REMOTE_HEARTBEAT_MS, REMOTE_PHASES, REMOTE_REATTACH_RETRY_MS,
   REMOTE_RENEW_BEFORE_MS, REMOTE_RESUME_PROMPT, resetRemoteTurnsForTests, type RemoteSeams } from "./checkpoint-remote";
 import { sweepRemoteDetach } from "./checkpoint-remote-sweep";
 import { resolveSupersededAttempt } from "./checkpoint-supersede";
@@ -1396,7 +1396,7 @@ test("a recorded handoff larger than the bench's finish report fails the run, sa
   expect(String(h.state.failure?.reason)).toContain("larger than the bench's finish report carries");
 });
 
-// ─── discard past the retries (#978) ─────────────
+// ─── discard past the retries (#978) and checks-only stages (#977) ─────────────
 
 /** Drives a remote attempt through its dirty retries until the last finish is refused dirty. */
 async function dirtyPastRetries(h: Harness) {
@@ -1512,4 +1512,86 @@ test("the hub's decision accepts a discard only for the bytes it retained, until
   expect(remoteDecision({ ...pending, row: { ...pending.row, remote: canonicalCheckpoint({ ...state,
     discarded: { id: "0".repeat(32), members: [{ name: "api", paths: 0, first_paths: [], committed: false }] } }) } },
   "discard", discardSHA, bindingSHA256)).toBe("pending");
+});
+
+/** A checks-only stage's attempt: its claimed task says so. */
+async function checksOnlyAttempt(phase = "attach_pending") {
+  const { attempt, completion } = await remoteAttempt(phase);
+  return { attempt: { ...attempt, request: { ...attempt.request, task: { ...attempt.request.task, checks_only: true as const } } }, completion };
+}
+
+test("a checks-only stage's agent is told it checks a copy and makes no commit, and a dirty copy is to be emptied, not committed", async () => {
+  const { attempt } = await checksOnlyAttempt();
+  const h = harness(attempt);
+  h.state.finishReplies.push(reply("finish-refused-dirty"));
+  await h.drive();
+  expect(h.turn().state.opening).toStartWith(REMOTE_CHECK_PREFACE);
+  expect(h.turn().state.opening).not.toContain(REMOTE_TURN_PREFACE);
+  await h.turn().end();
+  await h.drive();
+  expect(h.turn().state.opening).toContain(REMOTE_CHECK_DIRTY_PROMPT);
+  expect(h.turn().state.opening).not.toContain(REMOTE_DIRTY_PROMPT);
+});
+
+test("a commit in a checks-only stage's copy fails the run in words, nothing reported as a pass", async () => {
+  const { attempt } = await checksOnlyAttempt();
+  const h = harness(attempt);
+  h.state.finishReplies.push(reply("finish-refused-committed"));
+  await h.drive();
+  await h.turn().end();
+  await h.drive();
+  expect(h.state.failure).toMatchObject({ code: "remote.committed", disposition: "failed", phase: "finish_pending" });
+  expect(String(h.state.failure?.reason)).toContain("made a commit in its copy");
+  expect(String(h.state.failure?.reason)).toContain("api: 1 commit after the checkpoint");
+  expect(h.state.phases).not.toContain("completed");
+});
+
+test("a checks-only claim on another bench host than the card's workspace fails before anything is prepared", async () => {
+  const { attempt } = await checksOnlyAttempt("prepare_pending");
+  const h = harness(attempt);
+  h.deps.writerHost = async () => "another-host";
+  const result = await h.drive();
+  // No prepare reached the bench host's node, nor anything of the agent's; it is told only that the run failed.
+  expect(h.sent(BENCH_COORDINATOR_VERB, "prepare")).toEqual([]);
+  expect(h.calls.map((c) => c.params.operation ?? c.verb)).toEqual(["status"]);
+  expect(h.state.failure).toMatchObject({ code: "checks_only.other_host", disposition: "failed", phase: "prepare_pending" });
+  expect(result).toMatchObject({ status: "failed" });
+});
+
+const COPY_KEY = "ck_" + "9".repeat(64);
+const COPY_HELD = `checks-only copy ${COPY_KEY} is held: workspace has uncommitted or untracked files; it could not be discarded (invalid_request)`;
+
+test("a checks-only stage records its copy's branch, under card/, and names it on the card once", async () => {
+  const { attempt } = await checksOnlyAttempt();
+  const h = harness(attempt);
+  await h.drive();
+  const branch = `card/${attempt.claim.cardId}-check-` + createHash("sha256").update(attempt.row.attemptId).digest("hex").slice(0, 12);
+  expect(copyBranch(attempt)).toBe(branch);
+  expect(parseRemoteState(latestOf(h).row.remote)?.copyBranch).toBe(branch);
+  const said = h.board.filter((c) => JSON.stringify(c.body).includes("checkpoint.check_branch"));
+  expect(said).toHaveLength(1);
+  expect(JSON.stringify(said[0]?.body)).toContain(branch);
+  // A stage that writes records none.
+  resetRemoteTurnsForTests();
+  const plain = harness((await remoteAttempt()).attempt);
+  await plain.drive();
+  expect(parseRemoteState(latestOf(plain).row.remote)?.copyBranch).toBeUndefined();
+});
+
+test("a checks-only copy the node could not release fails the run naming its key, and is said held on the card", async () => {
+  const { attempt } = await checksOnlyAttempt();
+  const h = harness(attempt);
+  h.state.finishReplies.push({ version: "agentpod.bench-coordinator.v1", operation: "finish", state: "refused", code: "verification_failed",
+    detail: { message: COPY_HELD } });
+  h.state.statusReply = { state: "pending", detail: { lease: "held", message: COPY_HELD } };
+  await h.drive();
+  await h.turn().end();
+  await h.drive();
+  expect(h.state.failure).toMatchObject({ code: "remote.copy_held", disposition: "failed", phase: "finish_pending" });
+  expect(String(h.state.failure?.reason)).toContain(COPY_KEY);
+  const held = h.board.filter((c) => JSON.stringify(c.body).includes('"code":"lease_held"'));
+  expect(held).toHaveLength(1);
+  expect(JSON.stringify(held[0]?.body)).toContain(`bench ${COPY_KEY} still holds`);
+  expect(JSON.stringify(held[0]?.body)).toContain("discard_admin");
+  expect(latestOf(h).row.phase).toBe("failure_pending");
 });

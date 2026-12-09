@@ -39,7 +39,7 @@ import { connectionManager, handleNodeMessage } from "../../src/services/broker"
 import { installedCheckpointProfiles } from "../../src/services/bridge/checkpoint-profiles";
 import { isRemoteProfile, parseCheckpointProfile, type CheckpointProfile } from "../../src/services/bridge/checkpoint-profile";
 import { checkpointRuntime, checkpointRuntimeResolver } from "../../src/services/bridge/checkpoint-port";
-import { reloadStageProfiles, stageTaskTimeoutSeconds } from "../../src/services/bridge/bench-stage-store";
+import { reloadStageProfiles, stageChecksOnly, stageTaskTimeoutSeconds } from "../../src/services/bridge/bench-stage-store";
 import { canonicalCheckpoint } from "../../src/services/bridge/checkpoint-json";
 import { setOrgPlaneClientForTests } from "../../src/auth/org-plane/client";
 import { TEST_PLANE } from "../../src/auth/org-plane/config";
@@ -776,6 +776,43 @@ describe("a remote stage", () => {
     await db.update(benchStages).set({ execution: "one-shot", benchNodeId: null }).where(where);
     const [row] = await db.select().from(benchStages).where(where);
     expect(row).toMatchObject({ execution: "one-shot", benchNodeId: null });
+  });
+
+  test("checks-only: a remote stage's own setting, needing a bench node that makes the copy, read at the claim, allowing unchanged", async () => {
+    const List = z.object({ stages: z.array(BenchStageView) });
+    const listed = async () => List.parse(await (await call("GET", "/stages")).json()).stages.find((st) => st.name === "remote-review");
+    const Changed = z.object({ changed: z.record(z.string(), z.object({ from: z.unknown(), to: z.unknown() })) });
+    const where = and(eq(benchStages.tenantId, tenantId), eq(benchStages.name, "remote-review"));
+    expect((await listed())?.checksOnly).toBe(false);
+    expect(await stageChecksOnly(must(installedFor("remote-review"), "remote"))).toBe(false);
+    // A bench node that cannot make the copy refuses it, before anything changes.
+    await capabilities(nodeId, [...benchCaps, "bench.remote.credential"]);
+    const old = await call("PATCH", "/stages/remote-review", { checksOnly: true });
+    expect(old.status).toBe(409);
+    expect(await old.text()).toContain("bench.remote.checks-only");
+    expect((await listed())?.checksOnly).toBe(false);
+    // Nor can it be a one-shot stage's, or refuse unchanged.
+    expect((await call("PATCH", "/stages/legacy", { checksOnly: true })).status).toBe(400);
+    expect((await call("POST", "/stages", addBody({ name: "one-shot-check", checksOnly: true }))).status).toBe(400);
+    await capabilities(nodeId, [...benchCaps, "bench.remote.credential", "bench.remote.checks-only"]);
+    expect((await call("PATCH", "/stages/remote-review", { checksOnly: true, allowUnchanged: false })).status).toBe(400);
+    const profile = canonicalCheckpoint(must(installedFor("remote-review"), "remote"));
+    const on = await call("PATCH", "/stages/remote-review", { checksOnly: true });
+    expect(on.status).toBe(200);
+    const changed = Changed.parse(await on.json()).changed;
+    expect(changed.checksOnly).toEqual({ from: false, to: true });
+    // It settles the writer's checkpoint unchanged: the printed policy allows that.
+    expect((await listed())).toMatchObject({ checksOnly: true, allowUnchanged: true });
+    expect(await stageChecksOnly(must(installedFor("remote-review"), "remote"))).toBe(true);
+    // Not a pin: the profile is untouched, so a running attempt keeps what it was claimed with.
+    expect(canonicalCheckpoint(must(installedFor("remote-review"), "remote"))).toBe(profile);
+    expect((await doctorChecks("remote-review")).find((c) => c.check === "stage: checks only")).toMatchObject({ ok: true });
+    // The table holds the rule too: only a remote stage checks only.
+    expect(await refused(db.update(benchStages).set({ checksOnly: true }).where(and(eq(benchStages.tenantId, tenantId),
+      eq(benchStages.name, "legacy"))))).toBe(true);
+    const off = await call("PATCH", "/stages/remote-review", { checksOnly: false });
+    expect(Changed.parse(await off.json()).changed.checksOnly).toEqual({ from: true, to: false });
+    expect((await db.select().from(benchStages).where(where))[0]?.checksOnly).toBe(false);
   });
 
   test("rm removes a remote stage from its bench node", async () => {

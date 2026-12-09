@@ -62,6 +62,29 @@ type state struct {
 	// Discarded is what a discard of the agent's workspace removed and kept
 	// (discard.go). Set once; a repeated discard answers it again.
 	Discarded *Discarded `json:"discarded,omitempty"`
+	// Copy is a checks-only stage's own workspace (copy.go).
+	Copy *copyState `json:"copy,omitempty"`
+}
+
+// copyState is a checks-only stage's copy of the card's bench: recovered from
+// the bench's baseline checkpoint, leased by this record's holder, and released
+// and reclaimed when the turn ends. Its lease token lives only in the journaled
+// copy_lease step, as the bench's own does in lease.
+type copyState struct {
+	// BenchID is the copy's generation, as its recover answered.
+	BenchID string `json:"bench_id"`
+	// Commits is the copy's baseline checkpoint, member by member: the card's
+	// bench's own checkpoint, which a finishing checkpoint must not move.
+	Commits []string `json:"commits"`
+	// Committed is set when a finishing checkpoint of the copy, or a discard of
+	// it, showed a member past its baseline: a commit the stage may not make.
+	Committed bool `json:"committed,omitempty"`
+	// Held is set while SuperBench refuses the copy's release and nothing here
+	// can free it: the message (naming the copy's key) the record's status reports.
+	Held string `json:"held,omitempty"`
+	// Released and Reclaimed record the end of the copy, once each is confirmed.
+	Released  bool `json:"released,omitempty"`
+	Reclaimed bool `json:"reclaimed,omitempty"`
 }
 
 func decodeState(raw json.RawMessage) (state, error) {

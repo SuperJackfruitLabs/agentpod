@@ -24,6 +24,9 @@
  *   fails the run as before, the lease held for an operator; each other refusal fails it with its own
  *   reason. A completion goes to `completed` exactly as a one-shot run's does; the station is
  *   detached, and the settlement is today's.
+ * - A checks-only stage (`task.checks_only`) works the same way in its own copy of the card's bench
+ *   (the node recovers it from the bench's checkpoint and lets it go when the turn ends); a commit in
+ *   the copy is refused `committed` at the finish, and the card's bench settles unchanged.
  *
  * A run the board ended (reclaimed, blocked or failed through the board tools, moved) is the
  * orchestrator's `endEndedRun`: the bench host's node is told, stops and releases, and
@@ -52,7 +55,8 @@ import { buildCheckpointSettlement } from "./checkpoint-report";
 import { benchMessage, classifySettlementRefusal } from "./checkpoint-refusal";
 import { noteCheckpoint, redact } from "./checkpoint-log";
 import { agentAttachedTo, attachAgent, benchCall, detachAgent, ensureIdentity, type RemoteCallDeps } from "./checkpoint-remote-calls";
-import { canonicalRemoteState, mayBeAttached, parseRemoteState, publicKeyFingerprint, type RemoteState } from "./checkpoint-remote-state";
+import { canonicalRemoteState, heldCopyKey, mayBeAttached, parseRemoteState, publicKeyFingerprint, type RemoteState } from "./checkpoint-remote-state";
+import { checkpointActivity, postCheckpointActivity } from "./checkpoint-activity";
 import { readRunEnded } from "./checkpoint-run-ended";
 import { REMOTE_TURN_PREFACE, startRemoteTurn, type RemoteTurn, type RemoteTurnDeps, type RemoteTurnEnd } from "./checkpoint-remote-turn";
 import type { DispatchResult } from "./dispatch-types";
@@ -70,6 +74,13 @@ export const REMOTE_HEARTBEAT_MS = 60_000;
 export const REMOTE_RECHECK_MS = 5_000;
 /** Said to the agent when the bench refused its finish over a dirty tree, before SuperBench's own words. */
 export const REMOTE_DIRTY_PROMPT = "The workspace has uncommitted or untracked files. Commit or remove them, then end your turn.";
+/** The same, for a checks-only stage, which makes no commit. */
+export const REMOTE_CHECK_DIRTY_PROMPT = "Your copy of the workspace has uncommitted or untracked files. Remove them (a checking stage makes no commit), then end your turn.";
+/** Said before the card on a checks-only stage, in place of REMOTE_TURN_PREFACE. */
+export const REMOTE_CHECK_PREFACE = "You are checking this card's work in your own copy of its workspace on a remote bench, through your terminal and " +
+  "file tools; the copy's root is your working directory, and it holds the card's last checkpoint. Make no commit: this stage " +
+  "checks the work and settles it unchanged, and a commit in the copy fails the stage. The copy is removed when your turn ends. " +
+  "Record your outcome (pass, or changes-needed with your findings) with superpipeline_complete, then end your turn.";
 /** Advertised by a bench host's node that serves `discard`. */
 export const REMOTE_DISCARD_CAPABILITY = "bench.remote.discard";
 /** The most of a discard's account the report and a failure carry. */
@@ -125,6 +136,16 @@ function watch(entry: Live): void {
 }
 /** Test seam: forget every live turn. */
 export function resetRemoteTurnsForTests(): void { live.clear(); reattachAfter.clear(); }
+
+/** Whether the attempt is a checks-only stage's: the task it was claimed with says so. */
+export const checksOnly = (attempt: RetainedCheckpointAttempt) => attempt.request.task.checks_only === true;
+/**
+ * A checks-only attempt's copy branch, as the bench host's node names it (benchremote.CopyBranch): beside
+ * the card's own branch under card/, the only branches a bench host's deploy key may push.
+ */
+export const copyBranch = (attempt: RetainedCheckpointAttempt) =>
+  `card/${attempt.claim.cardId}-check-${createHash("sha256").update(attempt.row.attemptId, "utf8").digest("hex").slice(0, 12)}`;
+const preface = (attempt: RetainedCheckpointAttempt) => checksOnly(attempt) ? REMOTE_CHECK_PREFACE : REMOTE_TURN_PREFACE;
 
 const meta = (attempt: RetainedCheckpointAttempt) => ({ tenantId: attempt.row.tenantId, boardId: attempt.row.boardId,
   runId: attempt.claim.runId, attemptId: attempt.row.attemptId, phase: attempt.row.phase });
@@ -401,7 +422,8 @@ async function attach(attempt: RetainedCheckpointAttempt, client: SuperpipelineC
     if (prior && prior.publicKeyFingerprint !== key.publicKeyFingerprint) throw new CheckpointRefused("stale", "remote.identity.changed");
     if (prior?.attachRequestSHA256 === key.attachRequestSHA256) return attempt;
     return update(attempt, canonicalRemoteState({ ...key, user: "", address: "", workingDirectory: "", validBefore: "",
-      agentAttachSent: false, attached: false, detached: false, dirtyTries: 0, resumed: false }));
+      agentAttachSent: false, attached: false, detached: false, dirtyTries: 0, resumed: false,
+      ...(checksOnly(attempt) ? { copyBranch: copyBranch(attempt) } : {}) }));
   });
   if ("refusal" in issued) return failRemote(issued.attempt, issued.refusal, deps, seams, executor);
   const state = requireState(issued.attempt);
@@ -409,7 +431,10 @@ async function attach(attempt: RetainedCheckpointAttempt, client: SuperpipelineC
   const next = await deps.advance(issued.attempt, { phase: "working", remote: canonicalRemoteState({ ...state, ...issued.credential,
     validBefore: issued.validBefore, attached: true, turnStartedAt: new Date(startedAt).toISOString() }) });
   // Opened only now: an open session keeps the terminal it started with, so it must start attached.
-  if (next.send) await openTurn(next.attempt, client, deps, seams, issued.credential.workingDirectory, REMOTE_TURN_PREFACE, startedAt);
+  if (next.send) await openTurn(next.attempt, client, deps, seams, issued.credential.workingDirectory, preface(attempt), startedAt);
+  // Said once: the copy's branch stays on the forge after the copy is gone.
+  if (next.send && state.copyBranch) await postCheckpointActivity(client, next.attempt, "check_branch",
+    checkpointActivity("check_branch", { branch: state.copyBranch }));
   return { attempt: next.attempt };
 }
 
@@ -455,7 +480,7 @@ async function reattach(attempt: RetainedCheckpointAttempt, state: RemoteState, 
     if ("refusal" in issued) return failRemote(issued.attempt, issued.refusal, deps, seams, executor);
     const update = seams.update ?? updateCheckpointRemote;
     let current = await update(issued.attempt, canonicalRemoteState({ ...requireState(issued.attempt), validBefore: issued.validBefore }));
-    const opening = [REMOTE_TURN_PREFACE, state.retryPrompt, state.summary ? `Your earlier turn reported: ${state.summary}` : undefined]
+    const opening = [preface(attempt), state.retryPrompt, state.summary ? `Your earlier turn reported: ${state.summary}` : undefined]
       .filter((part): part is string => !!part).join("\n\n");
     await openTurn(current, client, deps, seams, state.workingDirectory, opening, startedAt);
     current = await update(current, canonicalRemoteState(without(requireState(current), "retryPrompt")));
@@ -499,7 +524,7 @@ async function resume(attempt: RetainedCheckpointAttempt, state: RemoteState, cl
   }
   // Written before the open: however this pass ends, the turn is resumed at most once.
   current = await update(current, canonicalRemoteState({ ...requireState(current), resumed: true }));
-  await openTurn(current, client, deps, seams, state.workingDirectory, `${REMOTE_TURN_PREFACE}\n\n${REMOTE_RESUME_PROMPT}`, startedAt);
+  await openTurn(current, client, deps, seams, state.workingDirectory, `${preface(attempt)}\n\n${REMOTE_RESUME_PROMPT}`, startedAt);
   return { result: running(current) };
 }
 
@@ -672,11 +697,24 @@ async function finish(attempt: RetainedCheckpointAttempt, client: SuperpipelineC
     const fenced = live.get(liveKey(attempt));
     if (fenced) await fenced.turn.cancel("The bench fenced this session to check the workspace.");
     const summary = summaryOf(state.finishRequest);
+    const prompt = checksOnly(attempt) ? REMOTE_CHECK_DIRTY_PROMPT : REMOTE_DIRTY_PROMPT;
     const next = await deps.advance(attempt, { phase: "working", remote: canonicalRemoteState({ ...without(state, "finishRequest"),
-      dirtyTries: state.dirtyTries + 1, retryPrompt: message ? `${REMOTE_DIRTY_PROMPT} SuperBench said: ${message}` : REMOTE_DIRTY_PROMPT,
+      dirtyTries: state.dirtyTries + 1, retryPrompt: message ? `${prompt} SuperBench said: ${message}` : prompt,
       ...(summary ? { summary } : {}) }) });
     return { attempt: next.attempt };
   }
+  if (response.state === "refused" && "code" in response && response.code === "committed") {
+    return failRemote(attempt, { code: "remote.committed", evidence: JSON.stringify(response),
+      reason: withDiscard("Checkpoint failed: this checks-only stage made a commit in its copy of the card's workspace" +
+        `${said(benchMessage(response) ?? "")}; a checking stage makes no commit. The copy was removed and the card's bench is unchanged. ` +
+        "Nothing was reported as a pass.", state) }, deps, seams, executor);
+  }
+  // A checks-only stage's copy the node could not release: named by its key, held for an operator like a held bench.
+  const copy = response.state === "refused" && "detail" in response ? heldCopyKey(response.detail?.message) : undefined;
+  if (copy) return failRemote(attempt, { code: "remote.copy_held", evidence: JSON.stringify(response),
+    reason: withDiscard(`Checkpoint failed: SuperBench refused to release this checks-only stage's copy of the card's workspace ` +
+      `(${copy}), so it is held for an operator, as a held bench is; the card's bench was not settled. Nothing was reported as a pass.`, state) },
+  deps, seams, executor);
   if (response.state === "refused" && "code" in response && !BENCH_PARKED.has(response.code)) {
     const message = "detail" in response && response.detail?.message ? said(response.detail.message) : "";
     return failRemote(attempt, { code: response.code, evidence: JSON.stringify(response),

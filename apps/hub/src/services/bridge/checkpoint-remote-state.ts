@@ -72,6 +72,13 @@ export interface RemoteState {
    * check names. Never sent again once `discarded` is set.
    */
   discardRequest?: string;
+  /**
+   * A checks-only stage's copy branch (`card/<card>-check-<digest>`), which SuperBench pushed to every
+   * repository's remote when it recovered the copy. A bench host's deploy key may not delete a branch,
+   * so the forge keeps it after the copy is reclaimed; it is recorded here and named on the card so
+   * it can be removed.
+   */
+  copyBranch?: string;
   /** SuperBench's words for the last dirty finish, kept with the discard request for a failure that follows it. */
   dirtyMessage?: string;
   /** What SuperBench's discard removed and kept: its id and each member's paths. The settlement or failure says it. */
@@ -84,6 +91,7 @@ const schema = z.object({ publicKeyFingerprint: z.string().regex(/^SHA256:[A-Za-
   finishRequest: z.string().min(1).max(65536).optional(), retryPrompt: z.string().min(1).max(2048).optional(),
   summary: z.string().max(8192).optional(), turnStartedAt: z.string().max(40).optional(),
   verdict: z.object({ outcome: z.literal("changes-needed"), findings: z.string().min(1).max(8192) }).strict().optional(),
+  copyBranch: z.string().min(1).max(255).optional(),
   discardRequest: z.string().min(1).max(65536).optional(), dirtyMessage: z.string().min(1).max(2048).optional(), discarded: BenchCoordinatorDiscard.optional() }).strict();
 
 /**
@@ -140,4 +148,12 @@ export function remoteDecision(attempt: RetainedCheckpointAttempt, phase: "attac
     canonicalCheckpoint(finish.identity) !== canonicalCheckpoint(attempt.request.identity) ||
     canonicalCheckpoint(finish.target) !== canonicalCheckpoint(attempt.request.target)) return "pending";
   return undefined;
+}
+
+/**
+ * The key of a checks-only stage's copy that the bench host's node could not release, from its held
+ * message (`checks-only copy ck_<digest> is held: …`), or undefined for any other message.
+ */
+export function heldCopyKey(message: string | undefined): string | undefined {
+  return message ? /^checks-only copy (ck_[a-f0-9]{64}) is held/.exec(message)?.[1] : undefined;
 }
