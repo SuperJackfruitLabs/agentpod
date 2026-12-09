@@ -10,6 +10,17 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Fixed
+
+- `fleet bench doctor --execution remote` and `bench.remote.preflight` no longer fail
+  `station: Hermes ACP and MCP extras` with "running /bin/sh: exit status 2" on a station whose
+  `hermes` is a chain of sh launchers. The node asks the launcher for the runtime it really starts
+  (`hermes --print-runtime-command`) and runs the import check under it, after Hermes's own
+  bootstrap, from `/`, with only the node's `HOME`, `PATH`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`
+  and `TMPDIR`, and bounded output. A launcher that is itself a Python script still runs the check
+  under its shebang's interpreter. The interpreter printed must be an absolute path to an
+  executable file, in the `[PYTHON, -I, -c, BOOTSTRAP]` shape Hermes prints.
+
 ## v0.1.139 — 2026-12-09
 
 ### Added

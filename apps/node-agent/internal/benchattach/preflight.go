@@ -6,11 +6,11 @@ package benchattach
 // secret's value, only the names of the variables or files it found.
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,51 +54,242 @@ type PreflightReply struct {
 // (agent-client-protocol) and the MCP client the board tools need.
 var requiredModules = []string{"acp", "mcp"}
 
-const pythonProbeTimeout = 30 * time.Second
+const (
+	pythonProbeTimeout = 30 * time.Second
+	// probeOutputLimit bounds what the node reads from the launcher and the probe, each stream.
+	probeOutputLimit = 64 << 10
+	// probeModule is the module name given to --print-runtime-command. It never runs: the
+	// command's last statement, which would run it, is replaced by the probe.
+	probeModule = "agentpod_preflight_probe"
+)
 
-// HermesPython is the interpreter the station's `hermes` runs under: the script's shebang, as
-// the node resolves `hermes` for ACP. Empty with an error when it cannot be found.
-func HermesPython() (string, error) {
+// HermesRuntime is how the station's Hermes runs Python. Bootstrap, when set, is code Hermes runs
+// ahead of its own module (it selects the dependency environment); the probe runs after it.
+type HermesRuntime struct {
+	Python    string
+	Bootstrap string
+	// How says where Python came from, for the check's detail.
+	How string
+}
+
+// FindHermesRuntime finds the Python the station's `hermes` really runs, as the node resolves
+// `hermes` for ACP. A launcher whose shebang names a Python interpreter (an older Hermes) runs
+// under that interpreter. Otherwise, as for a launcher that is a chain of sh scripts, the
+// launcher is asked: `hermes --print-runtime-command --module M` prints the exact
+// [PYTHON, -I, -c, BOOTSTRAP] it would exec. Only that shape is accepted, and PYTHON must be an
+// absolute path to an executable file.
+func FindHermesRuntime(ctx context.Context) (HermesRuntime, error) {
 	bin, err := exec.LookPath("hermes")
 	if err != nil {
-		return "", fmt.Errorf("hermes is not on this node's PATH")
+		return HermesRuntime{}, fmt.Errorf("hermes is not on this node's PATH")
 	}
 	real, err := filepath.EvalSymlinks(bin)
 	if err != nil {
-		return "", fmt.Errorf("resolving %s: %w", bin, err)
+		return HermesRuntime{}, fmt.Errorf("resolving %s: %w", bin, err)
 	}
-	f, err := os.Open(real)
+	shebang, err := readShebang(real)
 	if err != nil {
-		return "", fmt.Errorf("reading %s: %w", real, err)
+		return HermesRuntime{}, err
+	}
+	if python, ok := shebangPython(shebang); ok {
+		return HermesRuntime{Python: python, How: "the interpreter in " + real + "'s shebang"}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, pythonProbeTimeout)
+	defer cancel()
+	out, err := runBounded(ctx, bin, []string{"--print-runtime-command", "--module", probeModule}, "")
+	if err != nil {
+		return HermesRuntime{}, fmt.Errorf("%s starts with %q, not a Python interpreter, and does not answer --print-runtime-command: %w",
+			real, strings.TrimSpace(shebang), err)
+	}
+	rt, err := parseRuntimeCommand(out)
+	if err != nil {
+		return HermesRuntime{}, fmt.Errorf("%s --print-runtime-command: %w", real, err)
+	}
+	rt.How = "the runtime " + real + " launches (--print-runtime-command)"
+	return rt, nil
+}
+
+// readShebang returns the launcher's first line, at most a few hundred bytes of it.
+func readShebang(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("reading %s: %w", path, err)
 	}
 	defer f.Close()
-	line, _ := bufio.NewReader(f).ReadString('\n')
+	buf := make([]byte, 512)
+	n, _ := io.ReadFull(f, buf)
+	line, _, _ := strings.Cut(string(buf[:n]), "\n")
+	return line, nil
+}
+
+// shebangPython is the interpreter a `#!` line names when it is a Python one that exists.
+func shebangPython(line string) (string, bool) {
 	if !strings.HasPrefix(line, "#!") {
-		return "", fmt.Errorf("%s is not a Python script with a shebang", real)
+		return "", false
 	}
 	fields := strings.Fields(strings.TrimPrefix(line, "#!"))
 	if len(fields) == 0 {
-		return "", fmt.Errorf("%s has an empty shebang", real)
+		return "", false
 	}
-	if filepath.Base(fields[0]) == "env" && len(fields) > 1 {
-		return exec.LookPath(fields[1])
+	interp := fields[0]
+	if filepath.Base(interp) == "env" && len(fields) > 1 {
+		p, err := exec.LookPath(fields[1])
+		if err != nil {
+			return "", false
+		}
+		interp = p
 	}
-	return fields[0], nil
+	if !strings.HasPrefix(filepath.Base(interp), "python") || executableFile(interp) != nil {
+		return "", false
+	}
+	return interp, true
 }
 
-// MissingModules imports each module in python and returns the ones that fail. The script is
-// fixed; nothing from the request reaches the command line.
-func MissingModules(ctx context.Context, python string, modules []string) ([]string, error) {
+// parseRuntimeCommand accepts only [PYTHON, "-I", "-c", BOOTSTRAP], BOOTSTRAP ending in the
+// statement that runs probeModule, and PYTHON an absolute path to an executable file. The
+// bootstrap is kept without that statement.
+func parseRuntimeCommand(out []byte) (HermesRuntime, error) {
+	var cmd []string
+	if err := json.Unmarshal(bytes.TrimSpace(out), &cmd); err != nil {
+		return HermesRuntime{}, fmt.Errorf("it did not print a JSON list of strings")
+	}
+	tail := "runpy.run_module('" + probeModule + "', run_name='__main__', alter_sys=True)"
+	if len(cmd) != 4 || cmd[1] != "-I" || cmd[2] != "-c" || !strings.HasSuffix(cmd[3], tail) {
+		return HermesRuntime{}, fmt.Errorf("it printed a command that is not the [PYTHON, -I, -c, BOOTSTRAP] this node knows")
+	}
+	python := cmd[0]
+	if !filepath.IsAbs(python) || filepath.Clean(python) != python || strings.ContainsAny(python, "\x00\r\n") {
+		return HermesRuntime{}, fmt.Errorf("it printed %q, not a clean absolute path", python)
+	}
+	if err := executableFile(python); err != nil {
+		return HermesRuntime{}, err
+	}
+	if strings.ContainsRune(cmd[3], 0) {
+		return HermesRuntime{}, fmt.Errorf("its bootstrap holds a NUL byte")
+	}
+	return HermesRuntime{Python: python, Bootstrap: strings.TrimSuffix(cmd[3], tail)}, nil
+}
+
+// executableFile is nil when path (after symlinks) is a regular file someone may execute.
+func executableFile(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		return fmt.Errorf("%s is not an executable file", path)
+	}
+	return nil
+}
+
+var moduleName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`)
+
+const (
+	probeMissing = "agentpod-preflight-missing:"
+	probeDone    = "agentpod-preflight-done"
+)
+
+// MissingModules imports each module in Hermes's Python, after Hermes's own bootstrap when it
+// has one, and returns the ones that fail. The probe is fixed and goes in on stdin; the module
+// names are checked and written into it as literals.
+func MissingModules(ctx context.Context, rt HermesRuntime, modules []string) ([]string, error) {
+	for _, m := range modules {
+		if !moduleName.MatchString(m) {
+			return nil, fmt.Errorf("%q is not a module name", m)
+		}
+	}
+	list, _ := json.Marshal(modules)
+	probe := "import importlib\nfor m in " + string(list) + ":\n    try:\n        importlib.import_module(m)\n" +
+		"    except Exception:\n        print('" + probeMissing + "' + m)\nprint('" + probeDone + "')\n"
+	args := []string{"-I", "-"}
+	if rt.Bootstrap != "" {
+		args = []string{"-I", "-c", rt.Bootstrap + "exec(__import__('sys').stdin.read())"}
+	}
 	ctx, cancel := context.WithTimeout(ctx, pythonProbeTimeout)
 	defer cancel()
-	script := "import importlib,sys\nfor m in sys.argv[1:]:\n    try:\n        importlib.import_module(m)\n    except Exception:\n        print(m)\n"
-	cmd := exec.CommandContext(ctx, python, append([]string{"-I", "-c", script}, modules...)...)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("running %s: %w", python, err)
+	out, err := runBounded(ctx, rt.Python, args, probe)
+	if err != nil {
+		return nil, fmt.Errorf("running %s: %w", rt.Python, err)
 	}
-	return strings.Fields(out.String()), nil
+	var missing []string
+	done := false
+	for _, line := range strings.Split(string(out), "\n") {
+		line = strings.TrimSpace(line)
+		if m, ok := strings.CutPrefix(line, probeMissing); ok {
+			missing = append(missing, m)
+		} else if line == probeDone {
+			done = true
+		}
+	}
+	if !done {
+		return nil, fmt.Errorf("running %s: the import check did not finish", rt.Python)
+	}
+	return missing, nil
+}
+
+// probeEnvKeys are the only variables of the node's environment a probe inherits: what a
+// launcher needs to find its home and its tools. Nothing else the node holds reaches it.
+var probeEnvKeys = []string{"HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR"}
+
+func probeEnv() []string {
+	var env []string
+	for _, k := range probeEnvKeys {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
+}
+
+// runBounded runs name from /, as the node's user, with probeEnv and stdin, and returns stdout.
+// Each stream is cut at probeOutputLimit; more stdout than that is an error. A failure carries
+// the last line of stderr, cut short.
+func runBounded(ctx context.Context, name string, args []string, stdin string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = "/"
+	cmd.Env = probeEnv()
+	cmd.Stdin = strings.NewReader(stdin)
+	stdout := &capped{limit: probeOutputLimit}
+	stderr := &capped{limit: probeOutputLimit}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	cmd.WaitDelay = time.Second
+	if err := cmd.Run(); err != nil {
+		if last := lastLine(stderr.buf.String()); last != "" {
+			return nil, fmt.Errorf("%w: %s", err, last)
+		}
+		return nil, err
+	}
+	if stdout.over {
+		return nil, fmt.Errorf("more than %d bytes of output", probeOutputLimit)
+	}
+	return stdout.buf.Bytes(), nil
+}
+
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	last := strings.TrimSpace(lines[len(lines)-1])
+	if len(last) > 200 {
+		last = last[:200] + "..."
+	}
+	return last
+}
+
+// capped keeps the first limit bytes written to it and drops the rest, never failing the writer.
+type capped struct {
+	buf   bytes.Buffer
+	limit int
+	over  bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := c.limit - c.buf.Len(); room < len(p) {
+		c.over = true
+		if room > 0 {
+			c.buf.Write(p[:room])
+		}
+		return len(p), nil
+	}
+	return c.buf.Write(p)
 }
 
 var (
@@ -206,16 +397,20 @@ func (m Manager) Preflight(ctx context.Context, stationID, stationKey string) ([
 		add(PreflightCheck{Check: CheckPlugin, OK: true, Detail: "installed and enabled"})
 	}
 
-	python, err := m.hermesPython()
+	rt, err := m.hermesRuntime(ctx)
+	python := rt.Python
 	if err != nil {
 		add(PreflightCheck{Check: CheckExtras, Detail: err.Error(), Next: "Install Hermes for the node's user so `hermes` resolves on its PATH."})
-	} else if missing, err := m.missingModules(ctx, python); err != nil {
+	} else if missing, err := m.missingModules(ctx, rt); err != nil {
 		add(PreflightCheck{Check: CheckExtras, Detail: err.Error(), Next: "Check that Hermes's Python runs for the node's user."})
+	} else if len(missing) > 0 && rt.Bootstrap != "" {
+		add(PreflightCheck{Check: CheckExtras, Detail: python + " cannot import " + strings.Join(missing, ", ") + "; " + rt.How,
+			Next: "Hermes selects its own dependency environment at each start: add its acp and mcp extras through Hermes (its installer, or hermes update with those extras), at the versions Hermes pins."})
 	} else if len(missing) > 0 {
 		add(PreflightCheck{Check: CheckExtras, Detail: python + " cannot import " + strings.Join(missing, ", "),
 			Next: "Install Hermes's acp and mcp extras into that environment (for example uv pip install --python " + python + " agent-client-protocol mcp), at the versions Hermes pins."})
 	} else {
-		add(PreflightCheck{Check: CheckExtras, OK: true, Detail: python + " imports " + strings.Join(requiredModules, ", ")})
+		add(PreflightCheck{Check: CheckExtras, OK: true, Detail: python + " imports " + strings.Join(requiredModules, ", ") + "; " + rt.How})
 	}
 
 	if names := m.modelCredentials(profileDir); len(names) > 0 {
@@ -228,18 +423,18 @@ func (m Manager) Preflight(ctx context.Context, stationID, stationKey string) ([
 	return checks, nil
 }
 
-func (m Manager) hermesPython() (string, error) {
-	if m.HermesPython != nil {
-		return m.HermesPython()
+func (m Manager) hermesRuntime(ctx context.Context) (HermesRuntime, error) {
+	if m.HermesRuntime != nil {
+		return m.HermesRuntime(ctx)
 	}
-	return HermesPython()
+	return FindHermesRuntime(ctx)
 }
 
-func (m Manager) missingModules(ctx context.Context, python string) ([]string, error) {
+func (m Manager) missingModules(ctx context.Context, rt HermesRuntime) ([]string, error) {
 	if m.MissingModules != nil {
-		return m.MissingModules(ctx, python, requiredModules)
+		return m.MissingModules(ctx, rt, requiredModules)
 	}
-	return MissingModules(ctx, python, requiredModules)
+	return MissingModules(ctx, rt, requiredModules)
 }
 
 func (m Manager) modelCredentials(profileDir string) []string {
