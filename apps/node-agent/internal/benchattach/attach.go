@@ -94,6 +94,11 @@ type Manager struct {
 	MissingModules   func(ctx context.Context, rt HermesRuntime, modules []string) ([]string, error)
 	ModelCredentials func(profileDir string) []string
 	Now              func() time.Time
+	// TempHome is the node user's home, which holds the short temp dirs of remote bench sessions
+	// (shorttemp.go); $HOME, or the account's home, when empty. Getenv reads the environment a
+	// session inherits from the node; os.Getenv when nil.
+	TempHome string
+	Getenv   func(string) string
 }
 
 func (m Manager) pluginReady(profileDir string) error {

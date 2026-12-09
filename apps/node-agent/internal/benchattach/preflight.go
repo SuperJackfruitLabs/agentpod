@@ -33,6 +33,7 @@ const (
 	CheckPlugin       = "agentpod-live plugin"
 	CheckExtras       = "Hermes ACP and MCP extras"
 	CheckModelKey     = "model credential"
+	CheckSSHSocket    = "SSH control socket path"
 )
 
 // PreflightCheck is one line of the answer. Warn marks a check the node cannot be sure of: it
@@ -391,6 +392,8 @@ func (m Manager) Preflight(ctx context.Context, stationID, stationKey string) ([
 			Next:   "Remove terminal.credential_files, and move each skill that declares required_credential_files out of the profile's skills (for example to skills-held/); Hermes would copy those files into the bench."})
 	}
 
+	add(m.socketCheck(profileDir))
+
 	if err := m.pluginReady(profileDir); err != nil {
 		add(PreflightCheck{Check: CheckPlugin, Detail: err.Error(), Next: "apn hermes-live enable (with --profile for a named profile), then restart the gateway."})
 	} else {
@@ -421,6 +424,26 @@ func (m Manager) Preflight(ctx context.Context, stationID, stationKey string) ([
 			Next:   "Give the profile a model credential (hermes auth, or the provider's key in its .env). Ignore this if the provider authenticates another way."})
 	}
 	return checks, nil
+}
+
+// socketCheck says whether the SSH socket Hermes binds for a bench fits the sun_path limit, as
+// ACPScope will launch the session: as it is, under a short temp dir, or not at all.
+func (m Manager) socketCheck(profileDir string) PreflightCheck {
+	p := m.planSocket(profileDir)
+	switch {
+	case !p.Short:
+		return PreflightCheck{Check: CheckSSHSocket, OK: true,
+			Detail: fmt.Sprintf("%d bytes under %s (at most %d)", p.Len, p.TempRoot, SocketPathBudget)}
+	case p.Err == nil:
+		return PreflightCheck{Check: CheckSSHSocket, OK: true,
+			Detail: fmt.Sprintf("short temp dir will be used: %d bytes under %s is over %d, so a bench session gets a temp dir under %s (%d bytes)",
+				p.Len, p.TempRoot, SocketPathBudget, filepath.Join(p.Home, ShortTempDir), p.ShortLen)}
+	default:
+		return PreflightCheck{Check: CheckSSHSocket,
+			Detail: fmt.Sprintf("%d bytes under %s is over %d, and %v", p.Len, p.TempRoot, SocketPathBudget, p.Err),
+			Next: fmt.Sprintf("Run the node as a user whose home is at most %d characters, or set TMPDIR in the node's environment to a directory of its user's of at most %d characters.",
+				SocketPathBudget-hermesSocketTail-len("/"+ShortTempDir+"/")-shortTempIDLen, SocketPathBudget-hermesSocketTail)}
+	}
 }
 
 func (m Manager) hermesRuntime(ctx context.Context) (HermesRuntime, error) {

@@ -279,6 +279,10 @@ func runCmd() {
 		Profile:    resolver.Workspace,
 	}
 	h = benchattach.NewHandler(h, benchattach.HandlerDeps{Root: gitIdentityRoot, Manager: benchAttach, HarnessFor: harnessFor})
+	// A remote bench session whose Hermes SSH socket would pass the sun_path limit gets a short temp
+	// dir of its own under the node user's home, removed with its process; what a previous run left
+	// is swept here, before any session opens. Every other ACP session is launched unchanged.
+	scopeBenchSessions(acpMgr, benchAttach)
 	// An attachment whose certificate expired is taken back without waiting for the hub.
 	go benchAttach.RunSweep(ctx, time.Minute)
 	// forge.api: one stk instance per station, created lazily at the first deliver or status for
@@ -373,6 +377,13 @@ func runCmd() {
 	_ = gateway.RunWith(ctx, cfg, h, version, func() []gateway.HealthReport {
 		return gatherHealthReports(reg)
 	}, extras)
+}
+
+// scopeBenchSessions sweeps the short temp dirs a previous run left, then gives every later ACP
+// start benchattach's launch scope (internal/benchattach/shorttemp.go).
+func scopeBenchSessions(mgr *acp.Manager, attach benchattach.Manager) {
+	attach.SweepShortTemp()
+	mgr.SetLaunchScope(attach.ACPScope)
 }
 
 // startMCPProxy runs the loopback MCP proxy for the stations `mcpProxy.stations` names, and
