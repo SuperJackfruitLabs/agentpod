@@ -30,7 +30,8 @@ import { noteCheckpoint } from "./checkpoint-log";
 
 /** Said before the card, word for word. */
 export const REMOTE_TURN_PREFACE = "You are working in this card's workspace on a remote bench, through your terminal and file tools; " +
-  "the workspace root is your working directory. Commit your work in the workspace's repositories and do not push. " +
+  "the workspace root is your working directory. Commit your work in the workspace's repositories and do not push: " +
+  "when your turn ends, your commits are pushed for you to the branch card/<this card's id>. " +
   "End your turn when this stage's work is done.";
 
 /** The board calls a remote turn makes: the run's context (its card and questions), the run check, and a question. */

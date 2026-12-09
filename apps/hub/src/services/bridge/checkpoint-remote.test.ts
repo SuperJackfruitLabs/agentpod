@@ -15,7 +15,7 @@ import { parseCheckpointProfile } from "./checkpoint-profile";
 import { createCheckpointServiceClient } from "./checkpoint-service-client";
 import { driveCheckpointAttempt, setParkedLogForTests, type CheckpointDriveDeps } from "./checkpoint-orchestrator";
 import { createQuietLog } from "./quiet-log";
-import { endRemoteWork, REMOTE_DIRTY_PROMPT, REMOTE_DIRTY_RETRIES, REMOTE_HEARTBEAT_MS, REMOTE_PHASES, REMOTE_REATTACH_RETRY_MS,
+import { endRemoteWork, finishRequest, REMOTE_DIRTY_PROMPT, REMOTE_DIRTY_RETRIES, REMOTE_HEARTBEAT_MS, REMOTE_PHASES, REMOTE_REATTACH_RETRY_MS,
   REMOTE_RENEW_BEFORE_MS, REMOTE_RESUME_PROMPT, resetRemoteTurnsForTests, type RemoteSeams } from "./checkpoint-remote";
 import { sweepRemoteDetach } from "./checkpoint-remote-sweep";
 import { resolveSupersededAttempt } from "./checkpoint-supersede";
@@ -198,6 +198,12 @@ const latestOf = (h: Harness) => h.state.latest;
 
 beforeEach(() => { resetRemoteTurnsForTests(); resetCheckpointActivityForTests(); });
 
+test("the finish report names the card's branch, and the agent cannot rename it", async () => {
+  const { attempt } = await remoteAttempt();
+  const sent = BenchCoordinatorRequest.parse(JSON.parse(finishRequest(attempt, "a".repeat(64), { summary: "Done.", branch: "main" })));
+  expect(sent.operation === "finish" && sent.report.handoff).toEqual({ summary: "Done.", branch: "card/" + attempt.claim.cardId });
+});
+
 test("remote attempt attaches, runs the turn in the workspace root and settles with the node's completion", async () => {
   const { attempt, completion } = await remoteAttempt();
   const h = harness(attempt);
@@ -226,7 +232,8 @@ test("remote attempt attaches, runs the turn in the workspace root and settles w
   const finish = h.sent(BENCH_COORDINATOR_VERB, "finish");
   expect(finish).toHaveLength(1);
   expect(finish[0]?.params.report).toEqual({ handoff: { summary: "Done: the parser is fixed.", station: "station-fixture",
-    session: "acps_fixture", contextPeak: JSON.stringify({ pct: 41, used: 41_000, size: 100_000 }) }, outcome: "complete" });
+    session: "acps_fixture", contextPeak: JSON.stringify({ pct: 41, used: 41_000, size: 100_000 }), branch: "card/" + attempt.claim.cardId },
+    outcome: "complete" });
   expect(h.state.phases).toEqual(["working", "finish_pending", "completed"]);
   expect(latestOf(h).row.completion).toBe(canonicalCheckpoint(completion));
   // Detached, and the session that worked in the bench is ended, before the station does anything else.

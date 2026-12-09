@@ -159,12 +159,21 @@ const attachRequest = (attempt: RetainedCheckpointAttempt, binding: string, publ
   BenchCoordinatorRequest.parse({ version: attempt.request.version, operation: "attach", tenant_id: attempt.request.identity.tenant_id,
     board_id: attempt.request.identity.board_id, station_id: attempt.request.identity.station_id, identity: attempt.request.identity,
     target: attempt.request.target, binding_sha256: binding, public_key: publicKey }));
-/** The report is an object of strings (the contract's handoff): any other value is sent as its JSON. */
-const finishRequest = (attempt: RetainedCheckpointAttempt, binding: string, handoff: Record<string, unknown>) => JSON.stringify(
+/**
+ * The report is an object of strings (the contract's handoff): any other value is sent as its JSON.
+ * `branch` is the hub's, not the agent's: the branch the checkpoint pushes the card's commits to in
+ * every repository, `card/<card id>` (the bench host's node names each member's branch so). The next
+ * stage reads it in its handoff, so the agent that opens the pull request, on its own station, knows
+ * the head branch without the bench host holding any forge credential.
+ */
+export const finishRequest = (attempt: RetainedCheckpointAttempt, binding: string, handoff: Record<string, unknown>) => JSON.stringify(
   BenchCoordinatorRequest.parse({ version: attempt.request.version, operation: "finish", tenant_id: attempt.request.identity.tenant_id,
     board_id: attempt.request.identity.board_id, station_id: attempt.request.identity.station_id, identity: attempt.request.identity,
     target: attempt.request.target, binding_sha256: binding, report: { outcome: "complete", handoff: Object.fromEntries(
-      Object.entries(handoff).map(([field, value]) => [field, typeof value === "string" ? value : JSON.stringify(value) ?? ""])) } }));
+      Object.entries({ ...handoff, branch: cardBranch(attempt) })
+        .map(([field, value]) => [field, typeof value === "string" ? value : JSON.stringify(value) ?? ""])) } }));
+/** The branch a card's bench checkpoints to, in every repository of its workspace. */
+export const cardBranch = (attempt: RetainedCheckpointAttempt) => "card/" + attempt.claim.cardId;
 
 /** A bench host's node refusal that is about the moment (its current check, an internal error): parked, never failed. */
 const BENCH_PARKED: ReadonlySet<string> = new Set(["stale_owner", "unavailable", "pending"]);
