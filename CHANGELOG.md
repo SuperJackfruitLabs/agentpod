@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.139 — 2026-12-09
+
 ### Added
 
 - `fleet bridge switch-check` lists every roster row that still claims with a token and whether a
@@ -67,6 +69,10 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   `changes-needed` with its findings as the settlement's outcome, which sends the card to the
   stage's return stage. With nothing recorded the handoff is `{summary, station, session}` and the
   outcome `pass`, as before. The card prompt on a checkpoint stage tells the agent to do this.
+- A remote bench stage's handoff names the card's branch, `branch: card/<card id>`, where its
+  checkpoint pushed the card's commits in every repository, so a later non-remote stage can open
+  the pull request (through the station's SuperToolkit forge service). The hub sets it: an
+  agent-supplied `branch` is replaced. The remote turn's prompt says where the commits go.
 - A bench stage's settlement the board refuses for good (`COMPLETION_REQUIRED`,
   `APPROVAL_SUBJECT_REQUIRED`, `INVALID_OUTCOME`, `INVALID_CHECKPOINT`, `INVALID_COMPLETION_STATE`, each
   at its own status) fails the run after one post, with the board's code and message on the card and
