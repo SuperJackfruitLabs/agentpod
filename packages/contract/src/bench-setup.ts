@@ -116,6 +116,11 @@ const stageFields = {
   repin: z.boolean().optional(),
   /** Keep a card's bench after its checkpoint settles, rather than reclaim it (the default). */
   keepBench: z.boolean().optional(),
+  /**
+   * The stage's work may settle with no new commit (reproduce a bug, verify a commit): the printed
+   * policy's `allowUnchanged`. Off (the default), a run that changed nothing is refused `unchanged`.
+   */
+  allowUnchanged: z.boolean().optional(),
 };
 
 const distinctRepositories = (v: { repositories?: BenchStageRepository[]; checkpointRepository?: string }) =>
@@ -162,6 +167,7 @@ export const BenchStageSetRequest = z.object({
   benchNodeId: nodeId.optional(),
   repin: z.boolean().optional(),
   keepBench: z.boolean().optional(),
+  allowUnchanged: stageFields.allowUnchanged,
   /** Re-derive the hub's pins (occupant, owner, epoch, roster, reporter) and the node's target, changing nothing else. */
   refresh: z.boolean().optional(),
 }).strict().refine(distinctRepositories, "each repository appears once, by name and by OWNER/REPO");
@@ -191,6 +197,8 @@ export const BenchStageView = z.object({
   benchNodeId: z.string().optional(),
   /** Whether the hub never clears this stage's benches (`--keep-bench`), even once a card is done, cancelled or dormant. */
   keepBench: z.boolean(),
+  /** Whether the stage's policy lets a run settle with no new commit (`--allow-unchanged`). */
+  allowUnchanged: z.boolean(),
   served: BenchStageServed,
   /** For `drifted`: the target fields that differ. For `unknown`: why the node was not asked. */
   detail: z.string().optional(),

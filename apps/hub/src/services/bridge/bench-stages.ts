@@ -43,12 +43,13 @@ import { tenantScope } from "../../db/tenant-scope";
 import { recordAudit } from "../audit";
 import { deploymentSuperpipelineAudience } from "./credential-audience";
 import { ensureBridgeDispatchGrant } from "./dispatch-grant";
-import { createBridgeAgent, updateBridgeAgent } from "./roster";
+import { checkStationPlaneSwitch, createBridgeAgent, restorePreviousToken, updateBridgeAgent, type RestoreTokenRefusal } from "./roster";
 import { CheckpointRefused, isRemoteProfile, normalizeRosterProfileKey, parseCheckpointProfile, type CheckpointProfile } from "./checkpoint-profile";
 import { installedFileCheckpointProfiles } from "./checkpoint-profiles";
 import { nodeRegistryRemove, nodeRegistrySet, nodeRegistryStatus, type NodeAnswer, type NodeProfileChange } from "./bench-node";
 import { deleteStage, readStage, readStages, reloadStageProfiles, serialised, upsertStage, type StoredStage } from "./bench-stage-store";
 import { serviceGrant } from "./bench-service-grant";
+import { mergedStagePolicy, printedPolicy, type MergedStagePolicy } from "./bench-stage-policy";
 
 export interface StageResult {
   status: 200 | 201 | 400 | 404 | 409 | 502;
@@ -155,25 +156,45 @@ function sourceTenant(tenantId: string, given: string | undefined, stages: Store
   return known ?? refuse(400, "--source-tenant is required for this workspace's first stage (its SuperPipeline tnt_ id)");
 }
 
-/** The bridge row the stage dispatches through, made a station-plane source row if it is not one. */
-async function rosterRow(userId: string, tenantId: string, name: string, stationId: string, boardId: string, bridgeKey?: string) {
+/**
+ * The bridge row the stage will dispatch through, and what `add` must do to it: nothing (a source
+ * row), create it, or switch a token row to station-plane sign-in. Writes nothing.
+ *
+ * A create or a switch is checked here, before the node or the roster is touched, exactly as the
+ * switch will check it: the occupant, the organization and a trial exchange of the occupant's grant
+ * at this hub's audience, which names any missing `claim` or `run` scope. A switched row stops
+ * claiming the board's ordinary cards with its token, so a grant that cannot be spent refuses the
+ * whole `add` and changes nothing.
+ */
+interface RosterPlan { key: string; profileKey: string | null; action: "keep" | "create" | "switch" }
+
+async function rosterPlan(tenantId: string, name: string, stationId: string, boardId: string, bridgeKey?: string): Promise<RosterPlan> {
   const rows = await db.select().from(bridgeAgents)
     .where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.stationId, stationId)));
-  let row = bridgeKey ? rows.find((r) => r.key === bridgeKey) : rows.find((r) => r.boardId === boardId);
+  const row = bridgeKey ? rows.find((r) => r.key === bridgeKey) : rows.find((r) => r.boardId === boardId);
   if (bridgeKey && row && row.boardId !== boardId)
     return refuse(409, `roster row ${bridgeKey} claims from another board; give another --bridge-key or move it with fleet bridge set`);
+  if (row?.credentialSource) return { key: row.key, profileKey: row.profileKey, action: "keep" };
+  const key = row?.key ?? bridgeKey ?? name;
+  const check = await checkStationPlaneSwitch(tenantId, stationId);
+  if (!check.ok)
+    return refuse(409, `the stage's roster row ${key} ${row ? "cannot switch" : "cannot be made"} to station-plane sign-in, ` +
+      `so nothing was changed (fleet bridge switch-check lists every token row): ${check.error}`, "ROSTER_SWITCH_REFUSED");
+  return { key, profileKey: row?.profileKey ?? null, action: row ? "switch" : "create" };
+}
+
+/** Carry out the plan, once the node serves the stage. The switch keeps the row's token aside (`restorePreviousToken`). */
+async function applyRoster(userId: string, tenantId: string, plan: RosterPlan, stationId: string, boardId: string) {
   try {
-    if (!row) {
-      await createBridgeAgent({ tenantId, key: bridgeKey ?? name, boardId, stationId, createdBy: userId,
+    if (plan.action === "create")
+      await createBridgeAgent({ tenantId, key: plan.key, boardId, stationId, createdBy: userId,
         credentialSource: { version: 1, kind: "station-plane" }, enabled: true });
-    } else if (!row.credentialSource) {
-      await updateBridgeAgent(tenantId, row.key, { credentialSource: { version: 1, kind: "station-plane" } });
-    }
+    else if (plan.action === "switch")
+      await updateBridgeAgent(tenantId, plan.key, { credentialSource: { version: 1, kind: "station-plane" } });
   } catch (error) {
     return refuse(400, `the stage's roster row: ${error instanceof Error ? error.message : String(error)}`);
   }
-  [row] = await db.select().from(bridgeAgents)
-    .where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, row?.key ?? bridgeKey ?? name)));
+  const [row] = await db.select().from(bridgeAgents).where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, plan.key)));
   if (!row) return refuse(502, "the stage's roster row was not stored");
   if (row.enabled) await ensureBridgeDispatchGrant(tenantId, stationId);
   return row;
@@ -289,7 +310,7 @@ export function targetDifference(served: CheckpointProfile["target"], pinned: Ch
 }
 
 function view(profile: CheckpointProfile, origin: BenchStageView["origin"], stageId: string | null,
-  node: NodeAnswer | undefined, keepBench = false): BenchStageView {
+  node: NodeAnswer | undefined, keepBench = false, allowUnchanged = false): BenchStageView {
   const name = profile.coordinatorProfileId ?? profile.profileKey;
   let served: BenchStageView["served"] = "unknown";
   let detail: string | undefined;
@@ -312,45 +333,18 @@ function view(profile: CheckpointProfile, origin: BenchStageView["origin"], stag
     cardsChoose: profile.repositorySelection === "card",
     ...(profile.defaultRepositories ? { defaultRepositories: [...profile.defaultRepositories] } : {}),
     registrySHA256: profile.target.registry_sha256, execution: isRemoteProfile(profile) ? "remote" : "one-shot",
-    ...(isRemoteProfile(profile) ? { benchNodeId: profile.target.node_id } : {}), keepBench, served, ...(detail ? { detail } : {}) };
+    ...(isRemoteProfile(profile) ? { benchNodeId: profile.target.node_id } : {}), keepBench, allowUnchanged, served,
+    ...(detail ? { detail } : {}) };
 }
 
-/**
- * The policy the SuperPipeline stage needs, for the operator to apply (no service route yet): its
- * `checkpointPolicy` (v1), or for a stage whose cards choose its `cardCheckpointPolicy` (v2), whose
- * `repositories` is the allow-list.
- */
-export function checkpointPolicyFor(profile: CheckpointProfile) {
-  const common = {
-    kind: "superbench", allowUnchanged: false,
-    repositories: profile.repositories.map((r) => ({ name: r.name, provider: r.provider, repository: r.repository })),
-    checkpointRepository: profile.checkpointRepository, reporterPrincipalId: profile.reporterPrincipalId,
-    nodeId: profile.target.node_id, executors: [{ agentId: profile.target.agent_id, stationId: profile.target.station_id }],
-  };
-  if (profile.repositorySelection !== "card") return { version: "superpipeline.checkpoint-policy.v1", ...common };
-  return { version: "superpipeline.checkpoint-policy.v2", repositorySelection: "card", ...common,
-    ...(profile.defaultRepositories ? { defaultRepositories: [...profile.defaultRepositories] } : {}) };
-}
-
-/**
- * The SuperPipeline stage field the printed policy belongs in, and the key it is printed under: a
- * person copies the key with the value, so a v2 policy printed as `checkpointPolicy` was pasted
- * into the field SuperPipeline refuses it in.
- */
-const policyField = (profile: CheckpointProfile): "cardCheckpointPolicy" | "checkpointPolicy" =>
-  profile.repositorySelection === "card" ? "cardCheckpointPolicy" : "checkpointPolicy";
-
-/** `{ checkpointPolicy: … }` or `{ cardCheckpointPolicy: … }`: the policy under its stage field's name. */
-export function printedPolicy(profile: CheckpointProfile) {
-  const policy = checkpointPolicyFor(profile);
-  return policyField(profile) === "cardCheckpointPolicy" ? { cardCheckpointPolicy: policy } : { checkpointPolicy: policy };
-}
-
-function nextSteps(profile: CheckpointProfile, stageId: string | null, hasMcpToken: boolean): string[] {
-  const field = policyField(profile);
+function nextSteps(profile: CheckpointProfile, stageId: string | null, hasMcpToken: boolean, merged: MergedStagePolicy): string[] {
+  const field = merged.field;
   const steps = [
+    ...(merged.conflicts.length ? [`The stages registered against this SuperPipeline stage (${merged.stages.join(", ")}) disagree, and one ` +
+      `policy holds one value: ${merged.conflicts.join("; ")}. Make them agree with fleet bench stage set before setting the policy.`] : []),
     `SuperPipeline: link the board agent ${profile.target.agent_id} to the agent principal ${profile.occupantPrincipalId} (a person does this in SuperPipeline).`,
     `SuperPipeline: set the stage's ${field} to the ${field} above (PATCH the stage ${stageId ?? "STAGE"} on board ${profile.target.board_id})` +
+      (merged.stages.length > 1 ? `; it names the executors of every stage registered against it (${merged.stages.join(", ")})` : "") +
       (field === "cardCheckpointPolicy"
         ? ', with "checkpointPolicy": null in the same PATCH if the stage has one: a stage carries one or the other.'
         : "."),
@@ -362,42 +356,61 @@ function nextSteps(profile: CheckpointProfile, stageId: string | null, hasMcpTok
   return steps;
 }
 
+const switchedStep = (key: string, stage: string) =>
+  `The roster row ${key} now claims every card on its board as its station's occupant (station-plane sign-in). ` +
+  "Its claim token is kept until the first claim that way succeeds; until then " +
+  `fleet bridge restore-token ${key} (or fleet bench stage rm ${stage} --restore-token) returns it to the token.`;
+
+type Flip = { from: boolean; to: boolean };
+
 /**
  * This stage's own pins that a write changed, by field, with the value before and after — and
- * `keepBench`, which lives on the hub's row rather than in the pins, when the write flipped it,
- * and `execution` when the write switched it.
+ * `keepBench` and `allowUnchanged`, which live on the hub's row rather than in the pins, when the
+ * write flipped them, and `execution` when the write switched it.
  */
 function pinChanges(before: CheckpointProfile | undefined, after: CheckpointProfile,
-  keepBench?: { from: boolean; to: boolean }): Record<string, { from: string | boolean; to: string | boolean }> {
+  rowFlips: { keepBench: Flip; allowUnchanged: Flip }): Record<string, { from: string | boolean; to: string | boolean }> {
   if (!before) return {};
   return Object.fromEntries([
     ...targetDifference(after.target, before.target).map((k) => [k, { from: before.target[k], to: after.target[k] }] as const),
-    ...(keepBench && keepBench.from !== keepBench.to ? [["keepBench", keepBench] as const] : []),
+    ...Object.entries(rowFlips).filter(([, f]) => f.from !== f.to),
     ...(isRemoteProfile(before) !== isRemoteProfile(after)
       ? [["execution", { from: isRemoteProfile(before) ? "remote" : "one-shot", to: isRemoteProfile(after) ? "remote" : "one-shot" }] as const] : []),
   ]);
 }
 
+/** What a write sets beside the profile. Each left out keeps the row's value (a new row: the default, off). */
+interface FinishOptions { before?: CheckpointProfile; keepBench?: boolean; allowUnchanged?: boolean; rosterSwitched?: boolean }
+
 async function finish(userId: string, tenantId: string, name: string, profile: CheckpointProfile, stageId: string | null,
-  status: BenchRegistryStatus, created: boolean, rosterKey: string, before?: CheckpointProfile,
-  keepBench?: boolean): Promise<StageResult> {
-  // Read before the write: a stage with no row yet (one adopted from the profile file) is cleared, the default.
-  const keptBefore = (await readStage(tenantId, name))?.row.keepBench ?? false;
-  await upsertStage({ tenantId, name, profile, stageId, origin: "fleet", createdBy: userId, ...(keepBench === undefined ? {} : { keepBench }) });
-  const kept = (await readStage(tenantId, name))?.row.keepBench ?? false;
+  status: BenchRegistryStatus, created: boolean, rosterKey: string, opts: FinishOptions = {}): Promise<StageResult> {
+  const { before, keepBench, allowUnchanged, rosterSwitched = false } = opts;
+  // Read before the write: a stage with no row yet (one adopted from the profile file) has the defaults.
+  const rowBefore = (await readStage(tenantId, name))?.row;
+  await upsertStage({ tenantId, name, profile, stageId, origin: "fleet", createdBy: userId,
+    ...(keepBench === undefined ? {} : { keepBench }), ...(allowUnchanged === undefined ? {} : { allowUnchanged }) });
+  const stored = await readStages(tenantId);
+  const rowAfter = stored.find((s) => s.row.name === name)?.row;
+  const kept = rowAfter?.keepBench ?? false;
+  const unchanged = rowAfter?.allowUnchanged ?? false;
   const repinned = await repinNode(tenantId, profile.target.node_id, status, name);
   await reloadStageProfiles();
+  const merged = mergedStagePolicy({ name, profile, allowUnchanged: unchanged, stageId: rowAfter?.stageId ?? stageId }, stored);
   const [row] = await db.select({ mcp: bridgeAgents.mcpTokenEncrypted }).from(bridgeAgents)
     .where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, rosterKey)));
   return {
     status: created ? 201 : 200,
     // `changed` is this stage's own pins and `keepBench`; `otherStagesRepinned` names the other stages on the node that
     // were moved to its new digest. Named so: a bare `repinned: []` read as "nothing was repinned".
-    body: { stage: view(profile, "fleet", stageId, { ok: true, status }, kept),
-      changed: pinChanges(before, profile, { from: keptBefore, to: kept }),
+    body: { stage: view(profile, "fleet", stageId, { ok: true, status }, kept, unchanged),
+      changed: pinChanges(before, profile, { keepBench: { from: rowBefore?.keepBench ?? false, to: kept },
+        allowUnchanged: { from: rowBefore?.allowUnchanged ?? false, to: unchanged } }),
       otherStagesRepinned: repinned,
-      ...printedPolicy(profile),
-      nextSteps: nextSteps(profile, stageId, Boolean(row?.mcp)) },
+      // Named when `add` switched a token row: it now claims the board's ordinary cards as its station's occupant.
+      ...(rosterSwitched ? { rosterSwitched: rosterKey } : {}),
+      // One policy for every stage registered against the same SuperPipeline stage (same board and stage id).
+      ...printedPolicy(merged), policyStages: merged.stages, ...(merged.conflicts.length ? { policyConflicts: merged.conflicts } : {}),
+      nextSteps: [...(rosterSwitched ? [switchedStep(rosterKey, name)] : []), ...nextSteps(profile, stageId, Boolean(row?.mcp), merged)] },
   };
 }
 
@@ -425,7 +438,7 @@ export function addBenchStage(userId: string, tenantId: string, req: BenchStageA
     const at = audience();
     const sourceTenantId = sourceTenant(tenantId, req.sourceTenantId, stages);
     const reporterId = await reporter(at);
-    const roster = await rosterRow(userId, tenantId, req.name, req.stationId, req.boardId, req.bridgeKey);
+    const plan = await rosterPlan(tenantId, req.name, req.stationId, req.boardId, req.bridgeKey);
     const change: NodeProfileChange = { id: req.name, tenant_id: tenantId, board_id: req.boardId, agent_id: req.agentId,
       station_id: req.stationId, checkpoint_repository: req.checkpointRepository, repositories: nodeRepositories(req.repositories),
       ...nodeWorker(req.worker, placement) };
@@ -433,10 +446,13 @@ export function addBenchStage(userId: string, tenantId: string, req: BenchStageA
       { stage: req.name, boardId: req.boardId, action: "add" }, () => nodeRegistrySet(placement.registryNode, change, req.repin ?? false)));
     const served = status.profiles.find((p) => p.id === req.name) ?? refuse(502, "the node did not serve the stage it was given");
     const profile = buildProfile({ name: req.name, tenantId, organizationId, sourceTenantId, audience: at, reporter: reporterId, station,
-      agentKey: roster.key, profileKey: roster.profileKey, served, repositories: req.repositories, checkpointRepository: req.checkpointRepository,
+      agentKey: plan.key, profileKey: plan.profileKey, served, repositories: req.repositories, checkpointRepository: req.checkpointRepository,
       choice: { cardsChoose: req.cardsChoose === true, ...(req.defaultRepositories ? { defaultRepositories: req.defaultRepositories } : {}) },
       placement });
-    return finish(userId, tenantId, req.name, profile, req.stageId ?? null, status, true, roster.key, undefined, req.keepBench ?? false);
+    // The roster changes only now, once the node serves the stage: a refused node write leaves the row as it was.
+    const roster = await applyRoster(userId, tenantId, plan, req.stationId, req.boardId);
+    return finish(userId, tenantId, req.name, profile, req.stageId ?? null, status, true, roster.key,
+      { keepBench: req.keepBench ?? false, allowUnchanged: req.allowUnchanged ?? false, rosterSwitched: plan.action === "switch" });
   });
 }
 
@@ -515,13 +531,27 @@ export function setBenchStage(userId: string, tenantId: string, name: string, re
       audience: at, reporter: reporterId, station, agentKey: roster.key, profileKey: roster.profileKey, served,
       repositories: req.repositories ?? before.repositories, checkpointRepository: req.checkpointRepository ?? before.checkpointRepository,
       choice, placement });
-    return finish(userId, tenantId, name, profile, req.stageId ?? stageId, status, false, roster.key, before, req.keepBench);
+    return finish(userId, tenantId, name, profile, req.stageId ?? stageId, status, false, roster.key,
+      { before, keepBench: req.keepBench, allowUnchanged: req.allowUnchanged });
   });
 }
 
-export function removeBenchStage(userId: string, tenantId: string, name: string): Promise<StageResult> {
+/** Why `rm --restore-token` cannot restore, refused before anything is removed. */
+const RESTORE_REFUSAL: Record<RestoreTokenRefusal, string> = {
+  missing: "is gone",
+  no_source: "already claims with a token",
+  none_kept: "keeps no previous claim token (its first claim on station-plane sign-in succeeded, or it never had one)",
+};
+
+export function removeBenchStage(userId: string, tenantId: string, name: string, opts: { restoreToken?: boolean } = {}): Promise<StageResult> {
   return guarded(async () => {
     const { profile } = await currentStage(tenantId, name);
+    const [kept] = await db.select({ source: bridgeAgents.credentialSource, previous: bridgeAgents.previousTokenEncrypted })
+      .from(bridgeAgents).where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, profile.agentKey)));
+    if (opts.restoreToken) {
+      const why: RestoreTokenRefusal | undefined = !kept ? "missing" : !kept.source ? "no_source" : !kept.previous ? "none_kept" : undefined;
+      if (why) refuse(409, `the roster row ${profile.agentKey} ${RESTORE_REFUSAL[why]}; nothing was removed`, "NO_TOKEN_TO_RESTORE");
+    }
     const [s] = await db.select().from(stations).where(tenantScope(stations, tenantId, eq(stations.id, profile.target.station_id)));
     const station: StationFacts = { id: profile.target.station_id, nodeId: profile.target.node_id, stationKey: s?.stationKey ?? "",
       principalId: profile.occupantPrincipalId, ownerPrincipalId: profile.ownerPrincipalId, occupancyEpoch: profile.occupancyEpoch,
@@ -535,8 +565,16 @@ export function removeBenchStage(userId: string, tenantId: string, name: string)
     await reloadStageProfiles();
     const fileStillDeclares = installedFileCheckpointProfiles()
       .some((p) => p.target.tenant_id === tenantId && (p.coordinatorProfileId ?? p.profileKey) === name);
+    const restored = opts.restoreToken ? (await restorePreviousToken(tenantId, profile.agentKey)).ok : false;
+    const key = profile.agentKey;
     return { status: 200, body: { removed: name, otherStagesRepinned: repinned, fileStillDeclares,
-      nextSteps: [`The roster row ${profile.agentKey} is kept; remove it with fleet bridge rm ${profile.agentKey} if the agent should stop claiming.`,
+      ...(opts.restoreToken ? { tokenRestored: restored } : {}),
+      nextSteps: [
+        restored ? `The roster row ${key} claims with its previous token again.`
+          : `The roster row ${key} is kept; remove it with fleet bridge rm ${key} if the agent should stop claiming.`,
+        ...(opts.restoreToken && !restored ? [`The roster row ${key}'s previous token was forgotten in the meantime (its first claim on station-plane sign-in succeeded); it keeps that sign-in.`] : []),
+        ...(!opts.restoreToken && kept?.source && kept.previous
+          ? [`The roster row ${key} still keeps the claim token it had before the stage switched it; fleet bridge restore-token ${key} returns it to that token.`] : []),
         ...(fileStillDeclares ? ["The legacy profile file still declares this stage; remove it there too, or it is served from the file again after its node registry matches."] : [])] } };
   });
 }
@@ -552,18 +590,21 @@ export async function listBenchStages(tenantId: string): Promise<{ stages: Bench
   await Promise.all([...nodeIds].map(async (id) => answers.set(id, await nodeRegistryStatus(id))));
   const out = [
     ...stages.map((s) => view(s.profile, s.row.origin === "file" ? "file" : "fleet", s.row.stageId, answers.get(s.profile.target.node_id),
-      s.row.keepBench)),
+      s.row.keepBench, s.row.allowUnchanged)),
     ...fileOnly.map((p) => view(p, "file-only", null, answers.get(p.target.node_id))),
   ];
   out.sort((a, b) => a.name.localeCompare(b.name));
   return { stages: out };
 }
 
-/** For the doctor: the stage's pinned profile, from the table or the file. */
+/** For the doctor: the stage's pinned profile, from the table or the file, and its one merged policy. */
 export async function stageProfile(tenantId: string, name: string):
-  Promise<{ profile: CheckpointProfile; origin: string; stageId: string | null } | undefined> {
-  const stored = await readStage(tenantId, name);
-  if (stored) return { profile: stored.profile, origin: stored.row.origin, stageId: stored.row.stageId };
+  Promise<{ profile: CheckpointProfile; origin: string; stageId: string | null; policy: MergedStagePolicy } | undefined> {
+  const stages = await readStages(tenantId);
+  const stored = stages.find((s) => s.row.name === name);
+  if (stored) return { profile: stored.profile, origin: stored.row.origin, stageId: stored.row.stageId,
+    policy: mergedStagePolicy({ name, profile: stored.profile, allowUnchanged: stored.row.allowUnchanged, stageId: stored.row.stageId }, stages) };
   const file = installedFileCheckpointProfiles().find((p) => p.target.tenant_id === tenantId && (p.coordinatorProfileId ?? p.profileKey) === name);
-  return file ? { profile: file, origin: "file-only", stageId: null } : undefined;
+  return file ? { profile: file, origin: "file-only", stageId: null,
+    policy: mergedStagePolicy({ name, profile: file, allowUnchanged: false, stageId: null }, stages) } : undefined;
 }

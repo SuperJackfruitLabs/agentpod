@@ -161,6 +161,22 @@ turns it off and drops the default; `--no-default-repo` removes the default only
   exists. Reclaim the bench (`bench workspace reclaim`), then a new claim starts
   a new one. A name the registry does not serve is refused the same way.
 
+**One policy per board stage.** A bench stage is one station serving one board,
+so a board stage staffed by several agents is several bench stages. They share
+one policy on the board. `stage add`, `stage set` and `doctor` print it merged
+over every stage registered against the same SuperPipeline stage (the same board
+and `--stage-id`): `executors` names each stage's agent and station, and the reply's
+`policyStages` names the stages. Anything else they disagree on (repositories,
+node, reporter, `allowUnchanged`) is named in `policyConflicts`, since one policy
+holds one value. `--allow-unchanged` on `add` or `set` prints `allowUnchanged:
+true`, so a stage whose work makes no commit (reproduce a bug, verify a commit)
+settles rather than being refused `settlement.unchanged`; it is stored per stage
+(`bench_stages.allow_unchanged`, migration 0143). The doctor reads the board's
+stored stage with the stage agent's own credential and names each difference from
+the merged policy (`stage: board policy`); reading a board needs SuperPipeline's
+`read` scope, and without it the line is a WARN to compare by hand. No route
+writes the policy to the board yet.
+
 **What stays manual**, printed by `stage add` and `doctor`:
 
 - Accounts: the agent principal exists and occupies the station, and its grant
@@ -183,6 +199,28 @@ update` installs the newest *release*, not `main`, so the verbs reach a node onl
 that contains them is published. Until then, a node built from source has them; one updated from
 releases does not.
 
+**The agent's sign-in.** The stage's roster row is the row that already claims
+the board's ordinary cards, and a stage needs it on station-plane sign-in (the
+station occupant's own grant, exchanged per request). `stage add` creates the row
+that way or switches a token row to it, and checks that first, before the Node or
+the roster is touched: the occupant, the organization, and a trial exchange of the
+occupant's grant at this Hub's audience. A grant missing `claim` or `run` refuses
+the whole `add` with `ROSTER_SWITCH_REFUSED`, naming the scope, and nothing
+changes. The roster changes only after the Node serves the stage.
+
+- `fleet bridge switch-check` (`GET /api/admin/bridge/agents/switch-check`) runs
+  the same checks over every token row in the workspace and reports which would
+  pass, without writing anything. Read it before setting stages up on a working
+  board.
+- A switched row keeps its claim token aside, encrypted as before
+  (`bridge_agents.previous_token_encrypted`, migration 0142), until its first claim
+  on the new sign-in is accepted; the `add` reply names it as `rosterSwitched`.
+  Until then `fleet bridge restore-token KEY`
+  (`POST /api/admin/bridge/agents/:key/restore-token`), or
+  `fleet bench stage rm NAME --restore-token`, returns the row to that token with
+  no new one. After it, both
+  are refused (`NO_TOKEN_TO_RESTORE`), and going back needs a new `spa_` token.
+
 The routes behind the verbs, all under the admin guard:
 
 | Route | Verb |
@@ -190,8 +228,8 @@ The routes behind the verbs, all under the admin guard:
 | `GET /api/admin/bench/stages` | `fleet bench stage list` |
 | `POST /api/admin/bench/stages` | `fleet bench stage add` |
 | `PATCH /api/admin/bench/stages/:name` | `fleet bench stage set` |
-| `DELETE /api/admin/bench/stages/:name` | `fleet bench stage rm` |
-| `GET /api/admin/bench/doctor` | `fleet bench doctor` (`?stage=` or `?station=`) |
+| `DELETE /api/admin/bench/stages/:name` | `fleet bench stage rm` (`?restoreToken=true` with `--restore-token`) |
+| `GET /api/admin/bench/doctor` | `fleet bench doctor` (`?stage=`, or `?station=` with `&execution=remote&benchNode=` for a remote stage to be) |
 
 ### When a card's bench is cleared
 

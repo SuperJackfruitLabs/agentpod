@@ -23,7 +23,7 @@
 
 import { createHash } from "node:crypto";
 
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { db } from "../../db/drizzle";
 import { bridgeAgents, type BridgeAgentRow } from "../../db/schema/bridge";
@@ -72,6 +72,11 @@ export interface BridgeAgentView {
   enabled: boolean;
   hasToken: boolean;
   hasMcpToken: boolean;
+  /**
+   * Whether the row keeps the claim token it held before it switched to a credential source, which
+   * `fleet bridge restore-token` returns it to. Cleared by the first claim the source makes.
+   */
+  keepsPreviousToken: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -90,6 +95,8 @@ export interface BridgeAgentSecrets {
   profileKey: string | null;
   token: string;
   mcpToken: string | null;
+  /** A source row that still keeps its old claim token: its first successful claim forgets it. */
+  keepsPreviousToken?: boolean;
   /**
    * What the reconciler compares to decide a running loop must be rebuilt.
    *
@@ -186,6 +193,7 @@ export async function listBridgeAgents(
     hasMcpToken: Boolean(
       agent.mcpTokenEncrypted && agent.mcpTokenEncrypted.length > 0,
     ),
+    keepsPreviousToken: Boolean(agent.previousTokenEncrypted),
     createdAt: agent.createdAt,
     updatedAt: agent.updatedAt,
   }));
@@ -261,6 +269,9 @@ export async function readBridgeRoster(
         mcpToken: agent.mcpTokenEncrypted
           ? await decrypt(agent.mcpTokenEncrypted)
           : null,
+        ...(agent.credentialSource && agent.previousTokenEncrypted
+          ? { keepsPreviousToken: true }
+          : {}),
         revision: revisionOf(agent),
         updatedAt: agent.updatedAt,
       });
@@ -413,8 +424,12 @@ export async function updateBridgeAgent(
         undefined,
       );
     }
-    // The claim token goes; the run-only MCP token stays. It is the harness's, not the bridge's:
-    // dropping it here was what left an upgraded agent with no board tools on ordinary cards.
+    // The claim token stops being spent; the run-only MCP token stays. It is the harness's, not
+    // the bridge's: dropping it here was what left an upgraded agent with no board tools on
+    // ordinary cards. A row switching from its token keeps that token's ciphertext aside, so the
+    // switch can be undone with no new token until the source's first claim succeeds.
+    if (!current.credentialSource && current.tokenEncrypted.length > 0)
+      set.previousTokenEncrypted = current.tokenEncrypted;
     set.tokenEncrypted = "";
   } else if (current.credentialSource && !patch.token?.startsWith("spa_"))
     throw new BridgeRosterRefusal(
@@ -432,8 +447,11 @@ export async function updateBridgeAgent(
     set.maxConcurrency = patch.maxConcurrency;
   if (patch.profileKey !== undefined) set.profileKey = patch.profileKey;
   if (patch.enabled !== undefined) set.enabled = patch.enabled;
-  if (patch.token !== undefined)
+  if (patch.token !== undefined) {
     set.tokenEncrypted = await encrypt(patch.token);
+    // A new token supersedes the one kept aside.
+    set.previousTokenEncrypted = null;
+  }
   if (patch.mcpToken !== undefined) {
     set.mcpTokenEncrypted = patch.mcpToken
       ? await encrypt(patch.mcpToken)
@@ -453,6 +471,96 @@ export async function updateBridgeAgent(
     }
   }
   return done.length > 0;
+}
+
+/**
+ * A credential to READ the row's board with, for the bench doctor: the row's own claim token, or
+ * for a source row the occupant's grant, exchanged when asked and verified, exactly as a board
+ * request spends it. Nothing else is decrypted, and nothing is stored or logged. Undefined when
+ * there is no such row.
+ */
+export async function boardReadCredential(
+  tenantId: string,
+  key: string,
+): Promise<{ token: string } | { credential: () => Promise<string> } | undefined> {
+  const [row] = await db
+    .select({ tokenEncrypted: bridgeAgents.tokenEncrypted, credentialSource: bridgeAgents.credentialSource })
+    .from(bridgeAgents)
+    .where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, key)))
+    .limit(1);
+  if (!row) return undefined;
+  if (!row.credentialSource) return { token: await decrypt(row.tokenEncrypted) };
+  const source = parseDeploymentCredentialSource(row.credentialSource);
+  const cfg = orgPlane();
+  const verifier = createPlaneVerifier({ issuer: cfg.issuer, jwksUrl: cfg.jwksUrl, audience: source.audience, product: "superpipeline" });
+  return {
+    credential: async () => {
+      const issued = await orgPlaneClient().agentToken(source.principalId, source.audience);
+      if (!(await verifier.verify(issued.accessToken))) throw new Error("the exchanged grant did not verify");
+      return issued.accessToken;
+    },
+  };
+}
+
+/** Why a kept claim token could not be restored. */
+export type RestoreTokenRefusal = "missing" | "no_source" | "none_kept";
+
+/**
+ * Undo a switch to a credential source: the row spends the claim token it held before again, and
+ * the source is dropped. Needs no new token, and is possible only while the token is kept, that is
+ * until the source's first successful claim. The ciphertext moves back as it is; nothing here
+ * decrypts it.
+ */
+export async function restorePreviousToken(
+  tenantId: string,
+  key: string,
+): Promise<{ ok: true } | { ok: false; reason: RestoreTokenRefusal }> {
+  const [current] = await db
+    .select()
+    .from(bridgeAgents)
+    .where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, key)))
+    .limit(1);
+  if (!current) return { ok: false, reason: "missing" };
+  if (!current.credentialSource) return { ok: false, reason: "no_source" };
+  if (!current.previousTokenEncrypted) return { ok: false, reason: "none_kept" };
+  const done = await db
+    .update(bridgeAgents)
+    .set({
+      credentialSource: null,
+      tokenEncrypted: current.previousTokenEncrypted,
+      previousTokenEncrypted: null,
+      updatedAt: new Date(),
+    })
+    // Only the row as read: a first claim that forgot the token in between wins.
+    .where(
+      and(
+        eq(bridgeAgents.tenantId, tenantId),
+        eq(bridgeAgents.key, key),
+        isNotNull(bridgeAgents.previousTokenEncrypted),
+      ),
+    )
+    .returning({ key: bridgeAgents.key });
+  if (done.length === 0) return { ok: false, reason: "none_kept" };
+  void notifyRosterChanged(tenantId, current.stationId);
+  return { ok: true };
+}
+
+/**
+ * The source's first claim succeeded: the kept claim token is no longer the way back. Only on a
+ * row that still has a source, and without moving `updatedAt` or the revision, so the running loop
+ * is not restarted for it.
+ */
+export async function forgetPreviousToken(tenantId: string, key: string): Promise<void> {
+  await db
+    .update(bridgeAgents)
+    .set({ previousTokenEncrypted: null })
+    .where(
+      and(
+        eq(bridgeAgents.tenantId, tenantId),
+        eq(bridgeAgents.key, key),
+        isNotNull(bridgeAgents.credentialSource),
+      ),
+    );
 }
 
 export async function deleteBridgeAgent(
@@ -591,6 +699,69 @@ export async function resolveCredentialSourceRequest(
     organizationId: tenant.externalId,
     audience,
   };
+}
+
+/**
+ * Whether a station's roster row could switch to station-plane sign-in now: the source the hub
+ * would derive for it, and every admission check `fleet bridge set --credential-source
+ * station-plane` runs, the trial exchange included. Writes nothing; the exchanged grant is
+ * verified and dropped. The refusal is the operator sentence the switch itself would give.
+ */
+export async function checkStationPlaneSwitch(
+  tenantId: string,
+  stationId: string,
+): Promise<{ ok: true; source: BridgeCredentialSource } | { ok: false; error: string }> {
+  try {
+    const source = await resolveCredentialSourceRequest(tenantId, stationId, {
+      version: 1,
+      kind: "station-plane",
+    });
+    if (!source) return { ok: false, error: "Station-plane source: none could be derived" };
+    await validateCredentialInput(tenantId, stationId, source, undefined);
+    return { ok: true, source };
+  } catch (err) {
+    if (err instanceof BridgeRosterRefusal) return { ok: false, error: err.message };
+    throw err;
+  }
+}
+
+/** One token row, and whether it would pass a switch to station-plane sign-in now. */
+export interface StationPlaneSwitchCheck {
+  key: string;
+  boardId: string;
+  stationId: string;
+  enabled: boolean;
+  wouldPass: boolean;
+  /** Why it would not pass: the refusal the switch would give. */
+  detail?: string;
+}
+
+/**
+ * Every row in the workspace that still claims with a token, each checked as a switch to
+ * station-plane sign-in would check it (`checkStationPlaneSwitch`). Read-only: the report to read
+ * before `fleet bench stage add` switches a working board's agents.
+ */
+export async function stationPlaneSwitchReport(
+  tenantId: string,
+): Promise<StationPlaneSwitchCheck[]> {
+  const rows = await db
+    .select()
+    .from(bridgeAgents)
+    .where(and(eq(bridgeAgents.tenantId, tenantId), isNull(bridgeAgents.credentialSource)))
+    .orderBy(asc(bridgeAgents.key));
+  const out: StationPlaneSwitchCheck[] = [];
+  for (const row of rows) {
+    const check = await checkStationPlaneSwitch(tenantId, row.stationId);
+    out.push({
+      key: row.key,
+      boardId: row.boardId,
+      stationId: row.stationId,
+      enabled: row.enabled,
+      wouldPass: check.ok,
+      ...(check.ok ? {} : { detail: check.error }),
+    });
+  }
+  return out;
 }
 
 /** What an operator does about each refusal of a trial exchange. */

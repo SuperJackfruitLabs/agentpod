@@ -10,6 +10,34 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Added
+
+- `fleet bridge switch-check` lists every roster row that still claims with a token and whether a
+  switch to station-plane sign-in would pass now, trial exchange included. It changes nothing.
+- `fleet bridge restore-token KEY` and `fleet bench stage rm NAME --restore-token` undo a switch to
+  station-plane sign-in with no new token, until the row's first claim on the new sign-in.
+- `fleet bench stage add|set --allow-unchanged` prints the stage's policy with `allowUnchanged:
+  true`, so a stage whose work makes no commit settles (migration 0143).
+- `fleet bench doctor NAME` compares the board's stored policy with the one the hub expects and
+  names each difference (`stage: board policy`). It reads the board with the stage agent's own
+  credential, which needs SuperPipeline's `read` scope; without it the line is a warning.
+- `fleet bench doctor --station S --execution remote --bench-node N` checks a station for a remote
+  stage before the stage exists: the placement `stage add` would refuse, the Hermes preflight on
+  the station's node, and the registry and bench daemon on `N`.
+
+### Changed
+
+- `fleet bench stage add` checks the switch of the stage's roster row to station-plane sign-in
+  before anything is written, and refuses with `ROSTER_SWITCH_REFUSED`, naming a missing `claim`
+  or `run` scope, when the occupant's grant could not be spent. The row is switched only after the
+  node serves the stage, and keeps its claim token, encrypted, until its first accepted claim
+  (migration 0142).
+- The policy `fleet bench stage add`, `set` and `doctor` print is one policy for every stage
+  registered against the same board stage (same board and `--stage-id`): its `executors` names
+  every agent and station, and `policyConflicts` names any other field the stages disagree on.
+- `fleet bench doctor --station S` reports a token roster row as the row `stage add` will switch,
+  with the switch's trial exchange, instead of failing `roster: credential source`.
+
 ## v0.1.138 — 2026-12-01
 
 ### Added

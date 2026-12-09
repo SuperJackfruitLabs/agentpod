@@ -61,7 +61,7 @@ var adminCommands = []clidoc.Command{
 	{
 		Path: "bridge", Group: "Administration",
 		Summary:  "The board roster: which agent claims from which board.",
-		Synopsis: "fleet bridge <list|add|set|rm|related-work|checkpoint-attempts|checkpoint-settle|checkpoint-detached> ...",
+		Synopsis: "fleet bridge <list|add|set|rm|switch-check|restore-token|related-work|checkpoint-attempts|checkpoint-settle|checkpoint-detached> ...",
 		Help:     BridgeUsage,
 		Detail: "This table is the gate on an agent doing anything at all: a staffed, online agent " +
 			"claims no card until a row points it at a board. No verb here prints a credential. " +
@@ -100,7 +100,9 @@ var adminCommands = []clidoc.Command{
 			"`--credential-source station-plane` gives a token row a plane credential source in place: the hub " +
 			"exchanges the agent's own identity for a short-lived grant on each board request and drops the stored " +
 			"claim token. A run-scoped `--mcp-token`, the harness's own board tools, is kept or can be set on the " +
-			"source row. The principal must occupy the row's station (any harness) and be an agent of the workspace's organization, " +
+			"source row. The token row's claim token is kept aside, encrypted, until the first claim on the source succeeds; " +
+			"until then `fleet bridge restore-token KEY` undoes the switch. " +
+			"The principal must occupy the row's station (any harness) and be an agent of the workspace's organization, " +
 			"and the audience must be the hub's own SuperPipeline origin (`SUPERPIPELINE_BASE_URL`); anything else " +
 			"is refused; with none of `--principal`, `--organization` and `--audience` the hub fills them in. " +
 			"`--credential-source none` returns the row to a token and needs `--token`.",
@@ -120,6 +122,28 @@ var adminCommands = []clidoc.Command{
 	{
 		Path: "bridge rm", Summary: "Remove a roster row.", Synopsis: "fleet bridge rm KEY",
 		Args: []clidoc.Arg{{Name: "KEY", Meaning: "the roster key"}}, Example: "fleet bridge rm reviewer",
+	},
+	{
+		Path: "bridge switch-check", Summary: "Which token rows would pass a switch to station-plane sign-in now.",
+		Synopsis: "fleet bridge switch-check",
+		Detail: "Read-only. For every roster row that still claims with a token, the checks a switch to station-plane " +
+			"sign-in runs (`fleet bridge set KEY --credential-source station-plane`, or `fleet bench stage add` on that " +
+			"row's board and station): the station's occupant, the workspace's organization, the occupant as an agent " +
+			"principal, and a trial exchange of its grant at this hub's audience, which must carry the `claim` and `run` " +
+			"scopes. Each row reports `wouldPass`, and when not, the refusal the switch would give. Nothing is written; the " +
+			"exchanged grant is verified and dropped.",
+		Example: "fleet bridge switch-check",
+	},
+	{
+		Path: "bridge restore-token", Summary: "Undo a switch to station-plane sign-in, back to the row's previous claim token.",
+		Synopsis: "fleet bridge restore-token KEY",
+		Detail: "A token row switched to a credential source (by `fleet bridge set --credential-source station-plane` or " +
+			"`fleet bench stage add`) keeps its claim token, encrypted as before, until its first claim on the source is " +
+			"accepted. Until then this returns the row to that token and drops the source, with no new token. After it, or " +
+			"for a row that never had a token, it is refused (409 `NO_TOKEN_TO_RESTORE`): set a new one with " +
+			"`fleet bridge set KEY --credential-source none --token spa_…`. No token is sent or printed.",
+		Args:    []clidoc.Arg{{Name: "KEY", Meaning: "the roster key"}},
+		Example: "fleet bridge restore-token reviewer",
 	},
 	{
 		Path: "bridge related-work", Summary: "Switch a board's Related prior work section on or off.",
@@ -203,10 +227,15 @@ var adminCommands = []clidoc.Command{
 			"                     --worker PATH [--worker-arg A ...] [--env K=V ...] [--launch registered-v1|grouped]\n" +
 			"                     | --execution remote --bench-node NODE\n" +
 			"                     [--cards-choose [--default-repo N ...]]\n" +
-			"                     [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench]",
-		Detail: "In order, each step idempotent and each refusal naming the step: the station's roster row for the board " +
-			"(created as a `station-plane` source row, or upgraded to one); the node's registry profile (written atomically " +
-			"and reloaded; a refused change writes nothing); the hub's checkpoint profile, built from the station, the roster, " +
+			"                     [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench] [--allow-unchanged]",
+		Detail: "First, before anything is written, the station's roster row for the board is checked: a row to create, or a " +
+			"token row to switch to station-plane sign-in, must pass the switch's checks now, a trial exchange of the occupant's " +
+			"grant included, or the whole add is refused (409 `ROSTER_SWITCH_REFUSED`, naming any missing `claim` or `run` " +
+			"scope). A switched row claims every card on its board that way, so `fleet bridge switch-check` lists every token " +
+			"row and whether it would pass. Then, each step idempotent and each refusal naming the step: the node's registry " +
+			"profile (written atomically and reloaded; a refused change writes nothing); the roster row (created as a " +
+			"`station-plane` source row, or switched to one, its token kept aside until its first claim on the source: the " +
+			"reply's `rosterSwitched` names it, and `fleet bridge restore-token KEY` undoes it); the hub's checkpoint profile, built from the station, the roster, " +
 			"the hub's own service grant (the reporter) and the node's reply. Other stages on the same node are re-pinned to " +
 			"the node's new digest in the same write. `--repo` is the stage's allow-list: a claim's policy names exactly these " +
 			"repositories, unless `--cards-choose`: then each card chooses a subset of them in SuperPipeline, the hub's " +
@@ -214,7 +243,13 @@ var adminCommands = []clidoc.Command{
 			"with only its choice. `--default-repo` (repeatable) is what a card that names none gets; it must hold " +
 			"`--checkpoint-repo` unless it is one repository. A card's choice is fixed once its bench exists. The reply " +
 			"prints the stage's policy under the SuperPipeline stage field it goes in: `checkpointPolicy`, or with " +
-			"`--cards-choose` `cardCheckpointPolicy`, and the steps still manual. " +
+			"`--cards-choose` `cardCheckpointPolicy`, and the steps still manual. That policy is one for every stage " +
+			"registered against the same SuperPipeline stage (the same board and `--stage-id`): its `executors` names each " +
+			"stage's agent and station, and the reply's `policyStages` names the stages. Where they disagree on anything else " +
+			"(repositories, node, reporter, `allowUnchanged`) the reply's `policyConflicts` names each field and value, since " +
+			"one policy holds one. `--allow-unchanged` prints `allowUnchanged: true`, so a stage whose work makes no commit " +
+			"(reproduce a bug, verify a commit) settles rather than being refused `unchanged`. No route writes the policy to " +
+			"the board yet: a person sets it there. " +
 			"`--source-tenant` is needed only for the workspace's first stage. A stage is `one-shot` by default: the bench " +
 			"host's node runs `--worker` as one task. `--execution remote --bench-node NODE` instead has the station's agent, " +
 			"which must be Hermes, work in the card's bench from its own node over SSH; the registry profile is written on " +
@@ -241,6 +276,7 @@ var adminCommands = []clidoc.Command{
 			{Name: "bridge-key", Arg: "K"},
 			{Name: "repin"},
 			{Name: "keep-bench"},
+			{Name: "allow-unchanged"},
 			{Name: "cards-choose"},
 			{Name: "default-repo", Arg: "N", Repeatable: true},
 		},
@@ -254,7 +290,8 @@ var adminCommands = []clidoc.Command{
 			"                     [--worker PATH [--worker-arg A ...] [--env K=V ...] [--launch L]]\n" +
 			"                     [--execution one-shot|remote] [--bench-node NODE]\n" +
 			"                     [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]\n" +
-			"                     [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]",
+			"                     [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]\n" +
+			"                     [--allow-unchanged[=false]]",
 		Detail: "Fields not given keep their value on the node and in the hub. `--board` moves the stage and its roster row to " +
 			"another board in one write. `--repo` replaces the whole allow-list. `--cards-choose` lets each card choose " +
 			"from it and `--cards-choose=false` stops that (and drops the default); `--default-repo` replaces the default " +
@@ -267,8 +304,9 @@ var adminCommands = []clidoc.Command{
 			"the existing stale-owner path. Also takes over a stage still loaded from the legacy profile file. " +
 			"A card keeps its bench from stage to stage and across review bounces; the hub clears it (its tree and quota) " +
 			"once the card is done, cancelled or dormant (`BENCH_DORMANT_AFTER_HOURS`, 72 by default). `--keep-bench` " +
-			"means the hub never clears this stage's benches, and `--keep-bench=false` returns to the default. The reply's `changed` names each pin " +
-			"the write changed, and `keepBench` when it flipped, each with its value before and after; its policy is " +
+			"means the hub never clears this stage's benches, and `--keep-bench=false` returns to the default. `--allow-unchanged` and " +
+			"`--allow-unchanged=false` turn the printed policy's `allowUnchanged` on and off. The reply's `changed` names each pin " +
+			"the write changed, and `keepBench` or `allowUnchanged` when it flipped, each with its value before and after; its policy is " +
 			"printed as `checkpointPolicy` or, for a stage whose cards choose, `cardCheckpointPolicy`.",
 		Args:     []clidoc.Arg{{Name: "NAME", Meaning: "the stage's name"}},
 		Handlers: []string{"fleetBenchStage"},
@@ -284,6 +322,7 @@ var adminCommands = []clidoc.Command{
 			{Name: "repin"},
 			{Name: "refresh"},
 			{Name: "keep-bench"},
+			{Name: "allow-unchanged"},
 			{Name: "cards-choose"},
 			{Name: "default-repo", Arg: "N", Repeatable: true},
 			{Name: "no-default-repo"},
@@ -292,30 +331,44 @@ var adminCommands = []clidoc.Command{
 	},
 	{
 		Path: "bench stage rm", Summary: "Remove a stage from its node's registry and from the hub.",
-		Synopsis: "fleet bench stage rm NAME",
-		Detail:   "The roster row is kept (`fleet bridge rm KEY` removes it). A node that no longer has the profile is not an error.",
+		Synopsis: "fleet bench stage rm NAME [--restore-token]",
+		Detail: "The roster row is kept (`fleet bridge rm KEY` removes it). A node that no longer has the profile is not an error. " +
+			"`--restore-token` also returns the row to the claim token it held before `add` switched it to station-plane " +
+			"sign-in, while the row still keeps it (until its first claim on the source); otherwise it is refused before " +
+			"anything is removed (409 `NO_TOKEN_TO_RESTORE`).",
 		Args:     []clidoc.Arg{{Name: "NAME", Meaning: "the stage's name"}},
+		Handlers: []string{"fleetBenchStage"},
+		Flags:    []clidoc.Flag{{Name: "restore-token"}},
 		Example:  "fleet bench stage rm review",
 	},
 	{
 		Path: "bench doctor", Summary: "Check everything a stage needs before its first card.",
-		Synopsis: "fleet bench doctor NAME | --station S [--json]",
+		Synopsis: "fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]",
 		Detail: "One PASS or FAIL line per check, each failure with its next step: this hub's coordinator flag, control pair " +
 			"and SuperPipeline audience; the station's occupant and node; the node's registry (configured, valid), benchd " +
 			"(reachable, managed, free space on its data and state volumes), the worker's and node's pinned digests against " +
 			"the installed bytes; the roster row, its credential source, a trial exchange of the agent's grant (`claim` and " +
 			"`run`), the run-only MCP token and the owner's dispatch grant; the hub's service grant (`checkpoints:submit` and " +
-			"`checkpoints:read`); and, for a stage, the hub's pins, the node's served target and its SuperPipeline stage id. " +
+			"`checkpoints:read`); and, for a stage, the hub's pins, the node's served target and its SuperPipeline stage id, " +
+			"whether the stages registered against that SuperPipeline stage agree on one policy (`stage: one policy`), and the " +
+			"board's stored policy against that one, each difference named (`stage: board policy`; read with the stage agent's " +
+			"own credential, which needs SuperPipeline's `read` scope, a WARN line when it cannot read the board). " +
 			"For a remote stage, the station's Hermes as its own node sees it (`station:` lines: terminal backend, credential " +
 			"files, the agentpod-live plugin, the ACP and MCP extras, and a model credential, named but never shown, which is " +
 			"a WARN line when none is found). " +
 			"A stage with no stage id (one adopted from the profile file) is a WARN line naming `--stage-id`, not a failure. " +
+			"`--station S` checks a station before its stage exists. Its token roster row is not a failure there: it is " +
+			"reported as the row `stage add` will switch to station-plane sign-in, with the result of the switch's trial " +
+			"exchange. With `--execution remote --bench-node NODE` it checks the station for a remote stage: what `stage add` " +
+			"would refuse about the placement (`remote:` lines: NODE in this workspace and advertising " +
+			"`bench.remote.credential`, the station's node advertising `bench.remote.attach`, a Hermes station), the Hermes " +
+			"preflight on the station's own node, and the registry and benchd checks on NODE. " +
 			"Then the steps no verb takes (Accounts and SuperPipeline) and the stage's policy, under the SuperPipeline " +
 			"stage field it goes in: `checkpointPolicy`, or `cardCheckpointPolicy` for a stage whose cards choose. Changes nothing. " +
 			"Exits 1 when a check failed.",
 		Args:     []clidoc.Arg{{Name: "NAME", Meaning: "a stage name; or give --station for a station with no stage yet"}},
 		Handlers: []string{"fleetBenchDoctor"},
-		Flags:    []clidoc.Flag{{Name: "station", Arg: "S"}, {Name: "json"}},
+		Flags:    []clidoc.Flag{{Name: "station", Arg: "S"}, {Name: "execution", Arg: "remote"}, {Name: "bench-node", Arg: "NODE"}, {Name: "json"}},
 		Exit:     "0 when every check passed, 1 when one failed, 2 for a usage error.",
 		Example:  "fleet bench doctor review",
 	},

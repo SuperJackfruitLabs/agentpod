@@ -33,6 +33,8 @@ import {
   createBridgeAgent,
   deleteBridgeAgent,
   listBridgeAgents,
+  restorePreviousToken,
+  stationPlaneSwitchReport,
   updateBridgeAgent,
 } from "../services/bridge";
 
@@ -155,6 +157,30 @@ export const adminBridgeAgentsRouter = new Hono()
   .get("/", async (c) => {
     const tenantId = resolveTenantId(c);
     return c.json({ agents: await listBridgeAgents(tenantId) });
+  })
+
+  // Read-only: every row still claiming with a token, and whether a switch to station-plane sign-in
+  // (what `fleet bench stage add` does to its row) would pass now, trial exchange included.
+  .get("/switch-check", async (c) => {
+    const rows = await stationPlaneSwitchReport(resolveTenantId(c));
+    return c.json({ rows, wouldPass: rows.filter((r) => r.wouldPass).length, wouldFail: rows.filter((r) => !r.wouldPass).length });
+  })
+
+  // Undo a switch to station-plane sign-in while the row still keeps its previous claim token
+  // (until the source's first accepted claim). No token travels in either direction.
+  .post("/:key/restore-token", async (c) => {
+    const tenantId = resolveTenantId(c);
+    const key = c.req.param("key");
+    const done = await restorePreviousToken(tenantId, key);
+    if (!done.ok) {
+      if (done.reason === "missing") return c.json({ error: "no such agent" }, 404);
+      return c.json({ error: done.reason === "no_source"
+        ? "this row already claims with a token"
+        : "this row keeps no previous claim token: its first claim on its credential source succeeded, or it never had one; set a new one with --credential-source none --token spa_…",
+      code: "NO_TOKEN_TO_RESTORE" }, 409);
+    }
+    const agent = (await listBridgeAgents(tenantId)).find((a) => a.key === key);
+    return c.json({ agent, restored: true });
   })
 
   .post("/", zValidator("json", createSchema), async (c) => {

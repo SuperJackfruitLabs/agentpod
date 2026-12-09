@@ -37,6 +37,8 @@ export {
   deleteBridgeAgent,
   listBridgeAgents,
   readBridgeRoster,
+  restorePreviousToken,
+  stationPlaneSwitchReport,
   updateBridgeAgent,
 } from "./roster";
 export { BridgeRosterRefusal } from "./credential-audience";

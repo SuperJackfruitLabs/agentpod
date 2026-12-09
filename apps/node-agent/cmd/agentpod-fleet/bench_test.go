@@ -261,3 +261,111 @@ func TestBenchDoctorNamesTheCardPolicyField(t *testing.T) {
 		t.Errorf("a card stage's policy was named checkpointPolicy:\n%s", out)
 	}
 }
+
+// TestBenchStageRmRestoreToken: --restore-token asks the hub to restore the stage's roster row's
+// previous claim token in the same DELETE; without it the DELETE is unchanged. It is refused on add and set.
+func TestBenchStageRmRestoreToken(t *testing.T) {
+	bin := build(t)
+	rec := &recorded{}
+	srv := rec.server(t, `{"removed":"review"}`)
+	env := []string{"AGENTPOD_HUB=" + srv.URL, "AGENTPOD_TOKEN=" + jwtish("prn_operator", "human")}
+	for _, c := range []struct{ flag, query string }{{"", ""}, {"--restore-token", "restoreToken=true"}} {
+		cmd := []string{"bench", "stage", "rm", "review"}
+		if c.flag != "" {
+			cmd = append(cmd, c.flag)
+		}
+		if _, code := run(t, bin, env, cmd...); code != 0 {
+			t.Fatalf("%q: exit = %d", c.flag, code)
+		}
+		if method, path, query, _, _ := rec.snapshot(); method != http.MethodDelete || path != "/api/admin/bench/stages/review" || query != c.query {
+			t.Errorf("%q: %s %s?%s", c.flag, method, path, query)
+		}
+	}
+	_, _, _, _, before := rec.snapshot()
+	for _, args := range [][]string{{"bench", "stage", "set", "review", "--restore-token"}, {"bench", "stage", "rm", "--restore-token"}} {
+		if _, code := run(t, bin, env, args...); code != 2 {
+			t.Errorf("%v: exit = %d, want 2", args, code)
+		}
+	}
+	if _, _, _, _, calls := rec.snapshot(); calls != before {
+		t.Errorf("a refused invocation reached the hub")
+	}
+}
+
+// TestBridgeSwitchCheckAndRestoreToken: switch-check is a read; restore-token is a POST naming the
+// row and carrying no token.
+func TestBridgeSwitchCheckAndRestoreToken(t *testing.T) {
+	bin := build(t)
+	rec := &recorded{}
+	srv := rec.server(t, `{"rows":[]}`)
+	env := []string{"AGENTPOD_HUB=" + srv.URL, "AGENTPOD_TOKEN=" + jwtish("prn_operator", "human")}
+	if _, code := run(t, bin, env, "bridge", "switch-check"); code != 0 {
+		t.Fatalf("switch-check: exit = %d", code)
+	}
+	if method, path, _, _, _ := rec.snapshot(); method != http.MethodGet || path != "/api/admin/bridge/agents/switch-check" {
+		t.Errorf("switch-check called %s %s", method, path)
+	}
+	if _, code := run(t, bin, env, "bridge", "restore-token", "reviewer"); code != 0 {
+		t.Fatalf("restore-token: exit = %d", code)
+	}
+	if method, path, _, body, _ := rec.snapshot(); method != http.MethodPost || path != "/api/admin/bridge/agents/reviewer/restore-token" || len(body) != 0 {
+		t.Errorf("restore-token called %s %s with %v", method, path, body)
+	}
+	if _, code := run(t, bin, env, "bridge", "restore-token"); code != 2 {
+		t.Errorf("restore-token with no KEY: exit = %d, want 2", code)
+	}
+}
+
+// TestBenchDoctorStationForARemoteStage: --station S --execution remote --bench-node N asks the hub
+// about the stage the station will serve; the two flags travel together, only with --station.
+func TestBenchDoctorStationForARemoteStage(t *testing.T) {
+	bin := build(t)
+	rec := &recorded{}
+	srv := rec.server(t, `{"ok":true,"checks":[],"manual":[]}`)
+	env := []string{"AGENTPOD_HUB=" + srv.URL, "AGENTPOD_TOKEN=" + jwtish("prn_operator", "human")}
+	if out, code := run(t, bin, env, "bench", "doctor", "--station", "st_1", "--execution", "remote", "--bench-node", "node_b"); code != 0 {
+		t.Fatalf("exit = %d:\n%s", code, out)
+	}
+	if _, path, query, _, _ := rec.snapshot(); path != "/api/admin/bench/doctor" || query != "benchNode=node_b&execution=remote&station=st_1" {
+		t.Errorf("asked %s?%s", path, query)
+	}
+	_, _, _, _, before := rec.snapshot()
+	for name, args := range map[string][]string{
+		"stage and execution":   {"bench", "doctor", "review", "--execution", "remote", "--bench-node", "node_b"},
+		"remote, no bench node": {"bench", "doctor", "--station", "st_1", "--execution", "remote"},
+		"bench node, no remote": {"bench", "doctor", "--station", "st_1", "--bench-node", "node_b"},
+		"unknown execution":     {"bench", "doctor", "--station", "st_1", "--execution", "elsewhere"},
+	} {
+		if _, code := run(t, bin, env, args...); code != 2 {
+			t.Errorf("%s: exit = %d, want 2", name, code)
+		}
+	}
+	if _, _, _, _, calls := rec.snapshot(); calls != before {
+		t.Errorf("a refused invocation reached the hub")
+	}
+}
+
+// TestBenchStageAllowUnchanged: --allow-unchanged is sent only when given, both ways, on add and set.
+func TestBenchStageAllowUnchanged(t *testing.T) {
+	bin := build(t)
+	rec := &recorded{}
+	srv := rec.server(t, `{"ok":true}`)
+	env := []string{"AGENTPOD_HUB=" + srv.URL, "AGENTPOD_TOKEN=" + jwtish("prn_operator", "human")}
+	if _, code := run(t, bin, env, "bench", "stage", "add", "verify", "--board", "brd_0123456789abcdef", "--station", "st_1",
+		"--agent", "agt_abc123", "--checkpoint-repo", "app", "--repo", "name=app,provider=forge,repository=o/app,clone=/r/app",
+		"--worker", "/w", "--allow-unchanged"); code != 0 {
+		t.Fatalf("add: exit = %d", code)
+	}
+	if _, _, _, body, _ := rec.snapshot(); body["allowUnchanged"] != true {
+		t.Errorf("add body %v", body)
+	}
+	for args, want := range map[string]string{"--allow-unchanged": `{"allowUnchanged":true}`, "--allow-unchanged=false": `{"allowUnchanged":false}`,
+		"--keep-bench": `{"keepBench":true}`} {
+		if _, code := run(t, bin, env, "bench", "stage", "set", "verify", args); code != 0 {
+			t.Fatalf("%s: exit = %d", args, code)
+		}
+		if _, _, _, body, _ := rec.snapshot(); mustJSON(t, body) != want {
+			t.Errorf("%s: body %v, want %s", args, body, want)
+		}
+	}
+}
