@@ -14,6 +14,19 @@ export const BENCH_REGISTRY_STATUS_VERB = "bench.registry.status";
 export const BENCH_REGISTRY_SET_VERB = "bench.registry.set";
 export const BENCH_REGISTRY_REMOVE_VERB = "bench.registry.remove";
 
+/**
+ * A stage's task timeout (`--task-timeout`): how long one card's task may run. A remote stage's
+ * turn is bounded by it from the first turn's start, across dirty-tree retries and hub restarts.
+ * The ceiling is the bench task's own (`BenchCoordinatorRequest`'s `timeout_seconds`, which the
+ * node also refuses above an hour); the floor leaves a cold bench time to prepare.
+ */
+export const BENCH_STAGE_TASK_TIMEOUT_DEFAULT_SECONDS = 1800;
+export const BENCH_STAGE_TASK_TIMEOUT_MIN_SECONDS = 300;
+export const BENCH_STAGE_TASK_TIMEOUT_MAX_SECONDS = 3600;
+export const BenchStageTaskTimeout = z.number().int()
+  .min(BENCH_STAGE_TASK_TIMEOUT_MIN_SECONDS, "a stage's task timeout is at least 5 minutes (300 seconds)")
+  .max(BENCH_STAGE_TASK_TIMEOUT_MAX_SECONDS, "a stage's task timeout is at most 60 minutes (3600 seconds)");
+
 const sha = z.string().regex(/^[a-f0-9]{64}(?![\s\S])/);
 const name = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}(?![\s\S])/);
 /** The node registry's profile id, which is also the hub profile's `coordinatorProfileId`. */
@@ -121,6 +134,8 @@ const stageFields = {
    * policy's `allowUnchanged`. Off (the default), a run that changed nothing is refused `unchanged`.
    */
   allowUnchanged: z.boolean().optional(),
+  /** The stage's task timeout in seconds (`--task-timeout`), 300 to 3600. Left out: 1800, or a `set` keeps the stage's. */
+  taskTimeoutSeconds: BenchStageTaskTimeout.optional(),
 };
 
 const distinctRepositories = (v: { repositories?: BenchStageRepository[]; checkpointRepository?: string }) =>
@@ -168,6 +183,7 @@ export const BenchStageSetRequest = z.object({
   repin: z.boolean().optional(),
   keepBench: z.boolean().optional(),
   allowUnchanged: stageFields.allowUnchanged,
+  taskTimeoutSeconds: stageFields.taskTimeoutSeconds,
   /** Re-derive the hub's pins (occupant, owner, epoch, roster, reporter) and the node's target, changing nothing else. */
   refresh: z.boolean().optional(),
 }).strict().refine(distinctRepositories, "each repository appears once, by name and by OWNER/REPO");
@@ -199,6 +215,8 @@ export const BenchStageView = z.object({
   keepBench: z.boolean(),
   /** Whether the stage's policy lets a run settle with no new commit (`--allow-unchanged`). */
   allowUnchanged: z.boolean(),
+  /** How long one card's task may run, in seconds (`--task-timeout`); a remote stage's turn, retries included. */
+  taskTimeoutSeconds: z.number().int(),
   served: BenchStageServed,
   /** For `drifted`: the target fields that differ. For `unknown`: why the node was not asked. */
   detail: z.string().optional(),

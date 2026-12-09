@@ -39,7 +39,7 @@ import { connectionManager, handleNodeMessage } from "../../src/services/broker"
 import { installedCheckpointProfiles } from "../../src/services/bridge/checkpoint-profiles";
 import { isRemoteProfile, parseCheckpointProfile, type CheckpointProfile } from "../../src/services/bridge/checkpoint-profile";
 import { checkpointRuntime, checkpointRuntimeResolver } from "../../src/services/bridge/checkpoint-port";
-import { reloadStageProfiles } from "../../src/services/bridge/bench-stage-store";
+import { reloadStageProfiles, stageTaskTimeoutSeconds } from "../../src/services/bridge/bench-stage-store";
 import { canonicalCheckpoint } from "../../src/services/bridge/checkpoint-json";
 import { setOrgPlaneClientForTests } from "../../src/auth/org-plane/client";
 import { TEST_PLANE } from "../../src/auth/org-plane/config";
@@ -413,6 +413,53 @@ describe("a stage set up from the hub", () => {
     expect(await set("review", { keepBench: false })).not.toHaveProperty("keepBench");
     // A stage served only from the profile file has no row: it reclaims, the default.
     expect(await keepFor({ ...must(installedFor("review"), "review"), coordinatorProfileId: "file-only" })).toBe(false);
+  });
+
+  test("a stage's task timeout: 30 minutes by default, set within 5 to 60 minutes, read at the claim, never replacing the profile", async () => {
+    const List = z.object({ stages: z.array(BenchStageView) });
+    const listed = async () => List.parse(await (await call("GET", "/stages")).json()).stages.find((st) => st.name === "review")?.taskTimeoutSeconds;
+    const Changed = z.object({ changed: z.record(z.string(), z.object({ from: z.unknown(), to: z.unknown() })) });
+    expect(await listed()).toBe(1800);
+    expect(await stageTaskTimeoutSeconds(must(installedFor("review"), "review"))).toBe(1800);
+    const resolve = checkpointRuntimeResolver(tenantId, BOARD2, stationId, "review");
+    const runtime = must(resolve(), "runtime before the change");
+    const profile = canonicalCheckpoint(must(installedFor("review"), "review"));
+
+    const res = await call("PATCH", "/stages/review", { taskTimeoutSeconds: 2700 });
+    expect(res.status).toBe(200);
+    expect(Changed.parse(await res.json()).changed.taskTimeoutSeconds).toEqual({ from: 1800, to: 2700 });
+    expect(await listed()).toBe(2700);
+    // What the next claim's task carries.
+    expect(await stageTaskTimeoutSeconds(must(installedFor("review"), "review"))).toBe(2700);
+    // The profile is untouched, so an attempt already running is not superseded and the loop keeps its runtime.
+    expect(canonicalCheckpoint(must(installedFor("review"), "review"))).toBe(profile);
+    expect(resolve()).toBe(runtime);
+    // Another stage's write leaves it alone, and asking for what it is changes nothing.
+    await call("PATCH", "/stages/legacy", { refresh: true });
+    expect(await listed()).toBe(2700);
+    expect(Changed.parse(await (await call("PATCH", "/stages/review", { taskTimeoutSeconds: 2700 })).json()).changed)
+      .not.toHaveProperty("taskTimeoutSeconds");
+
+    // Outside the bounds, or not whole seconds: refused before the node is asked, and nothing changes.
+    const asked = node.requests.length;
+    for (const taskTimeoutSeconds of [299, 3601, 0, 1800.5, "1800"]) {
+      expect((await call("PATCH", "/stages/review", { taskTimeoutSeconds })).status).toBe(400);
+    }
+    expect((await call("POST", "/stages", addBody({ name: "too-long", taskTimeoutSeconds: 7200 }))).status).toBe(400);
+    expect(node.requests.length).toBe(asked);
+    expect(await listed()).toBe(2700);
+    // The table holds the bounds too.
+    const where = and(eq(benchStages.tenantId, tenantId), eq(benchStages.name, "review"));
+    expect(await refused(db.update(benchStages).set({ taskTimeoutSeconds: 3601 }).where(where))).toBe(true);
+    expect(await refused(db.update(benchStages).set({ taskTimeoutSeconds: 299 }).where(where))).toBe(true);
+
+    // The doctor names it.
+    const line = (await doctorChecks("review")).find((c) => c.check === "stage: task timeout");
+    expect(line).toMatchObject({ ok: true });
+    expect(line?.detail).toContain("45 minutes for one card's task");
+    expect((await call("PATCH", "/stages/review", { taskTimeoutSeconds: 1800 })).status).toBe(200);
+    // A stage served only from the profile file has no row: the default.
+    expect(await stageTaskTimeoutSeconds({ ...must(installedFor("review"), "review"), coordinatorProfileId: "file-only" })).toBe(1800);
   });
 
   test("a stage whose cards choose: claims ask for v2, and the printed policy is its cardCheckpointPolicy", async () => {

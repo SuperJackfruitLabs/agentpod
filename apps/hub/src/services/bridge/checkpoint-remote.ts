@@ -118,7 +118,10 @@ const meta = (attempt: RetainedCheckpointAttempt) => ({ tenantId: attempt.row.te
 const running = (attempt: RetainedCheckpointAttempt): DispatchResult => ({ status: "unreported", externalRunId: attempt.claim.runId,
   attemptId: attempt.row.attemptId, reason: "Checkpoint dispatch requires reconciliation", recheckMs: REMOTE_RECHECK_MS });
 const said = (message: string) => { const text = redact(message).replace(/\s+/g, " ").trim().slice(0, 200); return text ? `: "${text}"` : ""; };
-/** The stage's own task timeout bounds the agent's work, retries included. */
+/**
+ * The stage's own task timeout (`fleet bench stage --task-timeout`, 30 minutes unless set) bounds the
+ * agent's work, retries included: the value the attempt's request retained when the card was claimed.
+ */
 const turnBoundMs = (attempt: RetainedCheckpointAttempt) => attempt.request.task.timeout_seconds * 1000;
 /** When the agent's first turn started, as retained. A state without it counts from the claim. */
 function turnStart(attempt: RetainedCheckpointAttempt, state: RemoteState): number {

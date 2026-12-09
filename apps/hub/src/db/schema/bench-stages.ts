@@ -10,7 +10,7 @@
  * the legacy file, which the hub does the first time it rewrites that node's registry (the node's
  * digest changes for every profile it serves, so the file's pin would be stale).
  */
-import { pgTable, text, timestamp, primaryKey, uniqueIndex, check, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, primaryKey, uniqueIndex, check, boolean, integer } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { tenants } from "./tenants";
 
@@ -31,6 +31,12 @@ export const benchStages = pgTable("bench_stages", {
    */
   allowUnchanged: boolean("allow_unchanged").notNull().default(false),
   /**
+   * How long one card's task may run, in seconds (`--task-timeout`): the task's `timeout_seconds`,
+   * and a remote stage's turn bound, retries included. Read at each claim, so a change takes effect
+   * on the next card and never replaces the stage's profile under a running attempt.
+   */
+  taskTimeoutSeconds: integer("task_timeout_seconds").notNull().default(1800),
+  /**
    * `one-shot`: the bench host's node runs the stage's worker as one task. `remote`: the station's
    * agent works in the card's bench from its own node, and `bench_node_id` is the bench host's node.
    * Both follow the profile (its `executor`), written together by `upsertStage`.
@@ -46,5 +52,6 @@ export const benchStages = pgTable("bench_stages", {
   check("bench_stages_origin", sql`${t.origin} IN ('fleet','file')`),
   check("bench_stages_execution", sql`${t.execution} IN ('one-shot','remote')`),
   check("bench_stages_remote_bench_node", sql`(${t.execution} = 'remote') = (${t.benchNodeId} IS NOT NULL)`),
+  check("bench_stages_task_timeout", sql`${t.taskTimeoutSeconds} BETWEEN 300 AND 3600`),
 ]);
 export type BenchStageRow = typeof benchStages.$inferSelect;

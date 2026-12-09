@@ -177,6 +177,15 @@ the merged policy (`stage: board policy`); reading a board needs SuperPipeline's
 `read` scope, and without it the line is a WARN to compare by hand. No route
 writes the policy to the board yet.
 
+**Task timeout.** `--task-timeout D` on `add` or `set` (a duration from `5m` to
+`60m`; `30m` when never given) is the stage's task `timeout_seconds`: the producer
+stops a one-shot run at it, and a remote stage's turn is bounded by it from the
+first turn's start, across dirty-tree retries and hub restarts. It is stored per
+stage (`bench_stages.task_timeout_seconds`, migration 0144) and read when a card is
+claimed, so a change applies from the next card and does not replace the stage's
+profile under a running attempt. An hour is the ceiling because the bench task's
+`timeout_seconds` is at most 3600 in the contract and on the node.
+
 **What stays manual**, printed by `stage add` and `doctor`:
 
 - Accounts: the agent principal exists and occupies the station, and its grant

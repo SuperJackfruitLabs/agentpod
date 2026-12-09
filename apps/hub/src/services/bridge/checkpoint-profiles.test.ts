@@ -232,6 +232,14 @@ test("a fixed stage's claim is unchanged: the whole allow-list, the profile's st
   expect("repository_names" in task).toBe(false);
 });
 
+test("the bench task carries the stage's own timeout, 30 minutes when it sets none", () => {
+  const single = parseCheckpointProfile(fixture());
+  expect(checkpointTask(single, claimFor(single), "x").timeout_seconds).toBe(1800);
+  // `fleet bench stage --task-timeout 45m`: what the node, the run-ended grace and a remote turn's bound read.
+  expect(checkpointTask(single, claimFor(single), "x", 2700)).toEqual({ profile_id: "fixture", prompt: "x", timeout_seconds: 2700,
+    repository_name: "api" });
+});
+
 test("a card's claim names a subset and may start in any repository it chose", () => {
   const card = cardProfile();
   const chosen = claimFor(card, ["api", "docs"], "docs", "card");
