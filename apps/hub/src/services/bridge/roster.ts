@@ -473,6 +473,35 @@ export async function updateBridgeAgent(
   return done.length > 0;
 }
 
+/**
+ * A credential to READ the row's board with, for the bench doctor: the row's own claim token, or
+ * for a source row the occupant's grant, exchanged when asked and verified, exactly as a board
+ * request spends it. Nothing else is decrypted, and nothing is stored or logged. Undefined when
+ * there is no such row.
+ */
+export async function boardReadCredential(
+  tenantId: string,
+  key: string,
+): Promise<{ token: string } | { credential: () => Promise<string> } | undefined> {
+  const [row] = await db
+    .select({ tokenEncrypted: bridgeAgents.tokenEncrypted, credentialSource: bridgeAgents.credentialSource })
+    .from(bridgeAgents)
+    .where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, key)))
+    .limit(1);
+  if (!row) return undefined;
+  if (!row.credentialSource) return { token: await decrypt(row.tokenEncrypted) };
+  const source = parseDeploymentCredentialSource(row.credentialSource);
+  const cfg = orgPlane();
+  const verifier = createPlaneVerifier({ issuer: cfg.issuer, jwksUrl: cfg.jwksUrl, audience: source.audience, product: "superpipeline" });
+  return {
+    credential: async () => {
+      const issued = await orgPlaneClient().agentToken(source.principalId, source.audience);
+      if (!(await verifier.verify(issued.accessToken))) throw new Error("the exchanged grant did not verify");
+      return issued.accessToken;
+    },
+  };
+}
+
 /** Why a kept claim token could not be restored. */
 export type RestoreTokenRefusal = "missing" | "no_source" | "none_kept";
 

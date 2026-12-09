@@ -177,6 +177,8 @@ const installedFor = (name: string) => installedCheckpointProfiles().find((p) =>
 let restorePlane: () => void = () => {};
 let serviceScope = "checkpoints:submit checkpoints:read";
 const realFetch = globalThis.fetch;
+/** The board's stored stages, as SuperPipeline's `GET /v1/boards/:id` returns them, for the doctor's policy check. */
+const boards = new Map<string, Array<Record<string, unknown>>>();
 
 beforeAll(async () => {
   await ensurePgMigrations();
@@ -196,7 +198,11 @@ beforeAll(async () => {
   });
   globalThis.fetch = Object.assign(async (url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const address = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
-    return address === TEST_PLANE.jwksUrl ? Response.json(await fakePlaneJwks()) : realFetch(url, init);
+    if (address === TEST_PLANE.jwksUrl) return Response.json(await fakePlaneJwks());
+    const board = new RegExp(`^${AUDIENCE}/v1/boards/(brd_[0-9a-f]{16})$`).exec(address)?.[1];
+    if (board) return boards.has(board) ? Response.json({ boardId: board, stages: boards.get(board) })
+      : Response.json({ error: { code: "BOARD_NOT_FOUND" } }, { status: 404 });
+    return realFetch(url, init);
   }, { preconnect: realFetch.preconnect });
   await db.insert(tenants).values({ id: tenantId, name: "bench stages fixture", externalSource: "org-plane", externalId: organizationId });
   await db.insert(nodes).values({ id: nodeId, tenantId, userId: owner, name: "bench", hostname: "bench", os: "linux", arch: "amd64",
@@ -484,9 +490,12 @@ describe("fleet bench doctor", () => {
   test("passes every check for a served stage and prints what stays manual", async () => {
     await db.update(bridgeAgents).set({ mcpTokenEncrypted: "fixture-ciphertext" })
       .where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, "review")));
-    const report = Doctor.extend({ manual: z.array(z.string()),
-      checkpointPolicy: z.object({ nodeId: z.string(), reporterPrincipalId: z.string() }).loose() })
-      .parse(await (await call("GET", "/doctor?stage=review")).json());
+    const Report = Doctor.extend({ manual: z.array(z.string()),
+      checkpointPolicy: z.object({ nodeId: z.string(), reporterPrincipalId: z.string() }).loose() });
+    const first = Report.parse(await (await call("GET", "/doctor?stage=review")).json());
+    // The board holds the policy the doctor prints: then nothing is left to fix.
+    for (const b of [BOARD, BOARD2]) boards.set(b, [{ key: "stg_review", checkpointPolicy: first.checkpointPolicy }]);
+    const report = Report.parse(await (await call("GET", "/doctor?stage=review")).json());
     expect(report.checks.filter((c) => c.ok !== true)).toEqual([]);
     expect(report.ok).toBe(true);
     expect(report.manual.join("\n")).toContain("SuperPipeline");

@@ -87,10 +87,15 @@ const node = {
       if (!this.profiles.delete(z.object({ id: z.string() }).parse(params).id)) throw new Error("not_found: no such profile");
       return this.status();
     }
+    // A change merges into the profile it names, as the Go node's does: a `set` sends only what changed.
     const change = z.object({ profile: z.object({ id: z.string(), tenant_id: z.string(), board_id: z.string(), agent_id: z.string(),
-      station_id: z.string(), checkpoint_repository: z.string(), repositories: z.array(z.object({ name: z.string(), repository: z.string(),
-        object_format: z.string() }).loose()) }).loose() }).loose().parse(params).profile;
-    this.profiles.set(change.id, change);
+      station_id: z.string(), checkpoint_repository: z.string().optional(), repositories: z.array(z.object({ name: z.string(),
+        repository: z.string(), object_format: z.string() }).loose()).optional() }).loose() }).loose().parse(params).profile;
+    const before = this.profiles.get(change.id);
+    const checkpoint = change.checkpoint_repository ?? before?.checkpoint_repository;
+    const repositories = change.repositories ?? before?.repositories;
+    if (!checkpoint || !repositories) throw new Error("invalid_request: a new profile needs its repositories");
+    this.profiles.set(change.id, { ...change, checkpoint_repository: checkpoint, repositories });
     return this.status();
   },
 };
@@ -104,16 +109,18 @@ const app = () => new Hono().use("*", async (c, next) => {
 }).route("/bench", adminBenchRouter).route("/bridge", adminBridgeAgentsRouter);
 const call = (method: string, path: string, body?: unknown) => app().request(path, {
   method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-const addBody = (name: string, stationId: string) => ({
-  name, boardId: BOARD, stationId, agentId: "agt_" + suffix.slice(0, 12), sourceTenantId: "tnt_" + suffix.slice(0, 16),
+const addBody = (name: string, stationId: string, over: Record<string, unknown> = {}) => ({
+  name, boardId: BOARD, stationId, agentId: "agt_" + suffix.slice(0, 12), sourceTenantId: "tnt_" + suffix.slice(0, 16), ...over,
   repositories: [{ name: "app", provider: "forge", repository: "example/app", cloneUrl: "/srv/app.git" }],
-  checkpointRepository: "app", worker: { arguments: ["/usr/local/libexec/w"] } });
+  checkpointRepository: "app", worker: { arguments: ["/usr/local/libexec/w"] }, ...over });
 const rowOf = async (key: string) =>
   (await db.select().from(bridgeAgents).where(and(eq(bridgeAgents.tenantId, tenantId), eq(bridgeAgents.key, key))))[0];
 const Refusal = z.object({ error: z.string(), code: z.string().optional() });
 
 let restorePlane: () => void = () => {};
 const realFetch = globalThis.fetch;
+/** The board as SuperPipeline's `GET /v1/boards/:id` answers it: its stages, or a refusal status. */
+const board: { stages: Array<Record<string, unknown>>; status: number; reads: string[] } = { stages: [], status: 200, reads: [] };
 /** The ciphertext each token row was stored with, to compare the kept copy against. */
 const stored = new Map<string, string>();
 
@@ -136,7 +143,13 @@ beforeAll(async () => {
   });
   globalThis.fetch = Object.assign(async (url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const address = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
-    return address === TEST_PLANE.jwksUrl ? Response.json(await fakePlaneJwks()) : realFetch(url, init);
+    if (address === TEST_PLANE.jwksUrl) return Response.json(await fakePlaneJwks());
+    if (address === `${AUDIENCE}/v1/boards/${BOARD}`) {
+      board.reads.push(new Headers(init?.headers).get("authorization")?.split(" ")[0] ?? "none");
+      return board.status === 200 ? Response.json({ boardId: BOARD, stages: board.stages })
+        : Response.json({ error: { code: "SCOPE_REQUIRED" } }, { status: board.status });
+    }
+    return realFetch(url, init);
   }, { preconnect: realFetch.preconnect });
   await db.insert(tenants).values({ id: tenantId, name: "bench switch fixture", externalSource: "org-plane", externalId: organizationId });
   await db.insert(nodes).values({ id: nodeId, tenantId, userId: owner, name: "bench", hostname: "bench", os: "linux", arch: "amd64",
@@ -279,6 +292,10 @@ describe("after the switch", () => {
 
 const fetchAnswering = (status: number) => async () =>
   new Response(JSON.stringify(status === 200 ? { claimed: false } : { error: "no" }), { status });
+/** The doctor's lines for a stage, by check. */
+const stageDoctor = async (name: string) => Object.fromEntries(z.object({ checks: z.array(z.object({ check: z.string(),
+  ok: z.boolean().nullable(), detail: z.string(), warn: z.boolean().optional() })) })
+  .parse(await (await call("GET", `/bench/doctor?stage=${name}`)).json()).checks.map((c) => [c.check, c]));
 
 describe("the first accepted claim", () => {
   const otherBoard = "brd_" + hex(16);
@@ -383,5 +400,70 @@ describe("fleet bench doctor --station, before the stage exists (#975)", () => {
     for (const q of ["stage=full-stage-2&execution=remote&benchNode=n", `station=${remoteStation}&execution=remote`,
       `station=${remoteStation}&benchNode=n`, `station=${remoteStation}&execution=elsewhere`])
       expect((await call("GET", `/bench/doctor?${q}`)).status).toBe(400);
+  });
+});
+
+describe("one policy for a board stage staffed by several agents (#973)", () => {
+  const Policy = z.object({ allowUnchanged: z.boolean(), executors: z.array(z.object({ agentId: z.string(), stationId: z.string() })) }).loose();
+  const Reply = z.object({ checkpointPolicy: Policy, policyStages: z.array(z.string()), policyConflicts: z.array(z.string()).optional(),
+    changed: z.record(z.string(), z.unknown()).optional(), nextSteps: z.array(z.string()) }).loose();
+  const agentShort = "agt_short" + suffix.slice(0, 6), agentFull = "agt_" + suffix.slice(0, 12);
+  const doctor = stageDoctor;
+
+  test("--allow-unchanged is the printed policy's, and set flips it, named in changed", async () => {
+    const res = await call("PATCH", "/bench/stages/full-stage-2", { stageId: "stg_shared", allowUnchanged: true });
+    expect(res.status).toBe(200);
+    const body = Reply.parse(await res.json());
+    expect(body.checkpointPolicy.allowUnchanged).toBe(true);
+    expect(body.changed?.allowUnchanged).toEqual({ from: false, to: true });
+    expect(body.policyStages).toEqual(["full-stage-2"]);
+    const list = z.object({ stages: z.array(z.object({ name: z.string(), allowUnchanged: z.boolean() }).loose()) })
+      .parse(await (await call("GET", "/bench/stages")).json());
+    expect(list.stages.find((st) => st.name === "full-stage-2")?.allowUnchanged).toBe(true);
+  });
+
+  test("a second stage against the same board stage: one policy naming both executors, and each disagreement named", async () => {
+    scopes.set(shortOccupant, "claim run");
+    const res = await call("POST", "/bench/stages", addBody("short-stage", shortStation, { stageId: "stg_shared", agentId: agentShort }));
+    expect(res.status).toBe(201);
+    const body = Reply.parse(await res.json());
+    expect(body.policyStages).toEqual(["full-stage-2", "short-stage"]);
+    expect(body.checkpointPolicy.executors).toEqual([{ agentId: agentShort, stationId: shortStation },
+      { agentId: agentFull, stationId: fullStation }].toSorted((a, b) => `${a.agentId}/${a.stationId}`.localeCompare(`${b.agentId}/${b.stationId}`)));
+    expect(body.policyConflicts).toEqual(["allowUnchanged: full-stage-2 has true, short-stage has false"]);
+    expect(body.nextSteps.join("\n")).toContain("disagree");
+    // Agreed: the same policy, printed from either stage.
+    const agreed = Reply.parse(await (await call("PATCH", "/bench/stages/short-stage", { allowUnchanged: true })).json());
+    expect(agreed.policyConflicts).toBeUndefined();
+    expect(agreed.checkpointPolicy).toEqual({ ...body.checkpointPolicy, allowUnchanged: true });
+    const fromOther = z.object({ checkpointPolicy: Policy }).loose().parse(await (await call("GET", "/bench/doctor?stage=full-stage-2")).json());
+    expect(fromOther.checkpointPolicy).toEqual(agreed.checkpointPolicy);
+    expect((await doctor("full-stage-2"))["stage: one policy"]).toMatchObject({ ok: true });
+  });
+
+  test("the doctor compares the board's stored policy with the merged one and names each difference", async () => {
+    const merged = z.object({ checkpointPolicy: Policy }).loose().parse(await (await call("GET", "/bench/doctor?stage=short-stage")).json()).checkpointPolicy;
+    board.stages = [];
+    expect((await doctor("short-stage"))["stage: board policy"]).toMatchObject({ ok: false });
+    // What a person pasted from one stage's print, before the merge: one executor, allowUnchanged false.
+    board.stages = [{ key: "stg_shared", checkpointPolicy: { ...merged, allowUnchanged: false, executors: [merged.executors[0]] } }];
+    const line = (await doctor("short-stage"))["stage: board policy"];
+    expect(line?.ok).toBe(false);
+    expect(line?.detail).toContain("allowUnchanged: the board has false, the hub expects true");
+    expect(line?.detail).toContain("executors: the board lacks");
+    board.stages = [{ key: "stg_shared", checkpointPolicy: merged }];
+    expect((await doctor("short-stage"))["stage: board policy"]).toMatchObject({ ok: true });
+    // Read with the agent's own exchanged grant, never a stored token.
+    expect(board.reads.at(-1)).toBe("Bearer");
+    // A grant that may not read the board is a warning to compare by hand, not a failure.
+    board.status = 403;
+    try {
+      expect((await doctor("short-stage"))["stage: board policy"]).toMatchObject({ ok: null, warn: true });
+    } finally { board.status = 200; }
+    // A stage registered against another board stage stands alone, and the board has no such stage.
+    const alone = Reply.parse(await (await call("PATCH", "/bench/stages/short-stage", { stageId: "stg_other" })).json());
+    expect(alone.policyStages).toEqual(["short-stage"]);
+    expect(alone.checkpointPolicy.executors).toEqual([{ agentId: agentShort, stationId: shortStation }]);
+    expect((await doctor("short-stage"))["stage: board policy"]?.detail).toContain("has no stage stg_other");
   });
 });

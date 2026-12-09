@@ -502,6 +502,18 @@ export class SuperpipelineClient {
     };
   }
 
+  /**
+   * `GET /v1/boards/:boardId` — the board's stages as it stores them, each a record with its `key`.
+   * Read-only; for the bench doctor, which compares a stage's stored checkpoint policy. Needs the
+   * `read` scope.
+   */
+  async boardStages(): Promise<Array<Record<string, unknown> & { key: string }>> {
+    const res: unknown = await this.send("GET", `/v1/boards/${this.segment(this.boardId)}`);
+    const stages: unknown[] = isRecord(res) && Array.isArray(res.stages) ? res.stages : [];
+    return stages.filter((stage): stage is Record<string, unknown> & { key: string } =>
+      isRecord(stage) && typeof stage.key === "string");
+  }
+
   /** A path segment, encoded: an id is data, never more path. */
   private segment(id: string): string {
     return encodeURIComponent(id);

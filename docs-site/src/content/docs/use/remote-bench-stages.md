@@ -28,6 +28,17 @@ credential, and prints each as a `station:` line. Each item is explained under t
 That needs a station node that advertises `bench.remote.preflight`; an older one gets a single
 failing `station: Hermes preflight` line saying to run `fleet nodes update`.
 
+### The stage's policy on the board
+
+The stage's SuperPipeline policy (`checkpointPolicy`, or `cardCheckpointPolicy` for a stage whose
+cards choose) is printed by `stage add`, `stage set` and `doctor`, for a person to set on the
+board. When several agents serve the same board stage, register each one's stage with the same
+`--stage-id`: the printed policy is then one policy naming every agent and station, and the reply
+names any other field the stages disagree on. Give `--allow-unchanged` to a stage whose work makes
+no commit, such as reproducing a bug or verifying a commit, so it settles instead of being refused.
+`doctor` compares the board's stored policy with the printed one and names each difference. It
+reads the board with the stage agent's own credential, which needs SuperPipeline's `read` scope.
+
 To check a station before its remote stage exists, name the bench node the stage will use:
 
 ```sh

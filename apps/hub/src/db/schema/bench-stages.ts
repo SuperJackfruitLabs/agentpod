@@ -26,6 +26,11 @@ export const benchStages = pgTable("bench_stages", {
   /** The hub never clears this stage's benches (`--keep-bench`); off, a card's bench is cleared once the card is done, cancelled or dormant. */
   keepBench: boolean("keep_bench").notNull().default(false),
   /**
+   * The stage's printed policy says `allowUnchanged` (`--allow-unchanged`): a run may settle with no
+   * new commit. The board holds the policy that decides; this is what the hub prints and compares.
+   */
+  allowUnchanged: boolean("allow_unchanged").notNull().default(false),
+  /**
    * `one-shot`: the bench host's node runs the stage's worker as one task. `remote`: the station's
    * agent works in the card's bench from its own node, and `bench_node_id` is the bench host's node.
    * Both follow the profile (its `executor`), written together by `upsertStage`.

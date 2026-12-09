@@ -344,3 +344,28 @@ func TestBenchDoctorStationForARemoteStage(t *testing.T) {
 		t.Errorf("a refused invocation reached the hub")
 	}
 }
+
+// TestBenchStageAllowUnchanged: --allow-unchanged is sent only when given, both ways, on add and set.
+func TestBenchStageAllowUnchanged(t *testing.T) {
+	bin := build(t)
+	rec := &recorded{}
+	srv := rec.server(t, `{"ok":true}`)
+	env := []string{"AGENTPOD_HUB=" + srv.URL, "AGENTPOD_TOKEN=" + jwtish("prn_operator", "human")}
+	if _, code := run(t, bin, env, "bench", "stage", "add", "verify", "--board", "brd_0123456789abcdef", "--station", "st_1",
+		"--agent", "agt_abc123", "--checkpoint-repo", "app", "--repo", "name=app,provider=forge,repository=o/app,clone=/r/app",
+		"--worker", "/w", "--allow-unchanged"); code != 0 {
+		t.Fatalf("add: exit = %d", code)
+	}
+	if _, _, _, body, _ := rec.snapshot(); body["allowUnchanged"] != true {
+		t.Errorf("add body %v", body)
+	}
+	for args, want := range map[string]string{"--allow-unchanged": `{"allowUnchanged":true}`, "--allow-unchanged=false": `{"allowUnchanged":false}`,
+		"--keep-bench": `{"keepBench":true}`} {
+		if _, code := run(t, bin, env, "bench", "stage", "set", "verify", args); code != 0 {
+			t.Fatalf("%s: exit = %d", args, code)
+		}
+		if _, _, _, body, _ := rec.snapshot(); mustJSON(t, body) != want {
+			t.Errorf("%s: body %v, want %s", args, body, want)
+		}
+	}
+}

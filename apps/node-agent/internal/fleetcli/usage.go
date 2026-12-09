@@ -45,12 +45,13 @@ const BenchUsage = `usage:
                        --worker PATH [--worker-arg A ...] [--env K=V ...] [--launch registered-v1|grouped]
                        | --execution remote --bench-node NODE
                        [--cards-choose [--default-repo N ...]]
-                       [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench]
+                       [--source-tenant tnt_…] [--stage-id ID] [--bridge-key K] [--repin] [--keep-bench] [--allow-unchanged]
   fleet bench stage set NAME [--board B] [--station S] [--agent agt_…] [--checkpoint-repo N] [--repo ... ...]
                        [--worker PATH [--worker-arg A ...] [--env K=V ...] [--launch L]]
                        [--execution one-shot|remote] [--bench-node NODE]
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
+                       [--allow-unchanged[=false]]
   fleet bench stage rm NAME [--restore-token]
   fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
@@ -63,7 +64,9 @@ registry_sha256, and the hub pins that. No restart, no hand-written JSON.
 card chooses a subset of it, and its bench holds only those; --default-repo is
 what a card that names none gets. add, set and doctor print the stage's policy
 under the SuperPipeline stage field it goes in: checkpointPolicy, or
-cardCheckpointPolicy with --cards-choose. Moving a stage to another board is one
+cardCheckpointPolicy with --cards-choose; one policy names every agent registered
+against the same --stage-id on the board, and doctor compares it with the board's.
+--allow-unchanged lets a stage that makes no commit settle. Moving a stage to another board is one
 "stage set NAME --board B". A card's bench is kept from stage to stage and
 cleared once the card is done, cancelled or dormant; the hub never clears the
 benches of a stage set --keep-bench. A stage is one-shot by default: the bench

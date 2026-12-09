@@ -26,7 +26,8 @@ import { checkBridgeDispatchGrant } from "./dispatch-grant";
 import { checkStationPlaneSwitch, trialAgentGrant } from "./roster";
 import { nodeRegistryStatus } from "./bench-node";
 import { CHECKPOINT_SERVICE_SCOPES, serviceGrant } from "./bench-service-grant";
-import { printedPolicy, stageProfile, targetDifference, type checkpointPolicyFor } from "./bench-stages";
+import { stageProfile, targetDifference } from "./bench-stages";
+import { boardPolicyDifference, printedPolicy, readBoardStage, type StageCheckpointPolicy } from "./bench-stage-policy";
 
 /** How long the doctor waits for the station's node to check its Hermes (it imports two modules). */
 const PREFLIGHT_TIMEOUT_MS = 45_000;
@@ -43,9 +44,9 @@ export interface DoctorReport {
   checks: BenchDoctorCheck[];
   manual: string[];
   /** A stage with fixed repositories: the policy for SuperPipeline's `checkpointPolicy`. */
-  checkpointPolicy?: ReturnType<typeof checkpointPolicyFor>;
+  checkpointPolicy?: StageCheckpointPolicy;
   /** A stage whose cards choose (`--cards-choose`): the policy for SuperPipeline's `cardCheckpointPolicy`. */
-  cardCheckpointPolicy?: ReturnType<typeof checkpointPolicyFor>;
+  cardCheckpointPolicy?: StageCheckpointPolicy;
 }
 
 const REGISTRY_NEXT: Record<string, string> = {
@@ -267,6 +268,28 @@ export async function benchDoctor(tenantId: string, q: { name?: string; stationI
     else add("stage: SuperPipeline stage", null,
       "no SuperPipeline stage id is recorded (a stage adopted from the profile file has none), so the printed policy command cannot name it",
       `fleet bench stage set ${name} --stage-id STAGE_ID`, true);
+    // One policy for every stage registered against the same SuperPipeline stage, and what the board holds.
+    const policy = stage?.policy;
+    if (policy) {
+      add("stage: one policy", policy.conflicts.length === 0, policy.conflicts.length
+        ? `the stages registered against this SuperPipeline stage (${policy.stages.join(", ")}) disagree: ${policy.conflicts.join("; ")}`
+        : policy.stages.length > 1 ? `one policy names the executors of ${policy.stages.join(", ")}` : "this stage alone serves its SuperPipeline stage",
+        "Make the stages agree (fleet bench stage set), then set the policy printed below.");
+      if (stage?.stageId) {
+        const read = await readBoardStage(tenantId, profile, stage.stageId);
+        if (!read.ok) add("stage: board policy", null,
+          `the board's stage could not be read to compare its ${policy.field} (${read.error}); compare it with the one below by hand`,
+          read.status === 403 ? "The stage agent's grant needs SuperPipeline's read scope for this check; until then compare by hand." : undefined, true);
+        else if (!read.stage) add("stage: board policy", false, `the board ${profile.target.board_id} has no stage ${stage.stageId}`,
+          `fleet bench stage set ${name} --stage-id KEY (the stage's key on the board)`);
+        else {
+          const differ = boardPolicyDifference(policy, read.stage);
+          add("stage: board policy", differ.length === 0,
+            differ.length ? differ.join("; ") : `the board's ${policy.field} is exactly the one below`,
+            `SuperPipeline: set the stage's ${policy.field} to the ${policy.field} below (a person does this).`);
+        }
+      }
+    }
   }
 
   const failed = checks.some((c) => c.ok === false);
@@ -275,9 +298,9 @@ export async function benchDoctor(tenantId: string, q: { name?: string; stationI
     `Accounts: the hub's service principal holds ${CHECKPOINT_SERVICE_SCOPES.join(" and ")} (once per deployment).`,
     `SuperPipeline: the board agent${profile ? ` ${profile.target.agent_id}` : ""} is linked to the agent principal (a person does this).`,
     profile?.repositorySelection === "card"
-      ? "SuperPipeline: the stage's cardCheckpointPolicy names this node, station and agent, and the stage's allow-list (see cardCheckpointPolicy); each card chooses from it. The stage has no checkpointPolicy beside it."
-      : "SuperPipeline: the stage's checkpointPolicy names this node, station and agent, and the stage's repositories (see checkpointPolicy).",
+      ? "SuperPipeline: the stage's cardCheckpointPolicy names this node, every station and agent registered against the stage, and the stage's allow-list (see cardCheckpointPolicy); each card chooses from it. The stage has no checkpointPolicy beside it."
+      : "SuperPipeline: the stage's checkpointPolicy names this node, every station and agent registered against the stage, and the stage's repositories (see checkpointPolicy).",
   ];
   return { ok: !failed, ...(q.name ? { stage: q.name } : {}), stationId, checks, manual,
-    ...(profile ? printedPolicy(profile) : {}) };
+    ...(stage ? printedPolicy(stage.policy) : {}) };
 }

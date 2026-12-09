@@ -91,6 +91,7 @@ func fleetBenchStage(args []string) {
 	repin := fs.Bool("repin", false, "re-pin the node registry's worker and coordinator digests to the installed bytes")
 	refresh := fs.Bool("refresh", false, "re-derive the hub's pins and the node's target, changing nothing else (set)")
 	keepBench := fs.Bool("keep-bench", false, "never clear this stage's benches, even once a card is done, cancelled or dormant; --keep-bench=false clears them again (the default)")
+	allowUnchanged := fs.Bool("allow-unchanged", false, "the stage's work may settle with no new commit (reproduce, verify); --allow-unchanged=false refuses that again (the default)")
 	cardsChoose := fs.Bool("cards-choose", false, "each card chooses its repositories from --repo, the allow-list (set: --cards-choose=false turns it off)")
 	noDefault := fs.Bool("no-default-repo", false, "remove the stage's default repositories (set)")
 	restoreToken := fs.Bool("restore-token", false, "rm: also return the stage's roster row to the claim token it held before add switched it")
@@ -186,6 +187,9 @@ func fleetBenchStage(args []string) {
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	if given["keep-bench"] {
 		body["keepBench"] = *keepBench
+	}
+	if given["allow-unchanged"] {
+		body["allowUnchanged"] = *allowUnchanged
 	}
 	if given["cards-choose"] {
 		body["cardsChoose"] = *cardsChoose

@@ -161,6 +161,22 @@ turns it off and drops the default; `--no-default-repo` removes the default only
   exists. Reclaim the bench (`bench workspace reclaim`), then a new claim starts
   a new one. A name the registry does not serve is refused the same way.
 
+**One policy per board stage.** A bench stage is one station serving one board,
+so a board stage staffed by several agents is several bench stages. They share
+one policy on the board. `stage add`, `stage set` and `doctor` print it merged
+over every stage registered against the same SuperPipeline stage (the same board
+and `--stage-id`): `executors` names each stage's agent and station, and the reply's
+`policyStages` names the stages. Anything else they disagree on (repositories,
+node, reporter, `allowUnchanged`) is named in `policyConflicts`, since one policy
+holds one value. `--allow-unchanged` on `add` or `set` prints `allowUnchanged:
+true`, so a stage whose work makes no commit (reproduce a bug, verify a commit)
+settles rather than being refused `settlement.unchanged`; it is stored per stage
+(`bench_stages.allow_unchanged`, migration 0143). The doctor reads the board's
+stored stage with the stage agent's own credential and names each difference from
+the merged policy (`stage: board policy`); reading a board needs SuperPipeline's
+`read` scope, and without it the line is a WARN to compare by hand. No route
+writes the policy to the board yet.
+
 **What stays manual**, printed by `stage add` and `doctor`:
 
 - Accounts: the agent principal exists and occupies the station, and its grant
