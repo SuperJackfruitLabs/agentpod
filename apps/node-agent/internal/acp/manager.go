@@ -32,6 +32,21 @@ type Manager struct {
 	children   sync.WaitGroup
 	workspaces *workspacegate.Coordinator
 	spawn      func(string, []string, string, []string) (*Session, error)
+	scope      LaunchScope
+}
+
+// LaunchScope prepares what one ACP process needs for its own lifetime only. It runs once per
+// process the manager really starts (never for an Open that joins a live or pending session),
+// after the workspace is admitted and before the spawn. env is appended to the process's
+// environment after the caller's, so it wins. release, when not nil, runs exactly once: after the
+// process has been reaped, or at once when the start fails. An error refuses the open.
+type LaunchScope func(key string) (env []string, release func(), err error)
+
+// SetLaunchScope installs fn for every later start; nil removes it.
+func (m *Manager) SetLaunchScope(fn LaunchScope) {
+	m.mu.Lock()
+	m.scope = fn
+	m.mu.Unlock()
 }
 
 // NUL separates pairs without plain-concatenation collisions. Empty instance
@@ -101,6 +116,19 @@ func (m *Manager) Open(key, instance string, argv []string, dir string, env []st
 		return complete(nil, err)
 	}
 	m.mu.Lock()
+	scope := m.scope
+	m.mu.Unlock()
+	var release func()
+	if scope != nil {
+		var scoped []string
+		if scoped, release, err = scope(key); err != nil {
+			lease.Release()
+			m.children.Done()
+			return complete(nil, err)
+		}
+		env = append(env[:len(env):len(env)], scoped...)
+	}
+	m.mu.Lock()
 	id := newSessionID()
 	// Reserve IDs for pending starts as well as live children.
 	for m.byID[id] != nil || m.finishes[id] != nil {
@@ -108,7 +136,14 @@ func (m *Manager) Open(key, instance string, argv []string, dir string, env []st
 	}
 	var finishOnce sync.Once
 	finish := func() {
-		finishOnce.Do(func() { m.remove(id); lease.Release(); m.children.Done() })
+		finishOnce.Do(func() {
+			m.remove(id)
+			lease.Release()
+			if release != nil {
+				release()
+			}
+			m.children.Done()
+		})
 	}
 	m.finishes[id] = finish
 	closed := m.closed

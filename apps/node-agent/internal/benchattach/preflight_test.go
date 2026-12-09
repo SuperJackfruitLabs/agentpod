@@ -165,7 +165,7 @@ func TestPreflightVerb(t *testing.T) {
 		}
 		return out
 	}
-	if reply, ok := call(`{"stationId":"` + station + `","stationKey":"` + key + `"}`).(PreflightReply); !ok || len(reply.Checks) != 5 {
+	if reply, ok := call(`{"stationId":"` + station + `","stationKey":"` + key + `"}`).(PreflightReply); !ok || len(reply.Checks) != 6 {
 		t.Fatalf("reply = %#v", reply)
 	}
 	if r, ok := call(`{"stationId":"` + station + `","stationKey":"codex:x"}`).(Refused); !ok || r.Code != CodeHarnessUnsupported {

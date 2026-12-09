@@ -23,8 +23,8 @@ station's node must advertise `bench.remote.attach`. The station's node and the 
 the same machine. The printed `checkpointPolicy` still names the bench node as `nodeId`.
 
 For a remote stage, `doctor` also asks the station's node to check the station's Hermes. It
-checks the terminal backend, credential files, the plugin, the ACP and MCP extras and a model
-credential, and prints each as a `station:` line. Each item is explained under the next heading.
+checks the terminal backend, credential files, the SSH control socket path, the plugin, the ACP
+and MCP extras and a model credential, and prints each as a `station:` line. Each item is explained under the next heading.
 That needs a station node that advertises `bench.remote.preflight`; an older one gets a single
 failing `station: Hermes preflight` line saying to run `fleet nodes update`.
 
@@ -112,6 +112,22 @@ From then on every claim on the board uses the occupant's grant.
   environment at each start takes them through its installer or `hermes update`. For a
   root-owned virtual environment install: `sudo uv pip install --python
   /opt/hermes-agent/.venv/bin/python agent-client-protocol mcp`.
+- **A socket path that fits.** Hermes's SSH backend keeps one connection to the bench open through
+  a control socket in its temp directory, which for a named profile is
+  `~/.hermes/profiles/NAME/cache/scratch`. The socket's path, plus the 17 characters ssh adds
+  while it creates it, must fit the 107 characters Linux allows. With a home of `/home/agentpod`
+  that is a profile name of about 11 characters. The node therefore checks the length for every
+  remote bench session (it keeps 4 characters spare). When the path would not fit, and only then,
+  that session gets `TMPDIR`, `TMP` and `TEMP` pointed at a directory of its own,
+  `~/.ap-tmp/<12 hex>` under the node user's home (mode 0700). The node removes the directory
+  when the session ends, and removes any a stopped node left behind when it starts. Ordinary
+  sessions of the same station are launched unchanged. The `station: SSH control socket path`
+  line reads:
+  - PASS with the length, when the path fits as it is.
+  - PASS with `short temp dir will be used`, when the session will get its own directory.
+  - FAIL when even that would not fit: the node user's home is longer than 32 characters. Run
+    the node as a user with a shorter home, or set `TMPDIR` in the node's environment to a short
+    directory of its user's. Hermes keeps a temp directory its caller set.
 - **The station's own model credential.** The turn runs on the station, so its Hermes needs a
   model provider of its own: `hermes auth`, or the provider's key in the profile's env file.
   Without one the attempt ends with `remote.turn.error` ("No usable credentials"). `doctor` names
@@ -295,6 +311,13 @@ host's node. That node then frees the bench:
   - The hub logs it at warn.
   - The hub asks the bench host's node again on later passes, and never times the wait out. Once
     an operator has released the lease, the attempt ends as usual and the station is free.
+
+### `too long for Unix domain socket`
+
+Every terminal and file call of an attempt failing with `SSH connection failed: unix_listener:
+path "…/hermes-ssh/….sock.…" too long for Unix domain socket` comes from a station node older
+than the short temp directory above: update it (`fleet nodes update`). On a current node, run
+`fleet bench doctor NAME` and read the `station: SSH control socket path` line.
 
 ### Freeing a held bench
 

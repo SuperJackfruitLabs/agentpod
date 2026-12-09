@@ -374,7 +374,8 @@ var adminCommands = []clidoc.Command{
 			"board's stored policy against that one, each difference named (`stage: board policy`; read with the stage agent's " +
 			"own credential, which needs SuperPipeline's `read` scope, a WARN line when it cannot read the board). " +
 			"For a remote stage, the station's Hermes as its own node sees it (`station:` lines: terminal backend, credential " +
-			"files, the agentpod-live plugin, the ACP and MCP extras, and a model credential, named but never shown, which is " +
+			"files, the SSH control socket path's length, the agentpod-live plugin, the ACP and MCP extras, and a model " +
+			"credential, named but never shown, which is " +
 			"a WARN line when none is found). " +
 			"A stage with no stage id (one adopted from the profile file) is a WARN line naming `--stage-id`, not a failure. " +
 			"`--station S` checks a station before its stage exists. Its token roster row is not a failure there: it is " +
