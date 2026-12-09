@@ -670,6 +670,17 @@ set.
 | `working` | Opens a fresh ACP session in the workspace root after the attach, and runs one turn. Renews the certificate (same key, same bytes) when less than ten minutes remain. Heartbeats only while the turn is alive and the station's node reports the attachment. | `finish_pending` at the agent's end of turn |
 | `finish_pending` | Sends `finish` with the agent's report. A `dirty` answer returns to `working`: re-attach, then a fresh session, at most twice. | `completed`, `working` (dirty), `failure_pending` |
 
+At the end of the turn the hub reads `run.handoffDraft` from the run's context
+(`GET runs/:runId`): what the agent recorded with `superpipeline_complete`, which
+on a checkpoint stage SuperPipeline checks against the stage's completion rule and
+stores without settling. Only a draft under the attempt's lease counts, and one
+that does not parse parks the finish rather than reading as nothing recorded. Its
+fields go in the finish report's handoff, ahead of the turn's own (`summary`,
+`station`, `session`, kept while there is room for 63 fields, one being kept
+for the hub's own `branch`; a recorded `branch` is never carried); a `changes-needed`
+outcome and its findings are retained in the attempt's `remote` state beside the
+finish request (`verdict`), never changed after it.
+
 From `completed` the settlement is the one-shot path's:
 
 - `execution.id` is SuperBench's remote execution on the lease, as the bench host's node last
@@ -677,6 +688,8 @@ From `completed` the settlement is the one-shot path's:
   checkpoint.
 - `workerResultSha256` is the SHA-256 of the canonical report bytes (`handoff` and `outcome`) the
   node journaled before its finishing checkpoint.
+- `handoff` is the finish report's, and `outcome` is `pass`, or the retained `changes-needed` with
+  its `findings`.
 - The checkpoint members are that finishing checkpoint's commits.
 
 The hub's current decision accepts `attach` only in `attach_pending` or `working`, and only for

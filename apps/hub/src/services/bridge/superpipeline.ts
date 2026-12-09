@@ -228,6 +228,12 @@ export interface RunContext {
     /** Original run output/verdict, never the current card handoff. */
     handoff?: unknown;
     completion?: unknown;
+    /**
+     * On a checkpoint stage: the handoff and outcome the agent recorded with `superpipeline_complete`
+     * under this lease (SuperPipeline does not settle the stage for it). Absent when none was recorded,
+     * or on a board that predates it. Read by checkpoint-remote.ts.
+     */
+    handoffDraft?: unknown;
   };
   card: ClaimedCard;
   stage: RunStage | null;

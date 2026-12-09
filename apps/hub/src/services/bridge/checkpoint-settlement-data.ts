@@ -26,7 +26,10 @@ export const checkpointSettlementSchema = z.object({ version: z.literal("superpi
     checkpoint: z.object({ protocol: z.literal("superbench.v2"), key, benchId: bid, requestId: key,
       generationId: bid, seal: commit, manifestSha256: sha, members: z.array(member).min(1).max(32), checkpointRepository: name }).strict(),
     execution: z.object({ id: bid, exitCode: z.literal(0) }).strict(), workerResultSha256: sha,
-    sourceReceiptSha256: sha, sourceRequestSha256: sha }).strict(), handoff, outcome: z.literal("pass") }).strict();
+    sourceReceiptSha256: sha, sourceRequestSha256: sha }).strict(), handoff, outcome: z.enum(["pass", "changes-needed"]),
+  findings: z.string().min(1).max(8192).optional() }).strict()
+  // The settlement contract's own rule: `changes-needed` says what must change.
+  .refine((value) => value.outcome !== "changes-needed" || value.findings !== undefined);
 export type CheckpointSettlement = z.infer<typeof checkpointSettlementSchema>;
 
 export const checkpointReceiptSchema = z.object({ version: z.literal("superpipeline.run-checkpoint-receipt.v1"),

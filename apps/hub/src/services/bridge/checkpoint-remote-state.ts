@@ -59,13 +59,21 @@ export interface RemoteState {
    * retries and hub restarts alike.
    */
   turnStartedAt?: string;
+  /**
+   * The outcome the agent recorded on the board for its last turn, when it is not a pass: `changes-needed`
+   * with its findings (checkpoint-remote.ts reads it at the end of the turn). The settlement carries it.
+   * Set with the finish request and never changed after it, so the settlement built from it is the same
+   * on every pass.
+   */
+  verdict?: { outcome: "changes-needed"; findings: string };
 }
 
 const schema = z.object({ publicKeyFingerprint: z.string().regex(/^SHA256:[A-Za-z0-9+/]{1,128}(?![\s\S])/), attachRequestSHA256: sha,
   user: z.string().max(64), address: z.string().max(300), workingDirectory: z.string().max(4096), validBefore: z.string().max(40),
   agentAttachSent: z.boolean(), attached: z.boolean(), detached: z.boolean(), dirtyTries: z.number().int().min(0).max(16), resumed: z.boolean(),
   finishRequest: z.string().min(1).max(65536).optional(), retryPrompt: z.string().min(1).max(2048).optional(),
-  summary: z.string().max(8192).optional(), turnStartedAt: z.string().max(40).optional() }).strict();
+  summary: z.string().max(8192).optional(), turnStartedAt: z.string().max(40).optional(),
+  verdict: z.object({ outcome: z.literal("changes-needed"), findings: z.string().min(1).max(8192) }).strict().optional() }).strict();
 
 /**
  * Whether the agent's node may still point the station at the bench: an attach was sent and no
