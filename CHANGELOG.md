@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.140 — 2026-12-09
+
 ### Fixed
 
 - A remote bench session of a Hermes profile with a name longer than about 11 characters no
