@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { checkpointReceiptSchema } from "./checkpoint-settlement-data";
-import { createCheckpointServiceClient } from "./checkpoint-service-client";
+import { CheckpointSettlementRefusedError, createCheckpointServiceClient, FINAL_SETTLEMENT_REFUSALS } from "./checkpoint-service-client";
 import { parseCheckpointProfile, requireCheckpointProfileClaim } from "./checkpoint-profile";
 import { checkpointPolicyDigest, parsePendingCheckpointClaim } from "./checkpoint-claim";
 import { checkpointDigest, canonicalCheckpoint } from "./checkpoint-json";
@@ -222,4 +222,38 @@ test("an unauthorized source read names its status too", async () => {
   h.response(async () => Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 }));
   const refused = await h.client.source(h.claim).then(() => undefined, (error: unknown) => error);
   expect(refused).toMatchObject({ code: "authority", reason: "service.status:403" });
+});
+
+// The same retained body gets the same refusal on every post (agentpod#972): the board's code decides.
+test("a settlement the board refuses for the stage's rule is final: its code and message, posted once", async () => {
+  const h = await harness(); const s = await settlementFixture(h);
+  let posts = 0;
+  h.response(async () => { posts++; return Response.json({ error: { code: "COMPLETION_REQUIRED",
+    message: "the handoff is missing repro, observed" } }, { status: 409 }); });
+  const refused = await h.client.settle(h.claim, s.body).then(() => undefined, (error: unknown) => error);
+  expect(refused).toMatchObject({ code: "invalid", reason: "service.refused:COMPLETION_REQUIRED" });
+  if (!(refused instanceof CheckpointRefused)) throw new Error("not refused");
+  expect(refused.cause).toBeInstanceOf(CheckpointSettlementRefusedError);
+  expect(refused.cause).toMatchObject({ status: 409, boardCode: "COMPLETION_REQUIRED", boardMessage: "the handoff is missing repro, observed" });
+  expect(posts).toBe(1);
+});
+
+test.each(Object.entries(FINAL_SETTLEMENT_REFUSALS))("%s at its own status %d is final", async (code, status) => {
+  const h = await harness(); const s = await settlementFixture(h);
+  h.response(async () => Response.json({ error: { code, message: code } }, { status }));
+  await expect(h.client.settle(h.claim, s.body)).rejects.toMatchObject({ code: "invalid", reason: `service.refused:${code}` });
+});
+
+// A retry can fix these: a lease the board has moved on, a conflicting receipt, a 5xx, a code at a status it never has.
+test.each([[409, "STALE_LEASE"], [409, "CHECKPOINT_CONFLICT"], [500, "CHECKPOINT_SETTLEMENT_FAILED"], [404, "CHECKPOINT_SETTLEMENT_DISABLED"],
+  [500, "COMPLETION_REQUIRED"], [502, "INVALID_OUTCOME"]] as const)("a %d %s settlement keeps today's retry", async (status, code) => {
+  const h = await harness(); const s = await settlementFixture(h);
+  h.response(async () => Response.json({ error: { code, message: "x" } }, { status }));
+  await expect(h.client.settle(h.claim, s.body)).rejects.toMatchObject({ code: "uncertain", reason: `service.status:${status}` });
+});
+
+test("only a settlement is ruled on: a source read refused with a rule code is still unavailable", async () => {
+  const h = await harness();
+  h.response(async () => Response.json({ error: { code: "COMPLETION_REQUIRED" } }, { status: 409 }));
+  await expect(h.client.source(h.claim)).rejects.toMatchObject({ code: "unavailable", reason: "service.status:409" });
 });

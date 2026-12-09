@@ -5,8 +5,9 @@
  * The session is the one an ordinary claim opens (`claimedSessionInput`: the board tools, the node's
  * MCP proxy, the run it works for), with the bench's working directory as its cwd. It is opened only
  * after the agent's node attached the station to the bench, because an open session keeps the
- * terminal backend it started with. "Done" is the end of the agent's turn: SuperPipeline refuses
- * `superpipeline_complete` on a checkpoint stage, so the agent ends its turn instead.
+ * terminal backend it started with. "Done" is the end of the agent's turn: on a checkpoint stage
+ * `superpipeline_complete` only records the agent's handoff and outcome (SuperPipeline never settles
+ * the stage on it), and the agent ends its turn after it.
  *
  * As in ordinary dispatch:
  * - An `idle` with tool calls or detached Hermes work still in flight is not the end of the turn

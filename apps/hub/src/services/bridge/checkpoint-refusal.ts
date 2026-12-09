@@ -23,6 +23,7 @@ import type { BenchCoordinatorCompletion, BenchCoordinatorResponse } from "@agen
 import type { CheckpointFailureDisposition } from "./checkpoint-ledger";
 import { CheckpointRefused, type CheckpointSettlementRefusal } from "./checkpoint-profile";
 import { redact } from "./checkpoint-log";
+import { CheckpointSettlementRefusedError } from "./checkpoint-service-client";
 
 type RefusalCode = Extract<BenchCoordinatorResponse, { state: "refused"; code: string }>["code"];
 type NodePhase = "prepare_pending" | "execute_pending";
@@ -56,8 +57,11 @@ export const CHECKPOINT_REFUSAL_RULINGS: Readonly<Record<RefusalCode, Readonly<R
 };
 
 export interface CheckpointRefusalRuling {
-  /** The node's refusal code, or `settlement.<why>` for a completed reply that cannot be reported. */
-  code: RefusalCode | `settlement.${CheckpointSettlementRefusal}`;
+  /**
+   * The node's refusal code, `settlement.<why>` for a completed reply that cannot be reported, or
+   * `board.<code>` for a settlement the board refused for good.
+   */
+  code: RefusalCode | `settlement.${CheckpointSettlementRefusal}` | `board.${string}`;
   disposition: CheckpointFailureDisposition;
   /** One sentence for the card and the run's failure reason. Names the code; never an identifier. */
   reason: string;
@@ -163,4 +167,21 @@ export function classifySettlementRefusal(error: unknown, completion?: BenchCoor
   let reason = SETTLEMENT_REFUSAL_SENTENCES[key];
   if (key === "task_outcome" && completion) reason = reason.replace("did not complete.", `did not complete (${completion.task.outcome}).`);
   return { code: `settlement.${key}`, disposition: "failed", reason: `${reason} Nothing was reported as a pass.` };
+}
+
+/**
+ * A settlement the board refused for good (`service.refused:<code>`, checkpoint-service-client.ts). The
+ * retained settlement is immutable and the board answers it the same way on every post, so reposting
+ * it held the card working on heartbeats forever. The run fails instead, in the board's words: its
+ * code and its message, which for a stage's own rule names what is missing. Undefined for anything
+ * else, which keeps today's retry.
+ */
+export function classifyBoardRefusal(error: unknown): CheckpointRefusalRuling | undefined {
+  if (!(error instanceof CheckpointRefused) || !error.reason?.startsWith("service.refused:")) return undefined;
+  const cause = error.cause;
+  if (!(cause instanceof CheckpointSettlementRefusedError)) return undefined;
+  const said = detailText(cause.boardMessage);
+  const words = said === undefined || said === cause.boardCode ? "" : `: "${said}"`;
+  return { code: `board.${cause.boardCode}`, disposition: "failed",
+    reason: `Checkpoint failed: the board refused the settlement (${cause.boardCode})${words}. Nothing was reported as a pass.` };
 }

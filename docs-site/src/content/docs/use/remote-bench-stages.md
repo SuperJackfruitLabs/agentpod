@@ -139,10 +139,19 @@ From then on every claim on the board uses the occupant's grant.
    - The agent's own end of turn means "done". The agent commits its work in the workspace's
      repositories and does not push. The checkpoint pushes it, from the bench host, to the branch
      `card/<card id>` in each repository.
-   - When the station has the board tools, the card's prompt tells the agent to end its turn, not to
-     call `superpipeline_complete`: the board refuses that call on a checkpoint stage. An agent that
-     cannot finish calls `superpipeline_block` with the reason. A turn that simply ends counts as
-     finished.
+   - When the station has the board tools, the card's prompt tells the agent to record its handoff
+     and outcome with `superpipeline_complete`, then end its turn. On a checkpoint stage that call
+     settles nothing: SuperPipeline checks the handoff against the stage's completion rule at once
+     (so a missing field is refused while the agent can still add it) and keeps it on the run. The
+     outcome is `pass`, or `changes-needed` with `findings`, which sends the card back to the
+     stage's return stage. An agent that cannot finish calls `superpipeline_block` with the reason.
+     A turn that simply ends counts as finished.
+   - At the end of the turn the hub reads what the agent recorded under the run's lease. Its named
+     fields go in the finish report beside the turn's own `summary`, `station` and `session` (the
+     agent's win), and its outcome is kept for the settlement; the hub's `branch` is never the
+     agent's. With nothing recorded the handoff is the turn's own and the outcome `pass`, as
+     before. A recorded handoff larger than the finish report carries (32 KiB) fails the run
+     (`remote.handoff`).
    - The hub renews the certificate when less than ten minutes remain. It heartbeats the run only
      while the agent is alive and its node still holds the attachment.
 3. **Finish.**

@@ -6,6 +6,7 @@ import { canonicalCheckpoint } from "./checkpoint-json";
 import { CheckpointRefused, claimedRepositories, type CheckpointSettlementRefusal } from "./checkpoint-profile";
 import { retainedCheckpointSource } from "./checkpoint-current-decision";
 import type { RetainedCheckpointAttempt } from "./checkpoint-ledger";
+import { parseRemoteState } from "./checkpoint-remote-state";
 
 
 const refuse = (why: CheckpointSettlementRefusal, cause?: unknown) => new CheckpointRefused("source", `settlement.${why}`, cause);
@@ -45,6 +46,11 @@ export async function buildCheckpointSettlement(attempt: RetainedCheckpointAttem
     members.push({ name: pin.name, provider: pin.provider, repository: pin.repository,
       branch: m.task_ref.slice("refs/heads/".length), objectFormat: pin.objectFormat, commit: m.commit });
   }
+  // A remote stage's agent may have recorded `changes-needed` (retained with its finish); anything else is a pass.
+  let verdict: ReturnType<typeof parseRemoteState>;
+  try { verdict = parseRemoteState(attempt.row.remote); }
+  catch (error) { throw refuse("retained_source", error); }
+  const outcome = verdict?.verdict ? { outcome: verdict.verdict.outcome, findings: verdict.verdict.findings } : { outcome: "pass" as const };
   const parsed = checkpointSettlementSchema.safeParse({ version: "superpipeline.checkpoint-settlement.v1", checkpoint: {
     version: "superpipeline.run-checkpoint.v1", settlementId: "cp_" + createHash("sha256").update(attempt.row.attemptId).digest("hex"),
     binding: source.binding, policyDigest: attempt.claim.policyDigest, disposition: changed ? "changed" : "unchanged", start: source.start,
@@ -52,7 +58,7 @@ export async function buildCheckpointSettlement(attempt: RetainedCheckpointAttem
       generationId: final.generation_id, seal: final.seal_commit, manifestSha256: final.manifest_sha256,
       members, checkpointRepository: prepared.checkpoint_repository }, execution: { id: final.execution_id, exitCode: 0 },
     workerResultSha256: final.worker_result_sha256, sourceReceiptSha256: completion.source_receipt_sha256,
-    sourceRequestSha256: completion.source_request_sha256 }, handoff: completion.task.handoff, outcome: "pass" });
+    sourceRequestSha256: completion.source_request_sha256 }, handoff: completion.task.handoff, ...outcome });
   if (!parsed.success) throw refuse("shape", parsed.error);
   const body = canonicalCheckpoint(parsed.data);
   if (Buffer.byteLength(body, "utf8") > 65536) throw refuse("size");

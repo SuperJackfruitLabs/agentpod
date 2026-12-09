@@ -16,10 +16,10 @@ import { checkpointAuthorityMatches, readCheckpointAuthority } from "./checkpoin
 import { requireInstalledCheckpointProfile } from "./checkpoint-profiles";
 import { CheckpointRefused, isRemoteProfile, type CheckpointRefusalReason } from "./checkpoint-profile";
 import { driveRemotePhase, endRemoteWork, REMOTE_PHASES, type RemoteSeams } from "./checkpoint-remote";
-import { createCheckpointServiceClient } from "./checkpoint-service-client";
+import { CheckpointSettlementRefusedError, createCheckpointServiceClient } from "./checkpoint-service-client";
 import { parseSourceReceipt, requireActiveSource } from "./checkpoint-source";
 import { buildCheckpointSettlement } from "./checkpoint-report";
-import { benchMessage, classifyCheckpointRefusal, classifySettlementRefusal, type CheckpointRefusalRuling } from "./checkpoint-refusal";
+import { benchMessage, classifyBoardRefusal, classifyCheckpointRefusal, classifySettlementRefusal, type CheckpointRefusalRuling } from "./checkpoint-refusal";
 import { checkedCheckpointReceipt } from "./checkpoint-settlement-data";
 import { isLeaseSuperseded, type SuperpipelineClient } from "./superpipeline";
 import type { DispatchResult } from "./dispatch-types";
@@ -335,7 +335,7 @@ export async function endEndedRun(initial: RetainedCheckpointAttempt, ended: Run
     if (phase === "failure_pending") {
       // A remote attempt's bench is released, or held for an operator, before the failure closes: a held
       // one keeps the attempt (and so its station) until an operator has released the lease.
-      if (isRemoteProfile(attempt.profile)) {
+      if (isRemoteProfile(attempt.profile) && !attempt.row.completion) {
         const release = await remoteRelease(attempt, deps, client);
         if (release.state === "held" || release.state === "unknown" && !pastRunEndedBound(attempt, deps))
           return parked(attempt, "uncertain", new CheckpointRefused("uncertain", release.reason));
@@ -534,7 +534,16 @@ async function drive(initial: RetainedCheckpointAttempt, client: SuperpipelineCl
             requireActiveSource(snapshot, source);
             await deps.authority(attempt);
             requireActiveSource(snapshot, source);
-            receipt = await service.settle(attempt.claim, body);
+            try { receipt = await service.settle(attempt.claim, body); }
+            catch (error) {
+              // Refused for good: the same body is refused on every post. The run fails with the board's words.
+              const ruling = classifyBoardRefusal(error);
+              if (!ruling) throw error;
+              const cause = error instanceof CheckpointRefused ? error.cause : undefined;
+              const evidence = cause instanceof CheckpointSettlementRefusedError
+                ? JSON.stringify({ board: { status: cause.status, code: cause.boardCode, message: cause.boardMessage } }) : "{}";
+              attempt = (await deps.fail(attempt, { ...ruling, evidence })).attempt; break;
+            }
           }
           sendSettlement = false;
           if (!receipt) return parked(attempt, "uncertain", new CheckpointRefused("uncertain", "service.receipt.absent"));
@@ -563,7 +572,8 @@ async function drive(initial: RetainedCheckpointAttempt, client: SuperpipelineCl
           const evidence = heldEvidence(failure);
           if (evidence && leaseHeld(evidence)) await sayLeaseHeld(client, attempt, evidence, failure.phase);
           // A remote stage's bench host's node is told while the run is still ours, so a held bench is said on the card.
-          const release = isRemoteProfile(attempt.profile) ? await remoteRelease(attempt, deps, client) : undefined;
+          // A finished one (its completion retained: stopped and released) has nothing left on the bench.
+          const release = isRemoteProfile(attempt.profile) && !attempt.row.completion ? await remoteRelease(attempt, deps, client) : undefined;
           let outcome: "fail" | "release" | "lease_ended";
           try {
             if (failure.disposition === "failed") await client.fail(attempt.claim, failure.reason);

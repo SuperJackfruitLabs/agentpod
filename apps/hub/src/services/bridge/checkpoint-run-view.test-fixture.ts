@@ -9,7 +9,7 @@ export function runView(c: PendingCheckpointClaim) {
   return {
     run: { runId: c.runId, cardId: c.cardId, stageKey: c.stageKey, leaseEpoch: c.leaseEpoch, status: "working",
       outcome: null as string | null, startedAt: "2026-11-21T10:00:00.000Z", endedAt: null as string | null, handoff: null, completion: null },
-    card: { id: c.cardId, currentStageKey: c.stageKey, currentRunId: c.runId as string | null,
+    card: { id: c.cardId, title: "Fixture work", currentStageKey: c.stageKey, currentRunId: c.runId as string | null,
       delegateAgentId: c.agentId as string | null, state: "working" },
     stage: { key: c.stageKey, checkpointPolicy: c.policy as unknown },
     handoff: null, references: [], elicitations: [],

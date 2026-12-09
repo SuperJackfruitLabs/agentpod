@@ -310,6 +310,8 @@ export interface CheckpointFailureReport {
 
 /** The only phases that ask the node, so the only ones a node refusal can end. */
 export const NODE_REFUSABLE_PHASES: ReadonlySet<string> = new Set(["prepare_pending", "execute_pending", ...CHECKPOINT_REMOTE_PHASES]);
+/** Where a failure is held: a node's definite refusal, or the board's refusal of the settlement for good. */
+const FAILABLE_PHASES: ReadonlySet<string> = new Set([...NODE_REFUSABLE_PHASES, "submission_pending"]);
 
 /**
  * Hold a definite node refusal on the attempt, before anything is said to SuperPipeline:
@@ -318,7 +320,7 @@ export const NODE_REFUSABLE_PHASES: ReadonlySet<string> = new Set(["prepare_pend
  */
 export async function failCheckpointAttempt(attempt: RetainedCheckpointAttempt,
   failure: Pick<CheckpointFailure, "code" | "disposition" | "reason" | "evidence">): Promise<{ attempt: RetainedCheckpointAttempt; send: boolean }> {
-  if (!NODE_REFUSABLE_PHASES.has(attempt.row.phase)) throw new CheckpointRefused("stale", "ledger.phase");
+  if (!FAILABLE_PHASES.has(attempt.row.phase)) throw new CheckpointRefused("stale", "ledger.phase");
   const body: CheckpointFailure = { version: "agentpod.checkpoint-failure.v1", ...failure, phase: attempt.row.phase,
     by: "hub", at: new Date().toISOString() };
   const value = canonicalCheckpoint(body);

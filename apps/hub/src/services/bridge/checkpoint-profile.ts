@@ -92,6 +92,8 @@ export type CheckpointRefusalReason =
   | `current.${CheckpointRefusalCode}` | "current.error"
   /** SuperPipeline's checkpoint service refused with this HTTP status, timed out, or sent an encoded body. */
   | `service.status:${number}` | "service.timeout" | "service.encoding"
+  /** SuperPipeline refused the settlement for good, with this code (checkpoint-service-client.ts): the run fails. */
+  | `service.refused:${string}`
   | `node.state:${string}` | `node.target.${string}`
   /** The settlement's receipt was still absent after the submission: parked to read it again. */
   | "service.receipt.absent"

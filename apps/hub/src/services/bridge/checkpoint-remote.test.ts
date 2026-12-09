@@ -32,6 +32,8 @@ import { runOnce } from "./dispatch";
 import { SuperpipelineClient, type RunElicitation } from "./superpipeline";
 import { TEST_PLANE } from "../../auth/org-plane/config";
 import { contractFetch } from "../../../tests/helpers/superpipeline-contract";
+import { runView } from "./checkpoint-run-view.test-fixture";
+import { buildCheckpointSettlement } from "./checkpoint-report";
 
 const AGENT_NODE = "node-agent-fixture";
 const asRecord = (value: unknown): Record<string, unknown> => z.record(z.string(), z.unknown()).parse(value);
@@ -110,7 +112,7 @@ function harness(initial: RetainedCheckpointAttempt) {
     client: new SuperpipelineClient({ baseUrl: "https://board.test", boardId: "brd_ABC123", token: "spa_fixture",
       fetch: contractFetch(async (url, init) => {
         board.push({ path: url.replace("https://board.test", ""), body: JSON.parse(init.body ?? "{}") });
-        const view: unknown = init.method === "GET" && url.endsWith(`/runs/${initial.claim.runId}`) ? h.runView : undefined;
+        const view: unknown = init.method === "GET" && url.endsWith(`/runs/${initial.claim.runId}`) ? h.runView ?? runView(initial.claim) : undefined;
         return { status: 200, ok: true, json: async (): Promise<unknown> => view ?? {} };
       }) }),
     sent: (verb: string, operation?: string) => calls.filter((c) => c.verb === verb && (!operation || c.params.operation === operation)),
@@ -667,9 +669,11 @@ test("the remote turn opens in the workspace root with the board tools, says the
     mcpServers: [{ type: "http", name: "superpipeline", url: "https://pipeline.test/mcp", headers: [{ name: "Authorization", value: "Bearer spm_fixture" }] }] });
   expect(prompts[0]).toStartWith(REMOTE_TURN_PREFACE + "\n\n");
   expect(prompts[0]).toContain("Fixture work");
-  // The board refuses the agent's own complete on a checkpoint stage (CHECKPOINT_REQUIRED): the
-  // prompt must not teach it, and must keep block as the way to say it could not finish.
+  // On a checkpoint stage the agent's own complete records its handoff and outcome and settles nothing:
+  // the prompt teaches it as that, with changes-needed, and keeps block as the way to say it could not finish.
   expect(prompts[0]).toContain("settled by a checkpoint");
+  expect(prompts[0]).toContain("`superpipeline_complete` does not");
+  expect(prompts[0]).toContain("`changes-needed` and `findings`");
   expect(prompts[0]).toContain("`superpipeline_block`");
   expect(prompts[0]).not.toContain("with a handoff saying what you produced");
 
@@ -1279,4 +1283,105 @@ test("a detached attempt is never attached, resumed or finished again, whatever 
     expect(h.heartbeats()).toBe(beats);
     expect(h.state.starts).toHaveLength(1);
   }
+});
+
+// agentpod#971: the agent records its handoff's named fields and its outcome on the board
+// (`superpipeline_complete` on a checkpoint stage); the hub carries them into the settlement.
+
+/** The live run view with what the agent recorded under `leaseEpoch`. */
+const recordedView = (attempt: RetainedCheckpointAttempt, draft: Record<string, unknown>) => {
+  const live = runView(attempt.claim);
+  return { ...live, run: { ...live.run, handoffDraft: { leaseEpoch: attempt.claim.leaseEpoch, recordedAt: "2026-11-21T10:10:00.000Z", ...draft } } };
+};
+
+test("named handoff fields the agent recorded reach the finish report and the settlement; changes-needed carries its findings", async () => {
+  const { attempt, completion } = await remoteAttempt();
+  const h = harness(attempt);
+  const turnHandoff = { summary: "Reproduced it.", station: "station-fixture", session: "acps_1" };
+  const recorded = { repro: "bun test parser.test.ts", observed: "TypeError at line 12" };
+  // SuperBench journals the finish report's handoff as the completed task's; the hub adds the card's branch.
+  const expected = { ...recorded, ...turnHandoff, branch: "card/" + attempt.claim.cardId };
+  h.state.finishReplies.push({ ...reply("finish-completed"), completion: { ...completion, task: { ...completion.task, handoff: expected } } });
+  await h.drive();
+  h.state.runView = recordedView(attempt, { handoff: recorded, outcome: "changes-needed", findings: "The fix must cover empty input." });
+  await h.turn().end("end_turn", turnHandoff);
+  await h.drive();
+  const finish = h.sent(BENCH_COORDINATOR_VERB, "finish");
+  expect(finish).toHaveLength(1);
+  expect(finish[0]?.params.report).toEqual({ handoff: expected, outcome: "complete" });
+  expect(latestOf(h).row.phase).toBe("completed");
+  // Retained beside the finish, and kept through the detach.
+  expect(parseRemoteState(latestOf(h).row.remote)).toMatchObject({ detached: true,
+    verdict: { outcome: "changes-needed", findings: "The fix must cover empty input." } });
+  const settlement = await buildCheckpointSettlement(latestOf(h), JSON.parse(String(latestOf(h).row.completion)));
+  expect(settlement.value).toMatchObject({ handoff: expected, outcome: "changes-needed", findings: "The fix must cover empty input." });
+});
+
+test("a field the agent recorded wins over the turn's own, and a recorded pass settles as a pass", async () => {
+  const { attempt, completion } = await remoteAttempt();
+  const h = harness(attempt);
+  // The agent's `branch: main` is dropped: the branch is the hub's.
+  const expected = { summary: "The agent's own summary.", verdict: "safe", station: "s", session: "acps_1", branch: "card/" + attempt.claim.cardId };
+  h.state.finishReplies.push({ ...reply("finish-completed"), completion: { ...completion, task: { ...completion.task, handoff: expected } } });
+  await h.drive();
+  // `branch` is the hub's (the card's branch): a recorded one is never carried.
+  h.state.runView = recordedView(attempt, { handoff: { summary: "The agent's own summary.", verdict: "safe", branch: "main" }, outcome: "pass" });
+  await h.turn().end("end_turn", { summary: "Last words of the turn.", station: "s", session: "acps_1" });
+  await h.drive();
+  expect(h.sent(BENCH_COORDINATOR_VERB, "finish")[0]?.params.report).toEqual({ handoff: expected, outcome: "complete" });
+  expect(parseRemoteState(latestOf(h).row.remote)?.verdict).toBeUndefined();
+  const settlement = await buildCheckpointSettlement(latestOf(h), JSON.parse(String(latestOf(h).row.completion)));
+  expect(settlement.value.outcome).toBe("pass");
+  expect(settlement.value).not.toHaveProperty("findings");
+});
+
+test("revert-proof: with nothing recorded the handoff is the turn's own and the outcome a pass", async () => {
+  const { attempt, completion } = await remoteAttempt();
+  const h = harness(attempt);
+  h.state.finishReplies.push({ ...reply("finish-completed"), completion });
+  await h.drive();
+  await h.turn().end("end_turn", { summary: "Done.", station: "s", session: "acps_1" });
+  await h.drive();
+  expect(h.sent(BENCH_COORDINATOR_VERB, "finish")[0]?.params.report).toEqual({ handoff: { summary: "Done.", station: "s", session: "acps_1",
+    branch: "card/" + attempt.claim.cardId }, outcome: "complete" });
+  const settlement = await buildCheckpointSettlement(latestOf(h), JSON.parse(String(latestOf(h).row.completion)));
+  expect(settlement.value.outcome).toBe("pass");
+});
+
+test("a draft recorded under another lease is not this run's", async () => {
+  const { attempt, completion } = await remoteAttempt();
+  const h = harness(attempt);
+  h.state.finishReplies.push({ ...reply("finish-completed"), completion });
+  await h.drive();
+  const view = recordedView(attempt, { handoff: { verdict: "unsafe" }, outcome: "changes-needed", findings: "x" });
+  h.state.runView = { ...view, run: { ...view.run, handoffDraft: { ...view.run.handoffDraft, leaseEpoch: attempt.claim.leaseEpoch + 1 } } };
+  await h.turn().end("end_turn", { summary: "Done.", station: "s", session: "acps_1" });
+  await h.drive();
+  expect(asRecord(asRecord(h.sent(BENCH_COORDINATOR_VERB, "finish")[0]?.params.report).handoff)).not.toHaveProperty("verdict");
+  expect(parseRemoteState(latestOf(h).row.remote)?.verdict).toBeUndefined();
+});
+
+test("a recorded draft the hub cannot read parks the finish rather than settling a pass", async () => {
+  const { attempt } = await remoteAttempt();
+  const h = harness(attempt);
+  await h.drive();
+  h.state.runView = recordedView(attempt, { handoff: { verdict: "unsafe" }, outcome: "changes-needed" });
+  await h.turn().end("end_turn", { summary: "Done.", station: "s", session: "acps_1" });
+  const parked = await h.drive();
+  expect(parked.status).toBe("unreported");
+  expect(h.sent(BENCH_COORDINATOR_VERB, "finish")).toEqual([]);
+  expect(latestOf(h).row.phase).toBe("working");
+});
+
+test("a recorded handoff larger than the bench's finish report fails the run, said in words", async () => {
+  const { attempt } = await remoteAttempt();
+  const h = harness(attempt);
+  await h.drive();
+  const handoff = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`field${i}`, "x".repeat(8000)]));
+  h.state.runView = recordedView(attempt, { handoff, outcome: "pass" });
+  await h.turn().end("end_turn", { summary: "Done.", station: "s", session: "acps_1" });
+  await h.drive();
+  expect(h.sent(BENCH_COORDINATOR_VERB, "finish")).toEqual([]);
+  expect(h.state.failure).toMatchObject({ code: "remote.handoff", disposition: "failed", phase: "working" });
+  expect(String(h.state.failure?.reason)).toContain("larger than the bench's finish report carries");
 });

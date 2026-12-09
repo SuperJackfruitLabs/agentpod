@@ -31,7 +31,8 @@
  */
 import { createHash } from "node:crypto";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { BenchCoordinatorRequest, type BenchCoordinatorResponse } from "@agentpod/contract";
+import { BENCH_COORDINATOR_MAX_HANDOFF, BenchCoordinatorRequest, type BenchCoordinatorResponse } from "@agentpod/contract";
+import { z } from "zod";
 import { db } from "../../db/drizzle";
 import { checkpointDispatches } from "../../db/schema/checkpoint-dispatch";
 import { stations } from "../../db/schema/stations";
@@ -138,7 +139,7 @@ function requireState(attempt: RetainedCheckpointAttempt): RemoteState {
   if (!state) throw new CheckpointRefused("source", "remote.state");
   return state;
 }
-function without(state: RemoteState, field: "finishRequest" | "retryPrompt"): RemoteState {
+function without(state: RemoteState, field: "finishRequest" | "retryPrompt" | "verdict"): RemoteState {
   const { [field]: dropped, ...rest } = state;
   return dropped === undefined ? state : rest;
 }
@@ -151,6 +152,45 @@ function summaryOf(retained: string | undefined): string | undefined {
 }
 const joined = (earlier: string | undefined, later: unknown) => [earlier, typeof later === "string" ? later : undefined]
   .filter((part): part is string => !!part).join("\n\n").slice(0, REMOTE_SUMMARY_LIMIT);
+
+/**
+ * What the agent recorded on the board for this run with `superpipeline_complete`: SuperPipeline checks
+ * it against the stage's completion rule when it is recorded and stores it on the run without settling
+ * (`run.handoffDraft`, for this lease only). Undefined when nothing was recorded, which keeps the turn's
+ * own handoff and a pass.
+ */
+const recordedHandoff = z.object({ leaseEpoch: z.number().int(), handoff: z.record(z.string(), z.string()),
+  outcome: z.enum(["pass", "changes-needed"]), findings: z.string().min(1).max(8192).optional() }).passthrough()
+  .refine((draft) => draft.outcome !== "changes-needed" || draft.findings !== undefined);
+type RecordedHandoff = z.infer<typeof recordedHandoff>;
+async function readRecordedHandoff(client: SuperpipelineClient, attempt: RetainedCheckpointAttempt): Promise<RecordedHandoff | undefined> {
+  const context = await client.context(attempt.claim.runId, attempt.claim);
+  const raw = context.run.handoffDraft;
+  if (raw === undefined || raw === null) return undefined;
+  const parsed = recordedHandoff.safeParse(raw);
+  // Never read as nothing recorded: that would settle a pass the agent may not have given.
+  if (!parsed.success) throw new CheckpointRefused("source", "remote.handoff.shape", parsed.error);
+  return parsed.data.leaseEpoch === attempt.claim.leaseEpoch ? parsed.data : undefined;
+}
+/**
+ * The most fields the agent's and the turn's handoff take: a settlement carries 64 (SuperPipeline's
+ * checkpoint-settlement.v1), and one is kept for the hub's own `branch`.
+ */
+const HANDOFF_FIELDS = 63;
+/** Fields the hub sets on a remote stage's handoff, never the agent: the card's branch. */
+const HUB_FIELDS: ReadonlySet<string> = new Set(["branch"]);
+/**
+ * The agent's recorded fields first (never a field the hub owns); the turn's own (summary, station,
+ * session) where it named none and there is room.
+ */
+function withRecorded(turn: Record<string, unknown>, recorded: RecordedHandoff | undefined): Record<string, unknown> {
+  if (!recorded) return turn;
+  const out: Record<string, unknown> = Object.fromEntries(Object.entries(recorded.handoff)
+    .filter(([field]) => !HUB_FIELDS.has(field)).slice(0, HANDOFF_FIELDS));
+  for (const [field, value] of Object.entries(turn))
+    if (!Object.hasOwn(out, field) && Object.keys(out).length < HANDOFF_FIELDS) out[field] = value;
+  return out;
+}
 
 async function stationKeyOf(tenantId: string, stationId: string): Promise<string> {
   const [row] = await db.select({ key: stations.stationKey }).from(stations).where(and(eq(stations.tenantId, tenantId), eq(stations.id, stationId)));
@@ -445,9 +485,22 @@ async function work(initial: RetainedCheckpointAttempt, client: SuperpipelineCli
     // Parked here, the drive reads the same answer and ends the run (`endEndedRun`), which detaches.
     if (await readRunEnded(client, attempt.claim)) throw new CheckpointRefused("uncertain", "remote.run_ended");
     const { prepared } = await retainedCheckpointSource(attempt);
-    const handoff = { ...entry.end.handoff, ...(state.summary ? { summary: joined(state.summary, entry.end.handoff.summary) } : {}) };
-    const next = await deps.advance(attempt, { phase: "finish_pending", remote: canonicalRemoteState({ ...state,
-      finishRequest: finishRequest(attempt, prepared.binding_sha256, handoff) }) });
+    const turn = { ...entry.end.handoff, ...(state.summary ? { summary: joined(state.summary, entry.end.handoff.summary) } : {}) };
+    // What the agent recorded for this run, read once here and retained with the finish: its handoff goes
+    // to the bench in the finish report (as the turn's own always did), its outcome beside it.
+    const recorded = await readRecordedHandoff(client, attempt);
+    let request: string;
+    try { request = finishRequest(attempt, prepared.binding_sha256, withRecorded(turn, recorded)); }
+    catch (error) {
+      noteCheckpoint("remote", "remote.handoff.size", meta(attempt), error);
+      return failRemote(attempt, { code: "remote.handoff", evidence: JSON.stringify({ fields: Object.keys(recorded?.handoff ?? {}) }),
+        reason: `Checkpoint failed: the handoff the agent recorded is larger than the bench's finish report carries ` +
+          `(${BENCH_COORDINATOR_MAX_HANDOFF} bytes). Nothing was reported as a pass.` }, deps, seams, executor);
+    }
+    const verdict = recorded?.outcome === "changes-needed" && recorded.findings !== undefined
+      ? { verdict: { outcome: "changes-needed" as const, findings: recorded.findings } } : {};
+    const next = await deps.advance(attempt, { phase: "finish_pending", remote: canonicalRemoteState({ ...without(state, "verdict"),
+      finishRequest: request, ...verdict }) });
     return { attempt: next.attempt };
   }
   // The turn ended without the agent ending it: nothing more is heartbeated, and the board reclaims the run.

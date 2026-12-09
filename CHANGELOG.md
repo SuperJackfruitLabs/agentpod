@@ -42,6 +42,18 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   every agent and station, and `policyConflicts` names any other field the stages disagree on.
 - `fleet bench doctor --station S` reports a token roster row as the row `stage add` will switch,
   with the switch's trial exchange, instead of failing `roster: credential source`.
+- On a remote bench stage the agent records its handoff's named fields and its outcome with
+  `superpipeline_complete` (SuperPipeline checks them against the stage's completion rule and
+  settles nothing), and the hub carries them into the settlement: the fields in the finish report,
+  `changes-needed` with its findings as the settlement's outcome, which sends the card to the
+  stage's return stage. With nothing recorded the handoff is `{summary, station, session}` and the
+  outcome `pass`, as before. The card prompt on a checkpoint stage tells the agent to do this.
+- A bench stage's settlement the board refuses for good (`COMPLETION_REQUIRED`,
+  `APPROVAL_SUBJECT_REQUIRED`, `INVALID_OUTCOME`, `INVALID_CHECKPOINT`, `INVALID_COMPLETION_STATE`, each
+  at its own status) fails the run after one post, with the board's code and message on the card and
+  as the run's failure reason. It used to be posted again on every pass, the run kept working on
+  heartbeats and the reason was only in the hub's log. Timeouts, 5xx and conflicts a retry can fix
+  are retried as before (migration 0145).
 
 ## v0.1.138 — 2026-12-01
 

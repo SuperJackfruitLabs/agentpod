@@ -170,10 +170,10 @@ const CardPrompt_ = z.object({
     .object({
       id: z.string().min(1),
       /**
-       * OPTIONAL: true when the stage settles by checkpoint (a remote bench stage). The board
-       * refuses the agent's own `superpipeline_complete` there (`CHECKPOINT_REQUIRED`): the hub
-       * reads the bench and reports the outcome once the turn ends. So the agent is told to commit
-       * and end its turn, and keeps only the verbs that do not settle the stage.
+       * OPTIONAL: true when the stage settles by checkpoint (a remote bench stage). The board never
+       * settles it on the agent's own `superpipeline_complete`: there that call records the agent's
+       * handoff and outcome against the run, checked against the stage's rule, and the hub reads the
+       * bench and reports it once the turn ends. So the agent is told to commit, record, and end its turn.
        */
       checkpoint: z.boolean().optional(),
     })
@@ -407,10 +407,16 @@ export function renderCardPrompt(prompt: CardPrompt): string {
         ...(prompt.run.checkpoint === true
           ? [
               "This stage is settled by a checkpoint: when your turn ends, the board's coordinator reads",
-              "the commits in this workspace and reports the outcome. Do not call `superpipeline_complete`;",
-              "the board refuses it here. Over the `superpipeline` MCP server:",
+              "the commits in this workspace and reports the outcome. Here `superpipeline_complete` does not",
+              "end anything: it records your handoff and outcome for the coordinator to report, and the board",
+              "checks them against this stage's rule at once. Over the `superpipeline` MCP server:",
               "",
-              `- finished it — commit your work, then end your turn with a short summary of what you produced`,
+              `- finished it — commit your work, then \`superpipeline_complete\` with a handoff of named text`,
+              `  fields (every field this stage asks for) and \`outcome\` \`pass\`, then end your turn. If the`,
+              `  board refuses it, fix what it names and call it again before you end your turn`,
+              `- judged the work and it is not good enough — \`superpipeline_complete\` with \`outcome\``,
+              `  \`changes-needed\` and \`findings\` (what must change), then end your turn: the card goes back`,
+              `  to the stage that fixes it`,
               `- could not finish it — \`superpipeline_block\` with the reason, then end your turn. **Say`,
               `  this rather than finishing your turn quietly:** a turn that simply ends is checked as finished.`,
             ]
