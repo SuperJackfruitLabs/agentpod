@@ -12,6 +12,13 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ### Fixed
 
+- A bench stage whose repository has no base set (a `--repo` without `base=`) no
+  longer leaves every card's first attempt at `prepare_pending` forever. The node built a request
+  with an empty base, its own intent journal refused it, and it answered `pending` with no log
+  line and never asked SuperBench to create the bench; each hub re-send did the same. An empty
+  base is now valid (the create sends none and SuperBench uses its default). A prepare the node
+  cannot build a valid request for is refused `unsupported` with the reason, so the attempt fails
+  named instead of waiting, and the node logs every prepare it leaves pending, with its attempt.
 - `fleet bench doctor --execution remote` and `bench.remote.preflight` no longer fail
   `station: Hermes ACP and MCP extras` with "running /bin/sh: exit status 2" on a station whose
   `hermes` is a chain of sh launchers. The node asks the launcher for the runtime it really starts
