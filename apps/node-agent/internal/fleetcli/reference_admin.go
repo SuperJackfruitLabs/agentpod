@@ -333,7 +333,7 @@ var adminCommands = []clidoc.Command{
 	},
 	{
 		Path: "bench doctor", Summary: "Check everything a stage needs before its first card.",
-		Synopsis: "fleet bench doctor NAME | --station S [--json]",
+		Synopsis: "fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]",
 		Detail: "One PASS or FAIL line per check, each failure with its next step: this hub's coordinator flag, control pair " +
 			"and SuperPipeline audience; the station's occupant and node; the node's registry (configured, valid), benchd " +
 			"(reachable, managed, free space on its data and state volumes), the worker's and node's pinned digests against " +
@@ -344,12 +344,18 @@ var adminCommands = []clidoc.Command{
 			"files, the agentpod-live plugin, the ACP and MCP extras, and a model credential, named but never shown, which is " +
 			"a WARN line when none is found). " +
 			"A stage with no stage id (one adopted from the profile file) is a WARN line naming `--stage-id`, not a failure. " +
+			"`--station S` checks a station before its stage exists. Its token roster row is not a failure there: it is " +
+			"reported as the row `stage add` will switch to station-plane sign-in, with the result of the switch's trial " +
+			"exchange. With `--execution remote --bench-node NODE` it checks the station for a remote stage: what `stage add` " +
+			"would refuse about the placement (`remote:` lines: NODE in this workspace and advertising " +
+			"`bench.remote.credential`, the station's node advertising `bench.remote.attach`, a Hermes station), the Hermes " +
+			"preflight on the station's own node, and the registry and benchd checks on NODE. " +
 			"Then the steps no verb takes (Accounts and SuperPipeline) and the stage's policy, under the SuperPipeline " +
 			"stage field it goes in: `checkpointPolicy`, or `cardCheckpointPolicy` for a stage whose cards choose. Changes nothing. " +
 			"Exits 1 when a check failed.",
 		Args:     []clidoc.Arg{{Name: "NAME", Meaning: "a stage name; or give --station for a station with no stage yet"}},
 		Handlers: []string{"fleetBenchDoctor"},
-		Flags:    []clidoc.Flag{{Name: "station", Arg: "S"}, {Name: "json"}},
+		Flags:    []clidoc.Flag{{Name: "station", Arg: "S"}, {Name: "execution", Arg: "remote"}, {Name: "bench-node", Arg: "NODE"}, {Name: "json"}},
 		Exit:     "0 when every check passed, 1 when one failed, 2 for a usage error.",
 		Example:  "fleet bench doctor review",
 	},

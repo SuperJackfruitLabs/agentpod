@@ -2446,7 +2446,7 @@ usage:
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME [--restore-token]
-  fleet bench doctor NAME | --station S [--json]
+  fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
 
@@ -2486,7 +2486,7 @@ usage:
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME [--restore-token]
-  fleet bench doctor NAME | --station S [--json]
+  fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
 
@@ -2541,7 +2541,7 @@ usage:
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME [--restore-token]
-  fleet bench doctor NAME | --station S [--json]
+  fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
 
@@ -2583,7 +2583,7 @@ usage:
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME [--restore-token]
-  fleet bench doctor NAME | --station S [--json]
+  fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
 
@@ -2625,7 +2625,7 @@ usage:
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME [--restore-token]
-  fleet bench doctor NAME | --station S [--json]
+  fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
 
@@ -2652,6 +2652,10 @@ exit 0
 --- stdout
 --- stderr
 Usage of fleet bench doctor:
+  -bench-node string
+    	with --station --execution remote: the node whose bench host will hold the card's bench
+  -execution string
+    	with --station: the stage it will serve is one-shot (the default) or remote
   -json
     	print the hub's report as JSON
   -station string
@@ -2674,7 +2678,7 @@ usage:
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME [--restore-token]
-  fleet bench doctor NAME | --station S [--json]
+  fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
 
@@ -2714,7 +2718,7 @@ usage:
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME [--restore-token]
-  fleet bench doctor NAME | --station S [--json]
+  fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
 

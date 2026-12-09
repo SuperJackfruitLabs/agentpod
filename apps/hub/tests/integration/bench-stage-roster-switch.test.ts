@@ -50,12 +50,12 @@ const tenantId = "fleet_" + hex(20), nodeId = "node_sw_" + suffix;
 const owner = "prn_" + hex(20), reporter = "prn_" + hex(20);
 /** Two stations: one whose occupant's grant lacks `run`, one whose grant has both scopes. */
 const shortStation = "station_short_" + suffix, fullStation = "station_full_" + suffix;
-const shortOccupant = "prn_" + hex(20), fullOccupant = "prn_" + hex(20);
+const shortOccupant = "prn_" + hex(20), fullOccupant = "prn_" + hex(20), remoteOccupant = "prn_" + hex(20);
 const BOARD = "brd_" + hex(16);
 const AUDIENCE = "https://staging-app.superpipeline.dev";
 const TOKEN_SHORT = `spa_${"5a5a5a5a".repeat(6)}`, TOKEN_FULL = `spa_${"6b6b6b6b".repeat(6)}`;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-const scopes = new Map<string, string>([[shortOccupant, "claim"], [fullOccupant, "claim run"]]);
+const scopes = new Map<string, string>([[shortOccupant, "claim"], [fullOccupant, "claim run"], [remoteOccupant, "claim run"]]);
 const envKeys = ["PROPOSED_CHECKPOINT_COORDINATOR", "ENFORCE_CONTROL_PAIR", "SUPERPIPELINE_BASE_URL"] as const;
 const priorEnv = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
 
@@ -121,9 +121,9 @@ beforeAll(async () => {
   await ensurePgMigrations();
   userId = (await createTestUser({ name: "bench-switch" })).id;
   Object.assign(process.env, { ENFORCE_CONTROL_PAIR: "true", PROPOSED_CHECKPOINT_COORDINATOR: "true", SUPERPIPELINE_BASE_URL: AUDIENCE });
-  for (const id of [shortOccupant, fullOccupant]) fakePlane.addAgent({ id });
-  fakePlane.addHuman({ id: owner, grant: { mayDispatch: [shortOccupant, fullOccupant] } });
-  for (const id of [shortOccupant, fullOccupant, owner]) {
+  for (const id of [shortOccupant, fullOccupant, remoteOccupant]) fakePlane.addAgent({ id });
+  fakePlane.addHuman({ id: owner, grant: { mayDispatch: [shortOccupant, fullOccupant, remoteOccupant] } });
+  for (const id of [shortOccupant, fullOccupant, remoteOccupant, owner]) {
     const p = fakePlane.principals.get(id);
     if (p) p.organizationId = organizationId;
   }
@@ -180,7 +180,7 @@ afterAll(async () => {
   await db.delete(tenants).where(eq(tenants.id, tenantId));
   await reloadStageProfiles();
   await deleteTestUsers([userId]);
-  for (const id of [shortOccupant, fullOccupant, owner]) fakePlane.remove(id);
+  for (const id of [shortOccupant, fullOccupant, remoteOccupant, owner]) fakePlane.remove(id);
   for (const k of envKeys) { const v = priorEnv[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 });
 
@@ -311,5 +311,77 @@ describe("the first accepted claim", () => {
     hook();
     await Bun.sleep(5);
     expect(calls).toEqual(["k", "k"]);
+  });
+});
+
+describe("fleet bench doctor --station, before the stage exists (#975)", () => {
+  const agentNode = "node_agent_" + suffix, remoteStation = "station_remote_" + suffix;
+  const Doctor = z.object({ checks: z.array(z.object({ check: z.string(), ok: z.boolean().nullable(), detail: z.string(),
+    next: z.string().optional() })) });
+  const doctor = async (query: string) => {
+    const res = await call("GET", `/bench/doctor?${query}`);
+    expect(res.status).toBe(200);
+    return Object.fromEntries(Doctor.parse(await res.json()).checks.map((c) => [c.check, c]));
+  };
+
+  beforeAll(async () => {
+    // The agent's own node: not connected, so anything asked of it is answered "offline".
+    await db.insert(nodes).values({ id: agentNode, tenantId, userId: owner, name: "agent", hostname: "agent", os: "linux", arch: "amd64",
+      secretHash: "x", status: "online", lastSeenAt: new Date() });
+    await setNodeCapabilities(agentNode, ["posture", "bench.remote.attach"]);
+    await db.insert(stations).values({ id: remoteStation, tenantId, userId: owner, principalId: remoteOccupant, occupancyEpoch: 2,
+      nodeId: agentNode, stationKey: remoteStation, kind: "leaf", displayName: "remote", harness: "hermes", workspacePath: "/w" });
+    await db.insert(bridgeAgents).values({ tenantId, key: "remote-row", boardId: BOARD, stationId: remoteStation,
+      tokenEncrypted: await encrypt(TOKEN_FULL) });
+  });
+
+  test("a token row is the row stage add will switch, reported with the switch's trial exchange", async () => {
+    const short = await doctor(`station=${shortStation}`);
+    expect(short["roster: credential source"]).toMatchObject({ ok: true });
+    expect(short["roster: credential source"]?.detail).toContain("will switch short to station-plane sign-in");
+    expect(short["agent grant: claim and run"]).toMatchObject({ ok: false });
+    expect(short["agent grant: claim and run"]?.detail).toContain("missing the `run` scope");
+    const remote = await doctor(`station=${remoteStation}`);
+    expect(remote["agent grant: claim and run"]).toMatchObject({ ok: true });
+    // Read-only: the token row still claims with its token.
+    expect(await rowOf("remote-row")).toMatchObject({ credentialSource: null, previousTokenEncrypted: null });
+  });
+
+  test("--execution remote --bench-node N: preflight on the station's node, registry and benchd on N", async () => {
+    await setNodeCapabilities(nodeId, ["posture", "bench.registry.manage"]);
+    let checks = await doctor(`station=${remoteStation}&execution=remote&benchNode=${nodeId}`);
+    // The placement `stage add` would refuse, named before it is tried.
+    expect(checks["remote: bench node"]).toMatchObject({ ok: false, next: "fleet nodes update" });
+    await setNodeCapabilities(nodeId, ["posture", "bench.registry.manage", "bench.remote.credential"]);
+    checks = await doctor(`station=${remoteStation}&execution=remote&benchNode=${nodeId}`);
+    expect(checks["remote: bench node"]).toMatchObject({ ok: true });
+    expect(checks["remote: station node"]).toMatchObject({ ok: true });
+    expect(checks["remote: harness"]).toMatchObject({ ok: true });
+    // The Hermes preflight is asked of the station's own node, here offline.
+    expect(checks["station: Hermes preflight"]?.detail).toContain(agentNode);
+    // The registry and the bench daemon are the bench node's, not the station's (which has none).
+    expect(checks["node: online"]?.detail).toBe(`${nodeId} is online`);
+    expect(checks["node: registry"]).toMatchObject({ ok: true });
+    expect(checks["benchd: reachable"]).toMatchObject({ ok: true });
+    expect(node.requests).toContain("bench.registry.status");
+    expect(checks["roster: credential source"]?.detail).toContain("will switch remote-row");
+    // Without the flags the station is checked as for a one-shot stage: its own node, no preflight.
+    const plain = await doctor(`station=${remoteStation}`);
+    expect(plain["station: Hermes preflight"]).toBeUndefined();
+    expect(plain["node: online"]?.detail).toContain(agentNode);
+  });
+
+  test("a bench node outside the workspace is named and never asked", async () => {
+    node.requests = [];
+    const checks = await doctor(`station=${remoteStation}&execution=remote&benchNode=node_elsewhere`);
+    expect(checks["remote: bench node"]).toMatchObject({ ok: false, detail: "no node node_elsewhere in this workspace" });
+    expect(checks["node: registry verbs"]).toMatchObject({ ok: false });
+    expect(node.requests).toEqual([]);
+  });
+
+  test("the flags belong to a station, together", async () => {
+    for (const q of ["stage=full-stage-2&execution=remote&benchNode=n", `station=${remoteStation}&execution=remote`,
+      `station=${remoteStation}&benchNode=n`, `station=${remoteStation}&execution=elsewhere`])
+      expect((await call("GET", `/bench/doctor?${q}`)).status).toBe(400);
   });
 });

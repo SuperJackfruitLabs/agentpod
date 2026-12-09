@@ -16,6 +16,9 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   switch to station-plane sign-in would pass now, trial exchange included. It changes nothing.
 - `fleet bridge restore-token KEY` and `fleet bench stage rm NAME --restore-token` undo a switch to
   station-plane sign-in with no new token, until the row's first claim on the new sign-in.
+- `fleet bench doctor --station S --execution remote --bench-node N` checks a station for a remote
+  stage before the stage exists: the placement `stage add` would refuse, the Hermes preflight on
+  the station's node, and the registry and bench daemon on `N`.
 
 ### Changed
 
@@ -24,6 +27,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   or `run` scope, when the occupant's grant could not be spent. The row is switched only after the
   node serves the stage, and keeps its claim token, encrypted, until its first accepted claim
   (migration 0142).
+- `fleet bench doctor --station S` reports a token roster row as the row `stage add` will switch,
+  with the switch's trial exchange, instead of failing `roster: credential source`.
 
 ## v0.1.138 — 2026-12-01
 

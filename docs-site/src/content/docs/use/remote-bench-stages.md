@@ -28,6 +28,17 @@ credential, and prints each as a `station:` line. Each item is explained under t
 That needs a station node that advertises `bench.remote.preflight`; an older one gets a single
 failing `station: Hermes preflight` line saying to run `fleet nodes update`.
 
+To check a station before its remote stage exists, name the bench node the stage will use:
+
+```sh
+fleet bench doctor --station STATION --execution remote --bench-node NODE
+```
+
+It checks what `stage add` would refuse about the placement (`remote:` lines), runs the Hermes
+preflight on the station's own node, and asks `NODE` for the registry and the bench daemon. A row
+that still claims with a token is not a failure here: it is reported as the row `stage add` will
+switch, with the result of the switch's trial exchange (see [The agent's sign-in](#the-agents-sign-in)).
+
 Switching a stage to `remote` clears its worker and worker arguments. Switching back needs
 `--execution one-shot --worker PATH [--worker-arg A ...] --launch registered-v1`.
 

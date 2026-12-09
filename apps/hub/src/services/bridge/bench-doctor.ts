@@ -8,7 +8,7 @@
 import { and, eq } from "drizzle-orm";
 import {
   BENCH_REMOTE_PREFLIGHT_CAPABILITY, BENCH_REMOTE_PREFLIGHT_VERB, BenchRemotePreflightReply,
-  type BenchDoctorCheck, type BenchRegistryStatus,
+  type BenchDoctorCheck, type BenchRegistryStatus, type NodeCapability,
 } from "@agentpod/contract";
 
 import { db } from "../../db/drizzle";
@@ -23,7 +23,7 @@ import { CHECKPOINT_COORDINATOR_FLAG } from "./checkpoint-profiles";
 import { isRemoteProfile, normalizeRosterProfileKey, type CheckpointProfile } from "./checkpoint-profile";
 import { deploymentSuperpipelineAudience, parseDeploymentCredentialSource } from "./credential-audience";
 import { checkBridgeDispatchGrant } from "./dispatch-grant";
-import { trialAgentGrant } from "./roster";
+import { checkStationPlaneSwitch, trialAgentGrant } from "./roster";
 import { nodeRegistryStatus } from "./bench-node";
 import { CHECKPOINT_SERVICE_SCOPES, serviceGrant } from "./bench-service-grant";
 import { printedPolicy, stageProfile, targetDifference, type checkpointPolicyFor } from "./bench-stages";
@@ -85,7 +85,37 @@ async function stationPreflight(nodeId: string, stationId: string, stationKey: s
   for (const c of reply.checks) add(`station: ${c.check}`, c.warn && !c.ok ? null : c.ok, c.detail, c.next, c.warn === true && !c.ok);
 }
 
-export async function benchDoctor(tenantId: string, q: { name?: string; stationId?: string }): Promise<DoctorReport | null> {
+/** Advertised by a node that can issue remote bench credentials, and by one that can attach its station's agent. */
+const REMOTE_CREDENTIAL: NodeCapability = "bench.remote.credential";
+const REMOTE_ATTACH: NodeCapability = "bench.remote.attach";
+
+/**
+ * For a station with no stage yet that will serve a remote one (`--execution remote --bench-node
+ * N`): what `stage add` would refuse about the placement, checked the same way. Returns whether N
+ * is a node of this workspace, so nothing else is asked of a node outside it.
+ */
+async function remotePlacement(tenantId: string, benchNodeId: string, station: { nodeId: string; harness: string },
+  add: AddCheck): Promise<boolean> {
+  const caps = async (id: string) => {
+    const [n] = await db.select({ capabilities: nodes.capabilities }).from(nodes).where(and(eq(nodes.tenantId, tenantId), eq(nodes.id, id)));
+    return n ? (Array.isArray(n.capabilities) ? n.capabilities : []) : undefined;
+  };
+  const bench = await caps(benchNodeId);
+  if (!bench) {
+    add("remote: bench node", false, `no node ${benchNodeId} in this workspace`, "Name the bench host's node (fleet nodes list).");
+    return false;
+  }
+  add("remote: bench node", bench.includes(REMOTE_CREDENTIAL), bench.includes(REMOTE_CREDENTIAL)
+    ? `${benchNodeId} can issue remote bench credentials` : `${benchNodeId} does not advertise ${REMOTE_CREDENTIAL}`, "fleet nodes update");
+  const attach = (await caps(station.nodeId) ?? []).includes(REMOTE_ATTACH);
+  add("remote: station node", attach, attach ? `${station.nodeId} can attach its agent to a remote bench`
+    : `${station.nodeId} does not advertise ${REMOTE_ATTACH}`, "fleet nodes update");
+  add("remote: harness", station.harness === "hermes", `the station runs ${station.harness}`,
+    "A remote stage needs a Hermes station.");
+  return true;
+}
+
+export async function benchDoctor(tenantId: string, q: { name?: string; stationId?: string; benchNodeId?: string }): Promise<DoctorReport | null> {
   const checks: BenchDoctorCheck[] = [];
   const add = (check: string, ok: boolean | null, detail: string, next?: string, warn = false) =>
     checks.push({ check, ok, detail, ...(next && ok !== true ? { next } : {}), ...(warn ? { warn: true } : {}) });
@@ -112,15 +142,21 @@ export async function benchDoctor(tenantId: string, q: { name?: string; stationI
   if (!s) return null;
   add("station: occupant", s.principalId !== null, s.principalId ? `occupied by ${s.principalId}` : "the station has no occupant",
     "Create the agent principal in the Accounts console, then staff the station with it (fleet staff).");
+  // A station with no stage yet that will serve a remote one: the bench node named for it.
+  const plannedBench = profile ? undefined : q.benchNodeId;
+  const benchInWorkspace = plannedBench === undefined ||
+    await remotePlacement(tenantId, plannedBench, { nodeId: s.nodeId, harness: s.harness }, add);
   // A remote stage's agent works from its own node: everything attach and the turn need from the
   // station's Hermes, asked of that node (read-only).
   if (profile?.executor?.execution === "remote") await stationPreflight(profile.executor.nodeId, s.id, s.stationKey, add);
+  else if (plannedBench !== undefined) await stationPreflight(s.nodeId, s.id, s.stationKey, add);
   // A remote stage's registry is on its bench node, not the station's.
-  const benchNode = profile && isRemoteProfile(profile) ? profile.target.node_id : s.nodeId;
-  const [n] = await db.select().from(nodes).where(eq(nodes.id, benchNode));
+  const benchNode = profile && isRemoteProfile(profile) ? profile.target.node_id : plannedBench ?? s.nodeId;
+  const [n] = await db.select().from(nodes).where(and(eq(nodes.tenantId, tenantId), eq(nodes.id, benchNode)));
   const online = n?.status === "online";
   add("node: online", online, online ? `${benchNode} is online` : `${benchNode} is ${n?.status ?? "unknown"}`, "Start the node (apn start on the bench host).");
-  const answer = await nodeRegistryStatus(benchNode);
+  // A node outside the workspace is never asked.
+  const answer = benchInWorkspace ? await nodeRegistryStatus(benchNode) : { ok: false as const, error: `no node ${benchNode} in this workspace` };
   let registry: BenchRegistryStatus | undefined;
   if (!answer.ok) add("node: registry verbs", false, answer.error, answer.error.includes("update it") ? "fleet nodes update" : undefined);
   else {
@@ -159,7 +195,16 @@ export async function benchDoctor(tenantId: string, q: { name?: string; stationI
       row.enabled ? `fleet bench stage set ${profile?.coordinatorProfileId ?? "NAME"} --board ${row.boardId} (or move the row)` : `fleet bridge set ${row.key} --enabled true`);
     let source;
     try { source = row.credentialSource ? parseDeploymentCredentialSource(row.credentialSource) : undefined; } catch { source = undefined; }
-    add("roster: credential source", source !== undefined, source ? `station-plane, audience ${source.audience}` :
+    if (!profile && !row.credentialSource) {
+      // No stage yet: `stage add` switches this token row to station-plane sign-in, after the same
+      // checks and trial exchange as here. Expected, not a failure; whether the switch would pass is.
+      const trial = await checkStationPlaneSwitch(tenantId, stationId);
+      add("roster: credential source", true, `a token row; fleet bench stage add will switch ${row.key} to station-plane sign-in ` +
+        "(its token is kept until the first claim that way succeeds)");
+      add("agent grant: claim and run", trial.ok, trial.ok ? "the switch would pass: a trial exchange verified with both scopes" :
+        `the switch would be refused: ${trial.error}`,
+        "Accounts console: give the agent principal's grant the claim and run scopes, entitled to superpipeline; then run the doctor again.");
+    } else add("roster: credential source", source !== undefined, source ? `station-plane, audience ${source.audience}` :
       row.credentialSource ? "the stored source names another audience than this hub's" : "a legacy token row",
       `fleet bridge set ${row.key} --credential-source station-plane`);
     if (source) {

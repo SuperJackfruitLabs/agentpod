@@ -213,7 +213,7 @@ The routes behind the verbs, all under the admin guard:
 | `POST /api/admin/bench/stages` | `fleet bench stage add` |
 | `PATCH /api/admin/bench/stages/:name` | `fleet bench stage set` |
 | `DELETE /api/admin/bench/stages/:name` | `fleet bench stage rm` (`?restoreToken=true` with `--restore-token`) |
-| `GET /api/admin/bench/doctor` | `fleet bench doctor` (`?stage=` or `?station=`) |
+| `GET /api/admin/bench/doctor` | `fleet bench doctor` (`?stage=`, or `?station=` with `&execution=remote&benchNode=` for a remote stage to be) |
 
 ### When a card's bench is cleared
 

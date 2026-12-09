@@ -269,6 +269,8 @@ type benchDoctorReport struct {
 func fleetBenchDoctor(args []string) {
 	fs := flag.NewFlagSet("fleet bench doctor", flag.ExitOnError)
 	station := fs.String("station", "", "check a station with no stage yet")
+	execution := fs.String("execution", "", "with --station: the stage it will serve is one-shot (the default) or remote")
+	benchNode := fs.String("bench-node", "", "with --station --execution remote: the node whose bench host will hold the card's bench")
 	asJSON := fs.Bool("json", false, "print the hub's report as JSON")
 	name := ""
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -279,11 +281,27 @@ func fleetBenchDoctor(args []string) {
 		fmt.Fprintf(os.Stderr, "doctor takes a stage NAME or --station S\n\n%s\n", fleetcli.BenchUsage)
 		os.Exit(2)
 	}
+	if (*execution != "" || *benchNode != "") && *station == "" {
+		fmt.Fprintln(os.Stderr, "--execution and --bench-node describe the stage a station will serve: give them with --station; a stage's own doctor reads them from the stage")
+		os.Exit(2)
+	}
+	if *execution != "" && *execution != "one-shot" && *execution != "remote" {
+		fmt.Fprintf(os.Stderr, "--execution is one-shot or remote, got %q\n", *execution)
+		os.Exit(2)
+	}
+	if (*execution == "remote") != (*benchNode != "") {
+		fmt.Fprintln(os.Stderr, "a remote stage names its bench node: give --execution remote with --bench-node N, and --bench-node only with it")
+		os.Exit(2)
+	}
 	q := url.Values{}
 	if name != "" {
 		q.Set("stage", name)
 	} else {
 		q.Set("station", *station)
+	}
+	if *execution == "remote" {
+		q.Set("execution", "remote")
+		q.Set("benchNode", *benchNode)
 	}
 	raw := fleetRequestBytes(http.MethodGet, "/api/admin/bench/doctor?"+q.Encode(), nil, "", 90*time.Second)
 	if *asJSON {

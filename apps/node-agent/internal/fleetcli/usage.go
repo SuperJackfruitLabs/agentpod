@@ -52,7 +52,7 @@ const BenchUsage = `usage:
                        [--cards-choose[=false]] [--default-repo N ... | --no-default-repo]
                        [--source-tenant tnt_…] [--stage-id ID] [--repin] [--refresh] [--keep-bench[=false]]
   fleet bench stage rm NAME [--restore-token]
-  fleet bench doctor NAME | --station S [--json]
+  fleet bench doctor NAME | --station S [--execution remote --bench-node NODE] [--json]
   fleet bench watch CARD --public-key FILE [--hours N] [--certificate-out FILE] [--known-hosts-out FILE]
   fleet bench unwatch CARD
 

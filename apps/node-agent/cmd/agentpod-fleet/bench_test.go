@@ -315,3 +315,32 @@ func TestBridgeSwitchCheckAndRestoreToken(t *testing.T) {
 		t.Errorf("restore-token with no KEY: exit = %d, want 2", code)
 	}
 }
+
+// TestBenchDoctorStationForARemoteStage: --station S --execution remote --bench-node N asks the hub
+// about the stage the station will serve; the two flags travel together, only with --station.
+func TestBenchDoctorStationForARemoteStage(t *testing.T) {
+	bin := build(t)
+	rec := &recorded{}
+	srv := rec.server(t, `{"ok":true,"checks":[],"manual":[]}`)
+	env := []string{"AGENTPOD_HUB=" + srv.URL, "AGENTPOD_TOKEN=" + jwtish("prn_operator", "human")}
+	if out, code := run(t, bin, env, "bench", "doctor", "--station", "st_1", "--execution", "remote", "--bench-node", "node_b"); code != 0 {
+		t.Fatalf("exit = %d:\n%s", code, out)
+	}
+	if _, path, query, _, _ := rec.snapshot(); path != "/api/admin/bench/doctor" || query != "benchNode=node_b&execution=remote&station=st_1" {
+		t.Errorf("asked %s?%s", path, query)
+	}
+	_, _, _, _, before := rec.snapshot()
+	for name, args := range map[string][]string{
+		"stage and execution":   {"bench", "doctor", "review", "--execution", "remote", "--bench-node", "node_b"},
+		"remote, no bench node": {"bench", "doctor", "--station", "st_1", "--execution", "remote"},
+		"bench node, no remote": {"bench", "doctor", "--station", "st_1", "--bench-node", "node_b"},
+		"unknown execution":     {"bench", "doctor", "--station", "st_1", "--execution", "elsewhere"},
+	} {
+		if _, code := run(t, bin, env, args...); code != 2 {
+			t.Errorf("%s: exit = %d, want 2", name, code)
+		}
+	}
+	if _, _, _, _, calls := rec.snapshot(); calls != before {
+		t.Errorf("a refused invocation reached the hub")
+	}
+}
