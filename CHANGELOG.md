@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.141 — 2026-12-10
+
 ### Fixed
 
 - An agent whose station serves a remote bench stage claims ordinary stages again. Each cycle
