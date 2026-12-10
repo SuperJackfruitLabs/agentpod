@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.142 — 2026-12-10
+
 ### Fixed
 
 - A remote bench stage's attempt on the card shows what the agent did on the bench: its tool
