@@ -435,18 +435,20 @@ test("a station with a checkpoint profile and no bench work ready claims an ordi
     agentId: "agt_c4a7", nodeId: "node_x", hostId: "host_x", registryRevision: "r", benchProtocol: "superbench.v2",
     coordinatorImplementationSHA256: "b".repeat(64), executionMode: "linux-cgroup-v2",
     workerVersion: "agentpod.superbench-worker.v2", workerSHA256: "a".repeat(64) } as const;
+  const isCheckpointOnly = (body: unknown): boolean =>
+    typeof body === "object" && body !== null && "checkpointOnly" in body && body.checkpointOnly === true;
   const checkpoint: DispatchDeps["checkpoint"] = { ready: async () => target, current: async () => true,
     recover: async () => undefined, dispatch: async () => { throw new Error("no bench work was claimed"); } };
   const r = rig({
     n: 72,
     // As the board answers: a checkpoint-only claim sees no ordinary stage.
-    route: (_method, path, body) => path.endsWith("/claims") && (body as { checkpointOnly?: boolean }).checkpointOnly
+    route: (_method, path, body) => path.endsWith("/claims") && isCheckpointOnly(body)
       ? ok({ claimed: false, reason: "no_matching_card" }) : null,
     acp: { failCreate: new Error("Node is offline.") },
     deps: { checkpoint, checkpointRefused: () => {} },
   });
   const { result, trace } = await r.run();
-  const claims = trace.filter((e) => e.board === "POST /claims").map((e) => e.body as Record<string, unknown>);
+  const claims = trace.filter((e) => e.board === "POST /claims").map((e) => e.body);
   expect(claims).toHaveLength(2);
   expect(claims[0]).toMatchObject({ checkpointOnly: true });
   expect(claims[1]).not.toHaveProperty("checkpointOnly");
