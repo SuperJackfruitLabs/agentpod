@@ -19,6 +19,15 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   `checkpoint.*` steps. They are now posted in order on the attempt's own run, and the turn's
   end waits (at most 30 seconds) until they reach the board, so the steps the checkpoint posts
   after it follow them. A post the board refuses is logged and never ends the turn.
+- Commits a Hermes agent makes on a remote bench carry that agent's name, not the first agent's
+  to commit on the card's bench. The node puts the station's agent in Hermes's environment as
+  `GIT_AUTHOR_*` and `GIT_COMMITTER_*`, but Hermes's SSH backend forwards only its passthrough
+  names, so the bench never saw them; the first agent to commit wrote its identity into the
+  checkout's config, and the bench is kept from stage to stage. The `agentpod-live` plugin
+  (0.3.2, shipped in `apn`) now adds whichever of the four names the process holds to that
+  passthrough list while the profile is attached, so git on the bench prefers them. A station
+  picks it up after its node is updated and `apn hermes-live enable --profile <name> --apply`
+  is re-run for each profile, then the gateway restarted.
 
 ## v0.1.141 — 2026-12-10
 
