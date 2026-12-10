@@ -257,6 +257,19 @@ test("a capacity backoff holds new checkpoint claims, named capacity.backoff, an
   expect(claims[0]).not.toHaveProperty("checkpointOnly");
 });
 
+test("no bench work ready: the same cycle makes the ordinary claim, after the checkpoint-only one", async () => {
+  const { client, claims } = ordinaryClient();
+  const refused: unknown[] = [];
+  const result = await runOnce(deps(client, { checkpoint: recovering(async () => undefined), checkpointRefused: (e) => refused.push(e) }));
+  expect(result.status).toBe("idle");
+  expect(refused).toEqual([]);
+  // Bench work is asked for first; a checkpoint-only claim is never offered an ordinary stage.
+  expect(claims).toHaveLength(2);
+  expect(claims[0]).toMatchObject({ checkpointOnly: true });
+  expect(claims[1]).not.toHaveProperty("checkpointOnly");
+  expect(claims[1]).not.toHaveProperty("checkpointProtocol");
+});
+
 test("a recovered attempt that finished is the cycle's outcome; nothing else is claimed", async () => {
   const { client, claims } = ordinaryClient();
   const done = { status: "reported", attemptId: "attempt_old", externalRunId: "run_old" } as const;

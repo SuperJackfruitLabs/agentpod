@@ -10,6 +10,14 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Fixed
+
+- An agent whose station serves a remote bench stage claims ordinary stages again. Each cycle
+  asks the board for bench work first (a checkpoint-only claim); when none was ready, the cycle
+  ended there and never made the ordinary claim, so every ordinary stage stayed unclaimed while
+  the board's eligibility read showed the agent eligible. The cycle now goes on to the ordinary
+  claim, as it already did when the checkpoint path was refused or held.
+
 ## v0.1.140 — 2026-12-09
 
 ### Fixed
