@@ -10,6 +10,16 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Fixed
+
+- A remote bench stage's attempt on the card shows what the agent did on the bench: its tool
+  calls and their results, thoughts, replies and errors, as an ordinary stage's attempt does,
+  between the checkpoint's own steps. The hub projected the remote turn's ACP events only to
+  build the handoff's summary and posted none of them, so the attempt showed only
+  `checkpoint.*` steps. They are now posted in order on the attempt's own run, and the turn's
+  end waits (at most 30 seconds) until they reach the board, so the steps the checkpoint posts
+  after it follow them. A post the board refuses is logged and never ends the turn.
+
 ## v0.1.141 — 2026-12-10
 
 ### Fixed

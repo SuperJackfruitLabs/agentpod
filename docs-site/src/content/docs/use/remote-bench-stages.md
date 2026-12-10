@@ -156,6 +156,10 @@ From then on every claim on the board uses the occupant's grant.
 2. **The turn.**
    - The hub opens a fresh ACP session after the attach, with the workspace root as its working
      directory.
+   - The card's attempt shows the agent's work as it does on any other stage: its tool calls and
+     their results (terminal commands, file reads and edits, skills, MCP calls), its thoughts and
+     its replies, between the checkpoint's own steps. They reach the card through the hub, so they
+     do not need the `agentpod-live` plugin's Matrix streaming.
    - The agent's own end of turn means "done". The agent commits its work in the workspace's
      repositories and does not push. The checkpoint pushes it, from the bench host, to the branch
      `card/<card id>` in each repository.
