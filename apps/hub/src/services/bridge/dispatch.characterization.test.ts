@@ -38,6 +38,10 @@ import { SuperpipelineClient } from "./superpipeline";
 import { contractFetch } from "../../../tests/helpers/superpipeline-contract";
 import { runOnce, type AcpPort, type DispatchDeps } from "./dispatch";
 
+function isCheckpointOnly(body: unknown): boolean {
+  return typeof body === "object" && body !== null && "checkpointOnly" in body && body.checkpointOnly === true;
+}
+
 const STATION_ID = "bridge-dispatch-char-station";
 const SESSION_ID = "acps_c4a7c4a7-0000-4000-8000-00000000c4a7";
 const USER_ID = "bridge-dispatch-char-user";
@@ -435,8 +439,6 @@ test("a station with a checkpoint profile and no bench work ready claims an ordi
     agentId: "agt_c4a7", nodeId: "node_x", hostId: "host_x", registryRevision: "r", benchProtocol: "superbench.v2",
     coordinatorImplementationSHA256: "b".repeat(64), executionMode: "linux-cgroup-v2",
     workerVersion: "agentpod.superbench-worker.v2", workerSHA256: "a".repeat(64) } as const;
-  const isCheckpointOnly = (body: unknown): boolean =>
-    typeof body === "object" && body !== null && "checkpointOnly" in body && body.checkpointOnly === true;
   const checkpoint: DispatchDeps["checkpoint"] = { ready: async () => target, current: async () => true,
     recover: async () => undefined, dispatch: async () => { throw new Error("no bench work was claimed"); } };
   const r = rig({
