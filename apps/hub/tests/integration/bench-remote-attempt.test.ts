@@ -34,7 +34,7 @@ import { canonicalCheckpoint, checkpointDigest, parseCheckpointJSON } from "../.
 import { parseCheckpointSource, type CheckpointSource } from "../../src/services/bridge/checkpoint-source";
 import { checkpointSettlementSchema } from "../../src/services/bridge/checkpoint-settlement-data";
 import { checkpointPolicyDigest, parsePendingCheckpointClaim } from "../../src/services/bridge/checkpoint-claim";
-import { resetRemoteTurnsForTests, stationBenchBusy } from "../../src/services/bridge/checkpoint-remote";
+import { remoteTurnEndForTests, resetRemoteTurnsForTests, stationBenchBusy } from "../../src/services/bridge/checkpoint-remote";
 import { sweepRemoteDetach } from "../../src/services/bridge/checkpoint-remote-sweep";
 import { startBenchClearing } from "../../src/services/bridge/bench-clearing";
 import { resolveSupersededAttempt } from "../../src/services/bridge/checkpoint-supersede";
@@ -99,6 +99,8 @@ const seen = {
   decisions: [] as Array<{ phase: string; probe: string; decision: string; code?: string }>,
   sessions: [] as Array<Record<string, unknown>>, prompts: [] as string[], ended: [] as string[],
   settlements: [] as string[], heartbeats: 0,
+  /** What the card shows: each activity posted to a run, with the run it was posted to. */
+  activities: [] as Array<{ runId: string; action: string }>,
   /** What the next finishes answer; a dirty one fences, and until a new attach reaches the agent's node every finish stays dirty. */
   finishReplies: [] as Array<"completed" | "dirty">, fenced: false, reissued: false, detach: "detached" as "detached" | "lost",
   /** The board reclaimed the served run (its heartbeat lapsed). */
@@ -209,12 +211,15 @@ const acp: AcpPort = {
 const agent = { key: profile.agentKey, boardId: profile.target.board_id, token: "", stationId, hubUserId: "usr_" + suffix,
   mode: "full-auto" as const, mcpToken: "spm_fixture" };
 const deps = () => checkpointDriveDeps({ remote: { turn: { acp, agent, tenantId, mcpUrl: "https://pipeline.test/mcp" } } });
+/** Resolves once the current attempt's turn has ended: a remote turn's end is known once its activities reached the card. */
+const postsSettled = () => remoteTurnEndForTests(tenantId, attempt.row.attemptId);
+/** The agent's last words and idle. */
 const endTurn = async (text: string) => {
   let seq = 100;
   listener?.({ sessionId: "acps_" + suffix, seq: ++seq, type: "agent-update", createdAt: "",
     payload: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } });
   listener?.({ sessionId: "acps_" + suffix, seq: ++seq, type: "state", payload: { status: "idle" }, createdAt: "" });
-  for (let i = 0; i < 4; i++) await Promise.resolve();
+  await postsSettled();
 };
 
 beforeAll(async () => {
@@ -258,7 +263,12 @@ beforeAll(async () => {
       stage: { ...claimFixture.context.stage, checkpointPolicy: policy } });
     if (address === base + "/heartbeat") { seen.heartbeats++; return Response.json({ ok: true }); }
     // A failure is said on the card, then the run is failed: the board ends it.
-    if (address === base + "/activities" || address === base + "/activity") return Response.json({ ok: true });
+    if (address === base + "/activities" || address === base + "/activity") {
+      const posted = typeof init?.body === "string" ? asRecord(JSON.parse(init.body)) : {};
+      seen.activities.push({ runId: selected.runId, action: String(posted.action ?? posted.type) });
+      await Bun.sleep(1);
+      return Response.json({ ok: true });
+    }
     if (address === base + "/fail") { seen.failed.push(selected.runId); seen.runEnded = true; return Response.json({ ok: true }); }
     if (address === base + "/checkpoint-source") {
       if (init?.method === "POST") {
@@ -327,6 +337,11 @@ test("remote attempt attaches, runs the turn in the workspace root and settles w
     executionRun: { source: "superpipeline", id: attempt.claim.runId, epoch: attempt.claim.leaseEpoch } });
   expect(seen.prompts[0]).toStartWith(REMOTE_TURN_PREFACE);
 
+  // The agent works on the bench: its tool call is on the card's attempt, after the bench was prepared.
+  listener?.({ sessionId: "acps_" + suffix, seq: 50, type: "agent-update", createdAt: "",
+    payload: { sessionUpdate: "tool_call", toolCallId: "call_1", status: "pending", title: "terminal: make test", rawInput: { command: "make test" } } });
+  listener?.({ sessionId: "acps_" + suffix, seq: 51, type: "agent-update", createdAt: "",
+    payload: { sessionUpdate: "tool_call_update", toolCallId: "call_1", status: "completed", rawOutput: "ok" } });
   // The agent ends its turn: the bench host's node finishes, and today's settlement follows.
   await endTurn("Committed the parser fix on the card branch.");
   const retained = await readCheckpointAttempt(tenantId, attempt.row.attemptId);
@@ -346,6 +361,12 @@ test("remote attempt attaches, runs the turn in the workspace root and settles w
   expect(row.phase).toBe("reported");
   expect(parseRemoteState(row.remote)).toMatchObject({ attached: true, detached: true, dirtyTries: 0 });
   expect(seen.settlements).toHaveLength(1);
+  // The card's attempt: the bench lifecycle and the agent's own work, on this attempt's run, by time.
+  const trail = seen.activities.filter((a) => a.runId === attempt.claim.runId).map((a) => a.action);
+  expect(trail).toContain("terminal: make test");
+  expect(trail).toContain("response");
+  expect(trail.indexOf("checkpoint.prepared")).toBeLessThan(trail.indexOf("terminal: make test"));
+  expect(trail.indexOf("response")).toBeLessThan(trail.indexOf("checkpoint.submitting"));
 });
 
 test("a checks-only stage finds the card's workspace on the bench host of its latest attempt that pushed a checkpoint", async () => {
@@ -582,7 +603,7 @@ test("a reclaimed run makes the bench node release and the agent's node detach",
     const client = await checkpointAgentClient(profile);
     listener?.({ sessionId: "acps_" + suffix, seq: 900, type: "error", payload: { message: "agent crashed" }, createdAt: "" });
     listener?.({ sessionId: "acps_" + suffix, seq: 901, type: "state", payload: { status: "idle" }, createdAt: "" });
-    for (let i = 0; i < 4; i++) await Promise.resolve();
+    await postsSettled();
     const beats = seen.heartbeats;
     expect(await driveCheckpointAttempt(working, client, false, deps())).toMatchObject({ status: "unreported" });
     expect(seen.heartbeats).toBe(beats);
@@ -625,7 +646,7 @@ test("a remote run the board ended is a stale owner to its bench node's status, 
     // The agent's turn is lost; nothing heartbeats the run, and the board ends it.
     listener?.({ sessionId: "acps_" + suffix, seq: 950, type: "error", payload: { message: "agent crashed" }, createdAt: "" });
     listener?.({ sessionId: "acps_" + suffix, seq: 951, type: "state", payload: { status: "idle" }, createdAt: "" });
-    for (let i = 0; i < 4; i++) await Promise.resolve();
+    await postsSettled();
     expect(await driveCheckpointAttempt(working, client, false, deps())).toMatchObject({ status: "unreported" });
     seen.statusDecides = true; seen.runEnded = true;
     try {

@@ -10,6 +10,13 @@
  * the stage on it), and the agent ends its turn after it.
  *
  * As in ordinary dispatch:
+ * - The card's attempt shows the agent's work. Every ACP event goes through the same projection
+ *   (`ActivityCoalescer`) and every activity it makes is posted, in order, on the attempt's own run and
+ *   lease, the run the checkpoint's lifecycle activities are posted on: tool calls and their results,
+ *   thoughts, words and errors. A post the board refuses is logged and dropped; it never ends the turn.
+ *   The turn's end is known only once its activities are on the board (within
+ *   `REMOTE_ACTIVITY_DRAIN_MS`), so the lifecycle activities the checkpoint posts after it follow
+ *   them on the card.
  * - An `idle` with tool calls or detached Hermes work still in flight is not the end of the turn
  *   (`observeOwnWork`). Pending tool calls that settle get the same "continue" prompt; detached work
  *   is waited on until its wake goes quiet, within the agent's own-work limit.
@@ -34,6 +41,13 @@ export const REMOTE_TURN_PREFACE = "You are working in this card's workspace on 
   "the workspace root is your working directory. Commit your work in the workspace's repositories and do not push: " +
   "when your turn ends, your commits are pushed for you to the branch card/<this card's id>. " +
   "End your turn when this stage's work is done.";
+
+/**
+ * How long a turn's end waits for its activities to reach the board. Each post is bounded by the
+ * client's own timeout; this bounds a long queue to a board that stopped answering, so the checkpoint
+ * is never held back by its card's activity trail.
+ */
+export const REMOTE_ACTIVITY_DRAIN_MS = 30_000;
 
 /** The board calls a remote turn makes: the run's context (its card and questions), the run check, and a question. */
 export type RemoteTurnClient = Pick<SuperpipelineClient, "context" | "heartbeat" | "activity" | "runRecord">;
@@ -138,9 +152,23 @@ export async function startRemoteTurn(deps: RemoteTurnDeps & { client: RemoteTur
     ownWorkTimer = quietTimer = undefined;
   };
   const coalescer = new ActivityCoalescer();
-  const collect = (activities: BoardActivity[]) => { for (const a of activities) if (a.type === "response" && a.body) said.push(a.body); };
+  // Posts are serialized, so the card reads in transcript order; the chain never rejects.
+  let chain: Promise<void> = Promise.resolve();
+  const deliver = async (a: BoardActivity) => {
+    try { await client.activity(attempt.claim, a); }
+    catch (error) {
+      noteCheckpoint("remote", "remote.activity.post", { attemptId: attempt.row.attemptId, runId: attempt.claim.runId,
+        action: a.action ?? a.type }, error);
+    }
+  };
+  const post = (activities: BoardActivity[]) => {
+    for (const a of activities) {
+      if (a.type === "response" && a.body) said.push(a.body);
+      chain = chain.then(() => deliver(a));
+    }
+  };
   const handoff = (): Record<string, unknown> => {
-    collect(coalescer.flush());
+    post(coalescer.flush());
     const summary = said.join("").slice(0, SUMMARY_LIMIT);
     return { ...(summary ? { summary } : {}), station: agent.stationId, session: session.id };
   };
@@ -150,7 +178,10 @@ export async function startRemoteTurn(deps: RemoteTurnDeps & { client: RemoteTur
     waitingOnOwnWork = waitingOnBackground = wakeStarted = false;
     failed = stopReason !== "end_turn";
     if (stopReason === "ended" || stopReason === "cancelled") ended = true;
-    segment.resolve({ stopReason, handoff: handoff() });
+    const end = { stopReason, handoff: handoff() };
+    let drained: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => { drained = setTimeout(resolve, REMOTE_ACTIVITY_DRAIN_MS); });
+    segment.resolve(Promise.race([chain, limit]).then(() => { clearTimeout(drained); return end; }));
   };
   const prompt = async (body: string) => {
     try { await acp.promptSession(agent.hubUserId, session.id, body, run); }
@@ -164,6 +195,7 @@ export async function startRemoteTurn(deps: RemoteTurnDeps & { client: RemoteTur
     }, agent.ownWorkQuietMs ?? DEFAULT_OWN_WORK_QUIET_MS);
   };
   const onIdle = () => {
+    post(coalescer.flush());
     if (own.pendingToolCalls.size === 0 && own.pendingBackgroundWork.size === 0) return settle(sawError ? "error" : "end_turn");
     if (own.pendingBackgroundWork.size > 0) {
       // The agent yielded with detached work running: its wake, then quiet, is the end of the turn.
@@ -197,7 +229,11 @@ export async function startRemoteTurn(deps: RemoteTurnDeps & { client: RemoteTur
   };
   /** Ask on the board, as ordinary dispatch does, and deliver the answer; anything else ends the turn `unanswered`. */
   const ask = async (event: AcpEvent) => {
-    for (const activity of coalescer.push(event)) {
+    const activities = coalescer.push(event);
+    // What the agent did before it asked reaches the card first; the question itself is posted here.
+    post(activities.filter((a) => a.type !== "elicitation"));
+    await chain;
+    for (const activity of activities.filter((a) => a.type === "elicitation")) {
       try { await client.activity(attempt.claim, activity); }
       catch (error) {
         const declineOnly = withoutApprovals(activity);
@@ -232,7 +268,7 @@ export async function startRemoteTurn(deps: RemoteTurnDeps & { client: RemoteTur
   const unsubscribe = acp.subscribe(session.id, (event: AcpEvent) => {
     const payload: unknown = event.payload;
     if (event.type === "agent-update") {
-      collect(coalescer.push(event));
+      post(coalescer.push(event));
       if (typeof payload === "object" && payload !== null) onUpdate(payload);
       return;
     }
@@ -240,8 +276,12 @@ export async function startRemoteTurn(deps: RemoteTurnDeps & { client: RemoteTur
       void ask(event).catch((error: unknown) => unanswered("error", error));
       return;
     }
-    if (event.type === "error") { sawError = true; return; }
-    if (event.type !== "state") return;
+    if (event.type !== "state") {
+      // A request the hub answered itself and a turn error are on the card as ordinary activities.
+      if (event.type === "error") sawError = true;
+      post(coalescer.push(event));
+      return;
+    }
     const status = typeof payload === "object" && payload !== null ? Reflect.get(payload, "status") : undefined;
     if (status === "ended") settle("ended");
     else if (status === "idle") onIdle();
@@ -266,8 +306,9 @@ export async function startRemoteTurn(deps: RemoteTurnDeps & { client: RemoteTur
 }
 
 function deferred() {
-  let resolve!: (value: RemoteTurnEnd) => void;
+  let resolve!: (value: RemoteTurnEnd | PromiseLike<RemoteTurnEnd>) => void;
   const promise = new Promise<RemoteTurnEnd>((r) => { resolve = r; });
-  const box = { promise, settled: false, resolve: (value: RemoteTurnEnd) => { box.settled = true; resolve(value); } };
+  const box = { promise, settled: false,
+    resolve: (value: RemoteTurnEnd | PromiseLike<RemoteTurnEnd>) => { box.settled = true; resolve(value); } };
   return box;
 }
