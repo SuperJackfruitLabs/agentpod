@@ -737,6 +737,7 @@ async function turnRig(agentOver: Partial<RemoteTurnDeps["agent"]> = {}, leaseDr
   const prompts: string[] = [];
   const answers: Array<{ seq: number; optionId: string }> = [];
   const posted: Array<Record<string, unknown>> = [];
+  const leases: Array<{ runId: string; leaseEpoch: number }> = [];
   const elicitations: RunElicitation[] = [];
   let listener: ((event: AcpEvent) => void) | undefined;
   let seq = 0;
@@ -758,7 +759,8 @@ async function turnRig(agentOver: Partial<RemoteTurnDeps["agent"]> = {}, leaseDr
       leaseEpoch: attempt.claim.leaseEpoch + leaseDrift, status: elicitations.some((e) => e.status === "pending") ? "input-required" : "working" },
     card: { ...claimFixture.context.card, currentRunId: attempt.claim.runId }, elicitations: structuredClone(elicitations) }),
     heartbeat: async () => ({}),
-    activity: async (_lease, activity) => {
+    activity: async (lease, activity) => {
+      leases.push({ runId: lease.runId, leaseEpoch: lease.leaseEpoch });
       posted.push(asRecord(activity));
       if (activity.type === "elicitation") elicitations.push({ id: `elc_${elicitations.length + 1}`, question: "q", status: "pending", answer: null,
         createdAt: new Date().toISOString() });
@@ -770,10 +772,55 @@ async function turnRig(agentOver: Partial<RemoteTurnDeps["agent"]> = {}, leaseDr
   const turn = await startRemoteTurn({ acp, agent, tenantId: attempt.row.tenantId, client, permissionPollMs: 1 }, attempt, "/bounded/benches/card-1");
   let ended: RemoteTurnEnd | undefined;
   void (async () => { ended = await turn.done; })();
-  return { turn, emit, prompts, answers, posted, elicitations, ended: async () => { await tick(); return ended; } };
+  return { turn, attempt, emit, prompts, answers, posted, leases, elicitations, ended: async () => { await tick(); return ended; } };
 }
 const toolCall = (toolCallId: string, status: string, extra: Record<string, unknown> = {}) =>
   ({ sessionUpdate: status === "pending" ? "tool_call" : "tool_call_update", toolCallId, status, ...extra });
+
+// The card's attempt shows what the agent did on the bench, as it does for an ordinary stage: every
+// activity the ordinary projection makes reaches this attempt's run, in order, before the turn ends.
+test("a remote turn's tool calls, thoughts and words reach its attempt's run on the board, in order, before the turn ends", async () => {
+  const rig = await turnRig();
+  rig.emit("agent-update", { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Run the tests first." } });
+  rig.emit("agent-update", toolCall("call_t", "pending", { title: "terminal: make test", rawInput: { command: "make test" } }));
+  rig.emit("agent-update", toolCall("call_t", "completed", { rawOutput: "ok 12 tests" }));
+  rig.emit("agent-update", toolCall("call_m", "pending", { title: "mcp__superlibrary__library_search: parser", rawInput: { query: "parser" } }));
+  rig.emit("agent-update", toolCall("call_m", "failed", { rawOutput: "unavailable" }));
+  rig.emit("agent-update", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Committed the fix." } });
+  rig.emit("error", { message: "a tool crashed" });
+  rig.emit("state", { status: "idle" });
+  const end = await rig.turn.done;
+  expect(end.stopReason).toBe("error");
+  expect(end.handoff.summary).toBe("Committed the fix.");
+  // Everything is on the board by the time the turn's end is known, so the checkpoint's own lifecycle
+  // activities, posted after it, follow the agent's work on the card.
+  expect(rig.posted.map((a) => [a.type, a.action ?? a.body])).toEqual([
+    ["thought", "Run the tests first."],
+    ["action", "terminal: make test"],
+    ["action", "terminal: make test"],
+    ["action", "mcp__superlibrary__library_search: parser"],
+    ["action", "mcp__superlibrary__library_search: parser"],
+    ["response", "Committed the fix."],
+    ["error", "a tool crashed"],
+  ]);
+  expect(rig.posted[1]).toMatchObject({ parameter: { command: "make test" } });
+  expect(rig.posted[2]).toMatchObject({ result: "ok 12 tests" });
+  // On the attempt's own run and lease, which is what the card groups as this attempt.
+  expect(new Set(rig.leases.map((l) => `${l.runId}@${l.leaseEpoch}`))).toEqual(new Set([`${rig.attempt.claim.runId}@${rig.attempt.claim.leaseEpoch}`]));
+});
+
+test("a board that refuses a remote turn's activity costs the turn nothing", async () => {
+  const rig = await turnRig();
+  let refused = 0;
+  const { posted } = rig;
+  posted.push = () => { refused++; throw new Error("board unavailable"); };
+  rig.emit("agent-update", toolCall("call_t", "pending", { title: "terminal: ls" }));
+  rig.emit("agent-update", toolCall("call_t", "completed"));
+  rig.emit("agent-update", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } });
+  rig.emit("state", { status: "idle" });
+  expect(await rig.turn.done).toMatchObject({ stopReason: "end_turn", handoff: { summary: "Done." } });
+  expect(refused).toBe(2);
+});
 
 test("an idle with a tool call still in flight does not end the remote turn; the agent is told to continue once it settles", async () => {
   const rig = await turnRig();
@@ -807,7 +854,7 @@ test("a permission request the roster's mode leaves open is asked on the board a
   // A request the hub answered itself under the mode is not a question.
   rig.emit("permission-request", { toolCall: { title: "Edit", kind: "edit" }, options, auto: true });
   await tick();
-  expect(rig.posted).toEqual([]);
+  expect(rig.posted.some((a) => a.type === "elicitation")).toBe(false);
   const seq = rig.emit("permission-request", { toolCall: { title: "Run `make test`", kind: "execute" }, options });
   for (let i = 0; i < 20 && rig.elicitations.length === 0; i++) await tick();
   expect(rig.posted.some((a) => a.type === "elicitation")).toBe(true);

@@ -136,6 +136,15 @@ function watch(entry: Live): void {
 }
 /** Test seam: forget every live turn. */
 export function resetRemoteTurnsForTests(): void { live.clear(); reattachAfter.clear(); }
+/** Test seam: resolves once the attempt's live turn has ended and the drive can see it, or after `withinMs`. */
+export async function remoteTurnEndForTests(tenantId: string, attemptId: string, withinMs = 10_000): Promise<void> {
+  const entry = live.get(`${tenantId}\0${attemptId}`);
+  if (!entry) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([entry.turn.done, new Promise<void>((resolve) => { timer = setTimeout(resolve, withinMs); })]);
+  clearTimeout(timer);
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+}
 
 /** Whether the attempt is a checks-only stage's: the task it was claimed with says so. */
 export const checksOnly = (attempt: RetainedCheckpointAttempt) => attempt.request.task.checks_only === true;
