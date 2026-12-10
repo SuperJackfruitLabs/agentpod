@@ -79,12 +79,16 @@ export async function runOnce(deps: DispatchDeps): Promise<DispatchResult> {
       const work = await client.claim({ maxConcurrency: agent.maxConcurrency, profileKey: agent.profileKey,
         checkpointProtocol: dedicated.protocol, ...(dedicated.protocols ? { checkpointProtocols: dedicated.protocols } : {}),
         checkpointOnly: true });
-      if (!work) return { status: "idle" };
-      if (!work.checkpointClaim) {
-        noteCheckpoint("claim", "claim.no_checkpoint_claim", { runId: work.runId });
-        return { status: "unreported", reason: "Checkpoint dispatch requires reconciliation" };
+      // No bench work ready: the cycle goes on to the ordinary claim, bench work having been asked
+      // for first. A checkpoint-only claim is never offered an ordinary stage, so ending the cycle
+      // here left every ordinary stage unclaimable by an agent whose station serves a bench stage.
+      if (work) {
+        if (!work.checkpointClaim) {
+          noteCheckpoint("claim", "claim.no_checkpoint_claim", { runId: work.runId });
+          return { status: "unreported", reason: "Checkpoint dispatch requires reconciliation" };
+        }
+        return dedicated.dispatch(client, work.checkpointClaim);
       }
-      return dedicated.dispatch(client, work.checkpointClaim);
     } catch (error) {
       // A credential refusal is the loop's to handle: it backs off and exchanges again (loop.ts).
       if (error instanceof SuperpipelineApiError && (error.status === 401 || error.status === 403)) throw error;

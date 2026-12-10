@@ -427,6 +427,34 @@ test("nothing to claim: the claim body carries the concurrency and profile, the 
   `);
 });
 
+// A station that serves a bench stage asks for bench work first. With none ready, the same cycle
+// makes the ordinary claim: a checkpoint-only claim is never offered an ordinary stage, so ending
+// the cycle on its empty answer left every ordinary stage unclaimable by that agent.
+test("a station with a checkpoint profile and no bench work ready claims an ordinary-stage card in the same cycle", async () => {
+  const target = { tenantId: BOOTSTRAP_TENANT_ID, sourceTenantId: BOOTSTRAP_TENANT_ID, boardId: BOARD_ID, stationId: STATION_ID,
+    agentId: "agt_c4a7", nodeId: "node_x", hostId: "host_x", registryRevision: "r", benchProtocol: "superbench.v2",
+    coordinatorImplementationSHA256: "b".repeat(64), executionMode: "linux-cgroup-v2",
+    workerVersion: "agentpod.superbench-worker.v2", workerSHA256: "a".repeat(64) } as const;
+  const checkpoint: DispatchDeps["checkpoint"] = { ready: async () => target, current: async () => true,
+    recover: async () => undefined, dispatch: async () => { throw new Error("no bench work was claimed"); } };
+  const r = rig({
+    n: 72,
+    // As the board answers: a checkpoint-only claim sees no ordinary stage.
+    route: (_method, path, body) => path.endsWith("/claims") && (body as { checkpointOnly?: boolean }).checkpointOnly
+      ? ok({ claimed: false, reason: "no_matching_card" }) : null,
+    acp: { failCreate: new Error("Node is offline.") },
+    deps: { checkpoint, checkpointRefused: () => {} },
+  });
+  const { result, trace } = await r.run();
+  const claims = trace.filter((e) => e.board === "POST /claims").map((e) => e.body as Record<string, unknown>);
+  expect(claims).toHaveLength(2);
+  expect(claims[0]).toMatchObject({ checkpointOnly: true });
+  expect(claims[1]).not.toHaveProperty("checkpointOnly");
+  expect(claims[1]).not.toHaveProperty("checkpointProtocol");
+  // The ordinary card was claimed (and, with nowhere to run it here, handed back).
+  expect(result).toMatchObject({ status: "released", externalRunId: r.runId });
+});
+
 test("a strict station on an unknown protocol version is not ready, and nothing is claimed", async () => {
   const r = rig({ n: 3, acp: { strict: { required: true, version: null } } });
   expect(await r.run()).toMatchInlineSnapshot(`

@@ -725,10 +725,10 @@ test("a station a remote stage holds claims no checkpoint work either, and the o
   recovered = { status: "unreported", attemptId: "attempt-x", reason: "Checkpoint dispatch requires reconciliation", recheckMs: 5_000 };
   expect(await runOnce(deps)).toEqual(recovered);
   expect(claims).toEqual([]);
-  // Free again: the station claims checkpoint work as before.
+  // Free again: the station asks for checkpoint work first and, with none ready, makes the ordinary claim.
   busy = false; recovered = undefined;
   expect(await runOnce(deps)).toEqual({ status: "idle" });
-  expect(claims.map((c) => c.checkpointOnly)).toEqual([true]);
+  expect(claims.map((c) => c.checkpointOnly === true)).toStrictEqual([true, false]);
 });
 
 /** A remote turn over a fake ACP port and board: the test speaks for the agent, and for whoever answers on the board. */
