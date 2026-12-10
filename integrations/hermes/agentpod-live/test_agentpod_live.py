@@ -10,6 +10,7 @@ import socket
 import sys
 import tempfile
 import threading
+import types
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -939,3 +940,53 @@ class BenchPreviewReaderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitIdentityPassthroughTest(unittest.TestCase):
+    IDENTITY = {"GIT_AUTHOR_NAME": "Fix Agent", "GIT_AUTHOR_EMAIL": "fix-agent@agents.example",
+                "GIT_COMMITTER_NAME": "Fix Agent", "GIT_COMMITTER_EMAIL": "fix-agent@agents.example"}
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.home, True)
+
+    def attach(self):
+        with open(os.path.join(self.home, live.BENCH_STATE_FILE), "w") as f:
+            json.dump({"version": 1, "bench_id": BENCH_ID, "working_directory": "/srv/b",
+                       "valid_before": "2099-01-01T00:00:00Z"}, f)
+
+    def wrapped(self, environ):
+        return live.git_identity_passthrough(lambda: frozenset({"TENOR_API_KEY"}), home=lambda: self.home,
+                                             environ=environ)
+
+    def test_attached_adds_the_identity_the_process_holds(self):
+        passthrough = self.wrapped({**self.IDENTITY, "GIT_DIR": "/x", "OPENAI_API_KEY": "sk-fixture"})
+        self.assertEqual(passthrough(), frozenset({"TENOR_API_KEY"}), "added while detached")
+        self.attach()
+        self.assertEqual(passthrough(), frozenset({"TENOR_API_KEY", *self.IDENTITY}))
+        os.remove(os.path.join(self.home, live.BENCH_STATE_FILE))
+        self.assertEqual(passthrough(), frozenset({"TENOR_API_KEY"}), "still added after detach")
+
+    def test_a_station_without_an_author_adds_nothing(self):
+        self.attach()
+        self.assertEqual(self.wrapped({"GIT_SSH_COMMAND": "ssh -i k"})(), frozenset({"TENOR_API_KEY"}))
+        self.assertEqual(self.wrapped({"GIT_AUTHOR_NAME": "A"})(), frozenset({"TENOR_API_KEY", "GIT_AUTHOR_NAME"}))
+
+    def test_installed_once_into_hermes(self):
+        module = types.ModuleType("tools.env_passthrough")
+        module.get_all_passthrough = lambda: frozenset()
+        package = types.ModuleType("tools")
+        package.env_passthrough = module
+        with mock.patch.dict(sys.modules, {"tools": package, "tools.env_passthrough": module}):
+            live._install_git_identity_passthrough(lambda: self.home)
+            first = module.get_all_passthrough
+            live._install_git_identity_passthrough(lambda: self.home)
+            self.assertIs(module.get_all_passthrough, first, "wrapped twice")
+            self.assertTrue(hasattr(first, "__wrapped__"))
+            self.attach()
+            with mock.patch.dict(live.os.environ, {"GIT_AUTHOR_NAME": "Fix Agent"}):
+                self.assertEqual(module.get_all_passthrough(), frozenset({"GIT_AUTHOR_NAME"}))
+
+    def test_without_hermes_passthrough_it_is_a_no_op(self):
+        with mock.patch.dict(sys.modules, {"tools": None, "tools.env_passthrough": None}):
+            live._install_git_identity_passthrough(lambda: self.home)

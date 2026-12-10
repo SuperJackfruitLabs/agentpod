@@ -725,6 +725,14 @@ def _failed(status: Any, error_type: Any) -> bool:
 #   thing. `pre_tool_call` runs before edit approval (`model_tools.py`
 #   `_pre_dispatch_guards`).
 # - The model is told where it is working, per session.
+# - Commits on the bench carry this station's agent. The node puts the agent's
+#   GIT_AUTHOR_* / GIT_COMMITTER_* in Hermes's environment, but an SSH backend
+#   forwards only passthrough names (SendEnv), and the bench's checkout is kept
+#   from stage to stage: without them the first agent to commit writes its
+#   identity into the checkout's config and every later agent commits as it.
+#   While attached, Hermes's passthrough allowlist (`get_all_passthrough`,
+#   which the SSH backend reads for every command) also names the ones this
+#   process holds. The bench accepts exactly these four.
 #
 # The node writes the attach state to `<profile>/agentpod-bench.json` (0600,
 # no secrets) and removes it on detach. An expired or unreadable state counts
@@ -887,6 +895,44 @@ def _install_bench_preview_reader(home: Callable[[], str]) -> None:
     edit_approval._read_text_if_exists = bench_preview_reader(original, home)
 
 
+GIT_IDENTITY_ENV = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")
+
+
+def git_identity_passthrough(original: Callable[[], Any], home: Callable[[], str] = _hermes_home,
+                             environ: Optional[Dict[str, str]] = None) -> Callable[[], frozenset]:
+    """Hermes's passthrough allowlist (``tools.env_passthrough.get_all_passthrough``), plus the
+    git identity names this process holds while the profile is attached to a bench, so the SSH
+    backend sends them (SendEnv) and the bench's commits carry this agent. Detached, or for a
+    station with no recorded author, it is Hermes's own list unchanged.
+
+    The allowlist is wrapped rather than added to: Hermes keeps skill registrations in a context
+    variable in some versions and runs ``pre_tool_call`` in a worker thread, so a registration
+    from a hook never reaches the tool's context; and it caches ``terminal.env_passthrough`` per
+    process, so a line the node wrote at attach would miss a running ACP process."""
+
+    def passthrough() -> frozenset:
+        names = frozenset(original())
+        env = os.environ if environ is None else environ
+        held = [name for name in GIT_IDENTITY_ENV if env.get(name)]
+        if held and read_bench_state(home()) is not None:
+            return names | frozenset(held)
+        return names
+
+    passthrough.__wrapped__ = original  # type: ignore[attr-defined]
+    return passthrough
+
+
+def _install_git_identity_passthrough(home: Callable[[], str]) -> None:
+    try:
+        from tools import env_passthrough  # type: ignore[import-not-found]
+    except Exception:
+        return  # A Hermes without passthrough forwards nothing to a remote backend at all.
+    original = getattr(env_passthrough, "get_all_passthrough", None)
+    if not callable(original) or hasattr(original, "__wrapped__"):
+        return
+    env_passthrough.get_all_passthrough = git_identity_passthrough(original, home)
+
+
 def register_bench(ctx: Any, home: Callable[[], str] = _hermes_home) -> None:
     """The remote-bench hooks. Registered whatever else is configured: they cost nothing until
     the node attaches the profile."""
@@ -904,6 +950,7 @@ def register_bench(ctx: Any, home: Callable[[], str] = _hermes_home) -> None:
 
     ctx.register_hook("pre_tool_call", pre_tool_call)
     _install_bench_preview_reader(home)
+    _install_git_identity_passthrough(home)
     if not hasattr(ctx, "register_system_prompt_section"):
         logger.info("agentpod-live: this Hermes has no plugin prompt sections; the bench note is not added")
         return

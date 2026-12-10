@@ -520,18 +520,26 @@ def _check_bench(home: pathlib.Path, model, AIAgent) -> list[str]:
             raise RuntimeError("replace mode reached the backend (as on a remote bench, it cannot land)")
         return real_replace(self, *a, **k)
 
+    # What a terminal backend would forward, read inside the tool call itself: the passthrough
+    # set is a context variable in some Hermes versions, so only the tool's own context counts.
+    forwarded: list[dict] = []
+
     def v4a_seen(self, *a, **k):
         used.append("v4a")
+        if attached[0]:
+            from tools.environments.remote_common import resolve_passthrough_env
+
+            forwarded.append(resolve_passthrough_env()[0])
         return real_v4a(self, *a, **k)
 
     fo.ShellFileOperations.patch_replace, fo.ShellFileOperations.patch_v4a = replace_seen, v4a_seen
     try:
-        return _bench_scenarios(home, model, AIAgent, used, attached) + _hermes_unit_tests()
+        return _bench_scenarios(home, model, AIAgent, used, attached, forwarded) + _hermes_unit_tests()
     finally:
         fo.ShellFileOperations.patch_replace, fo.ShellFileOperations.patch_v4a = real_replace, real_v4a
 
 
-def _bench_scenarios(home: pathlib.Path, model, AIAgent, used: list, attached: list) -> list[str]:
+def _bench_scenarios(home: pathlib.Path, model, AIAgent, used: list, attached: list, forwarded: list) -> list[str]:
     failures = []
 
     def expect(cond, message):
@@ -595,6 +603,25 @@ def _bench_scenarios(home: pathlib.Path, model, AIAgent, used: list, attached: l
         "path": str(target), "old_string": "keep", "new_string": "lost", "replace_all": True}})
     expect(target.read_text() == "keep\n" and used == [] and ('mode=\\"patch\\"' in result or 'mode="patch"' in result),
            f"attached: replace_all was not blocked with a V4A hint: {used} {result[:200]}")
+
+    # Attached, a tool call registers the agent's git identity as passthrough, so the SSH
+    # backend's next command sends it (SendEnv) and the bench commits as this agent.
+    identity = {"GIT_AUTHOR_NAME": "Contract Agent", "GIT_AUTHOR_EMAIL": "contract-agent@agents.example",
+                "GIT_COMMITTER_NAME": "Contract Agent", "GIT_COMMITTER_EMAIL": "contract-agent@agents.example"}
+    saved = {k: os.environ.get(k) for k in identity}
+    os.environ.update(identity)
+    try:
+        forwarded.clear()
+        edit("identity.txt", "keep\n", {"old_string": "keep", "new_string": "kept"}, "contract-identity")
+        got = forwarded[-1] if forwarded else {}
+        expect({k: got.get(k) for k in identity} == identity,
+               f"attached: the git identity is not forwarded to the bench: {sorted(got)} ({len(forwarded)} calls)")
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
     detach()
     system, _ = _bench_turn(model, AIAgent, "contract-detached", {"name": "read_file", "args": {"path": str(target)}})
