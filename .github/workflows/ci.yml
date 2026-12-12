@@ -32,6 +32,8 @@ jobs:
   # merge base, failed diff, classifier error) and every other event keep the plan below unchanged.
   changes:
     name: changes
+    # On the forge, CI runs for pull requests only; main, tags and schedules run on GitHub.
+    if: github.server_url == 'https://github.com' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -62,20 +64,31 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/ci-plan.mjs plan
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      # Which areas the change touches, from the clone (the forge cannot fetch paths-filter).
+      # app: any path outside apps/landing/. A push compares with the commit before it, a pull
+      # request with its merge base; when either cannot be read, everything runs.
+      - name: Changed paths
         id: filter
-        with:
-          predicate-quantifier: every
-          filters: |
-            app:
-              - '**'
-              - '!apps/landing/**'
-            workflows:
-              - '.github/**'
-            landing:
-              - 'apps/landing/**'
-            docs:
-              - 'docs-site/**'
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) range="$BASE_SHA...$HEAD_SHA" ;;
+            push) range="$BEFORE..$GITHUB_SHA" ;;
+            *) range= ;;
+          esac
+          if [ -n "$range" ] && files=$(git diff --name-only "$range" 2>/dev/null) && [ -n "$files" ]; then
+            has() { printf '%s\n' "$files" | grep -qE "$1" && echo true || echo false; }
+            app=$(printf '%s\n' "$files" | grep -qvE '^apps/landing/' && echo true || echo false)
+            workflows=$(has '^\.github/'); landing=$(has '^apps/landing/'); docs=$(has '^docs-site/')
+          else
+            app=true; workflows=true; landing=true; docs=true
+          fi
+          { echo "app=$app"; echo "workflows=$workflows"; echo "landing=$landing"; echo "docs=$docs"; } >> "$GITHUB_OUTPUT"
+          echo "app=$app workflows=$workflows landing=$landing docs=$docs"
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
@@ -147,9 +160,9 @@ jobs:
           POSTGRES_PASSWORD: agentpod-dev-password
           POSTGRES_DB: agentpod
         ports:
-          # Map to 5434 — that is the default port integration tests fall back to
-          # when DATABASE_URL is not set (broker-gateway, stations, runtimes, etc.)
-          - 5434:5432
+          # A random host port, so jobs sharing a runner never clash. The first step
+          # sets DATABASE_URL to it (GitHub) or to the service's own address (forge).
+          - 5432
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -157,6 +170,13 @@ jobs:
           --health-retries 5
 
     steps:
+      - name: Database address
+        env:
+          HOST_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          if [ "$GITHUB_SERVER_URL" = https://github.com ]; then addr="localhost:$HOST_PORT"; else addr=postgres:5432; fi
+          echo "DATABASE_URL=postgres://agentpod:agentpod-dev-password@$addr/agentpod" >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -215,16 +235,12 @@ jobs:
         run: bun -e 'import("./tests/helpers/pg-migrations").then((m) => m.ensurePgMigrations())'
         env:
           NODE_ENV: test
-          DATABASE_URL: postgres://agentpod:agentpod-dev-password@localhost:5434/agentpod
 
       - name: Run tests
         working-directory: apps/hub
         run: bun test
         env:
           NODE_ENV: test
-          # Matches the host port mapped above (service container internal 5432 →
-          # host 5434) and the integration-test default DATABASE_URL fallback.
-          DATABASE_URL: postgres://agentpod:agentpod-dev-password@localhost:5434/agentpod
           API_TOKEN: test-token
           SESSION_SECRET: test-session-secret-32-chars-long
           ENCRYPTION_KEY: test-encryption-key-32-bytes!!!!
@@ -241,7 +257,6 @@ jobs:
         run: bun tests/integration/skills-node-e2e.ts
         env:
           NODE_ENV: test
-          DATABASE_URL: postgres://agentpod:agentpod-dev-password@localhost:5434/agentpod
           API_TOKEN: test-token
           SESSION_SECRET: test-session-secret-32-chars-long
           ENCRYPTION_KEY: test-encryption-key-32-bytes!!!!
@@ -577,7 +592,7 @@ jobs:
   check:
     name: check
     needs: [changes, contract, hub, node-agent, lint-ts, lint-go, console, worker, docs-site, docs-claims, docs-reference, landing]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.server_url == 'https://github.com' || github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -795,3 +810,67 @@ jobs:
   # disconnected (stores/connection.svelte.ts). Same `docs` environment as the other
   # deploy jobs, because that is where CLOUDFLARE_API_TOKEN lives — see
   # deploy-landing.
+
+  claude-triage:
+    # Shared kit fragment (claude-ci), Forgejo Actions: the last job of the product's CI
+    # workflow, because Forgejo has no workflow_run event. Paste it under `jobs:` and list every
+    # other job of the workflow in `needs:`; the rest must stay identical to the master.
+    # When a pull request's run fails, Claude reads the failed jobs' log tails and posts or
+    # updates one comment: likely flaky or likely real, the most likely cause, three lines.
+    # Read-only and a no-op until the repository has a CLAUDE_CI_API_KEY secret. It checks out
+    # nothing: the script comes from the base branch and the logs through the API. Forks get
+    # no secrets and skip. On a GitHub mirror of the product it does nothing.
+    needs: [changes, contract, hub, node-agent, lint-ts, lint-go, console, worker, docs-site, docs-claims, docs-reference, landing, check]
+    if: failure() && github.event_name == 'pull_request' && github.server_url != 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Is a key set
+        id: gate
+        env:
+          KEY: ${{ secrets.CLAUDE_CI_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::skipped: no CLAUDE_CI_API_KEY"
+            echo "on=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Fetch the triage script from the base branch
+        id: kit
+        if: steps.gate.outputs.on == 'true'
+        continue-on-error: true
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          code=$(curl -sS -o "$RUNNER_TEMP/claude-ci.mjs" -w '%{http_code}' \
+            -H "Authorization: token $TOKEN" \
+            "$API/repos/$REPO/raw/.github/claude/claude-ci.mjs?ref=$BASE" || true)
+          if [ "$code" = 200 ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::skipped: the base branch has no .github/claude/claude-ci.mjs (HTTP $code)"
+            echo "on=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Triage
+        if: steps.kit.outputs.on == 'true'
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          CLAUDE_CI_API_KEY: ${{ secrets.CLAUDE_CI_API_KEY }}
+          CLAUDE_CI_MODEL: ${{ vars.CLAUDE_CI_MODEL }}
+          CLAUDE_CI_BASE_URL: ${{ vars.CLAUDE_CI_BASE_URL }}
+          CI_HOST: forgejo
+          CI_API_URL: ${{ github.server_url }}/api/v1
+          CI_TOKEN: ${{ github.token }}
+          CI_REPO: ${{ github.repository }}
+          CI_PR: ${{ github.event.pull_request.number }}
+          CI_RUN_ID: ${{ github.run_id }}
+        run: node "$RUNNER_TEMP/claude-ci.mjs" triage

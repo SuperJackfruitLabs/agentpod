@@ -303,6 +303,8 @@ const preChangePlan = ({ EVENT, APP, WORKFLOWS, LANDING, DOCS }) => {
   return { app: String(app), landing: String(landing), docs: String(docs), docs_only: 'false' };
 };
 
+const FORGE_OR_PR = "github.server_url == 'https://github.com' || github.event_name == 'pull_request'";
+
 void describe('the workflow keeps its contract', () => {
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   const job = (name) => {
@@ -348,9 +350,9 @@ void describe('the workflow keeps its contract', () => {
     }
   });
 
-  void test('check runs unless cancelled and judges every planned job', () => {
+  void test('check runs unless cancelled (on the forge, for pull requests only) and judges every planned job', () => {
     const body = job('check');
-    assert.ok(body.includes(`    needs: [changes, ${Object.keys(JOBS).join(', ')}]\n    if: \${{ !cancelled() }}\n`));
+    assert.ok(body.includes(`    needs: [changes, ${Object.keys(JOBS).join(', ')}]\n    if: \${{ !cancelled() && (${FORGE_OR_PR}) }}\n`));
     assert.ok(body.includes('run: node scripts/ci-plan.mjs aggregate'));
   });
 
@@ -384,6 +386,54 @@ void describe('the workflow keeps its contract', () => {
     assert.ok(job('docs-claims').includes('        working-directory: apps/hub\n        run: bun test tests/unit/docs-claims.test.ts\n'));
     assert.ok(job('node-agent').includes('        working-directory: apps/node-agent\n        run: go test ./... -race\n'));
     assert.ok(job('docs-reference').includes('        working-directory: apps/node-agent\n        run: go test ./cmd/agentpod-fleet ./cmd/agentpod-node -race\n'));
+  });
+
+  void test('on the forge only pull requests run CI, and triage is the last job', () => {
+    assert.ok(job('changes').includes(`    if: ${FORGE_OR_PR}\n`));
+    const triage = job('claude-triage');
+    assert.ok(triage.includes(`    needs: [changes, ${Object.keys(JOBS).join(', ')}, check]\n`));
+    assert.ok(triage.includes("    if: failure() && github.event_name == 'pull_request' && github.server_url != 'https://github.com'\n"));
+  });
+
+  /** The `Changed paths` step, run in a scratch repository whose second commit touches `paths`. */
+  const changedPaths = (paths, { range = true } = {}) => {
+    const block = /- name: Changed paths\n(?: {8}.*\n)*? {8}run: \|\n((?: {10}.*\n)+)/.exec(job('changes'));
+    assert.ok(block, 'the Changed paths step is missing');
+    const script = block[1].split('\n').map((line) => line.slice(10)).join('\n');
+    const dir = mkdtempSync(join(tmpdir(), 'ci-paths-'));
+    const git = (...args) => spawnSync('git', ['-c', 'user.email=ci@example.invalid', '-c', 'user.name=ci', ...args], { cwd: dir, encoding: 'utf8' }).stdout.trim();
+    try {
+      git('init', '-q');
+      writeFileSync(join(dir, 'seed'), '0');
+      git('add', '.');
+      git('commit', '-qm', 'seed');
+      const base = git('rev-parse', 'HEAD');
+      for (const path of paths) {
+        mkdirSync(join(dir, dirname(path)), { recursive: true });
+        writeFileSync(join(dir, path), '1');
+      }
+      git('add', '.');
+      git('commit', '-qm', 'change');
+      const out = join(dir, 'out');
+      writeFileSync(out, '');
+      const env = { PATH: process.env.PATH ?? '', GITHUB_OUTPUT: out, EVENT: 'push', BEFORE: range ? base : '0000000', GITHUB_SHA: git('rev-parse', 'HEAD') };
+      const run = spawnSync('sh', ['-eu', '-c', script], { cwd: dir, encoding: 'utf8', env });
+      assert.equal(run.status, 0, run.stderr);
+      return Object.fromEntries(readFileSync(out, 'utf8').trim().split('\n').map((line) => line.split('=')));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  void test('the changed paths come from the clone, with the same areas paths-filter had', () => {
+    assert.deepEqual(changedPaths(['apps/landing/src/index.astro']), { app: 'false', workflows: 'false', landing: 'true', docs: 'false' });
+    assert.deepEqual(changedPaths(['apps/hub/src/x.ts']), { app: 'true', workflows: 'false', landing: 'false', docs: 'false' });
+    assert.deepEqual(changedPaths(['.github/workflows/ci.yml']), { app: 'true', workflows: 'true', landing: 'false', docs: 'false' });
+    assert.deepEqual(changedPaths(['docs-site/src/a.md', 'apps/landing/b']), { app: 'true', workflows: 'false', landing: 'true', docs: 'true' });
+  });
+
+  void test('a diff that cannot be read runs everything', () => {
+    assert.deepEqual(changedPaths(['apps/landing/a'], { range: false }), { app: 'true', workflows: 'true', landing: 'true', docs: 'true' });
   });
 
   void test('the deploys are untouched: push to main only', () => {

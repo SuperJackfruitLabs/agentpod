@@ -44,10 +44,11 @@ than answering from memory.
 - **Characterization test first.** Before a refactor that touches behaviour, commit a test against the old code and prove it can fail (revert the code, watch it go red).
 - **Check the PR is still open before pushing to its branch.** PRs are often merged within minutes, and a push to a merged branch strands the work.
 - **CI runs only for PRs into `main`** (and two dead branches). A PR stacked on another branch gets no checks: target `main`.
+- **Pull requests run on the forge.** CI runs there for pull requests only; `main` and tags run on GitHub, which deploys staging, the docs and landing sites and production. Image publishing, the scheduled checks and the systemd conformance profile run on GitHub only.
 - **`gh pr edit` fails here** with a classic-Projects GraphQL error. Edit a PR with `gh api -X PATCH repos/SuperJackfruitLabs/agentpod/pulls/N -f body=...`.
 - **Hub DB tests need Postgres:** the pgvector container on `:5434` and the explicit `DATABASE_URL` in [`CLAUDE.md`](CLAUDE.md). A run without it is not a pass.
 - **CI pins Bun** (`bun-version` in `ci.yml`). Local Bun may differ and behave differently (exit listeners, for one); check `bun --version` before trusting a local result.
 - **`apps/hub/typecheck-known-red-tests.txt`** holds the known-red test typecheck errors with exact counts. A rise fails, and so does an unrecorded fall: update the file when you fix one.
 - **A `v*` tag deploys the hub and console to production and publishes the node-agent binaries** through the suite's shared release workflow (`.github/workflows/release.yml` and `.github/release/`, synced byte-identical from the suite's release kit: change them there, never here; settings in `.github/release-config.json`; this repo's own hooks `.github/release/{build,deploy,smoke}.sh` run the scripts in `deploy/release/`). It needs main's `ci.yml` run to have passed for the tag's commit. Only the operator tags.
-- **The Claude CI files are synced copies.** `.github/claude/claude-ci.mjs` and the `claude-review`/`claude-triage` workflows come from the suite's shared kit; change them there, not here. The advisory PR review follows [`REVIEW.md`](REVIEW.md).
+- **The Claude CI files are synced copies.** `.github/claude/claude-ci.mjs`, the `claude-review` workflow and the `claude-triage` job at the end of `ci.yml` (the Forgejo variants) come from the suite's shared kit; change them there, not here. The advisory PR review follows [`REVIEW.md`](REVIEW.md).
 

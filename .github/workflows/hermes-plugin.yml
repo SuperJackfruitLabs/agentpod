@@ -43,6 +43,8 @@ env:
 jobs:
   unit:
     name: hermes-plugin unit
+    # On the forge, this runs for pull requests only; main, tags and schedules run on GitHub.
+    if: github.server_url == 'https://github.com' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -68,6 +70,8 @@ jobs:
 
   contract:
     name: hermes-plugin contract (${{ matrix.target }})
+    # On the forge, this runs for pull requests only; main, tags and schedules run on GitHub.
+    if: github.server_url == 'https://github.com' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -136,7 +140,7 @@ jobs:
   report:
     name: hermes-plugin nightly report
     needs: contract
-    if: failure() && github.event_name == 'schedule'
+    if: failure() && github.event_name == 'schedule' && github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     permissions:
       issues: write

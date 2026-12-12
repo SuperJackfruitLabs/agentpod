@@ -49,6 +49,8 @@ permissions:
 
 jobs:
   publish:
+    # GitHub only: the forge holds no publishing credential, and schedules run on GitHub.
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     strategy:
       # Independent images: one failing must not cancel the others, or a Modal

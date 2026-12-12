@@ -29,12 +29,15 @@ concurrency:
 jobs:
   managed-mcp:
     name: Authenticated ${{ matrix.profile }} and recovery
+    # On the forge, this runs for pull requests only; main, tags and schedules run on GitHub.
+    if: github.server_url == 'https://github.com' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        profile: [managed-mcp, protected-station]
+        # protected-station needs a real systemd, which forge job containers lack: GitHub only.
+        profile: ${{ fromJSON(github.server_url == 'https://github.com' && '["managed-mcp", "protected-station"]' || '["managed-mcp"]') }}
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -43,7 +46,9 @@ jobs:
           POSTGRES_PASSWORD: agentpod-dev-password
           POSTGRES_DB: agentpod
         ports:
-          - 5434:5432
+          # A random host port; the first step sets DATABASE_URL to it (GitHub) or to the
+          # service's own address (forge).
+          - 5432
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -52,8 +57,13 @@ jobs:
     env:
       DO_NOT_TRACK: 1
       NODE_ENV: test
-      DATABASE_URL: postgres://agentpod:agentpod-dev-password@127.0.0.1:5434/agentpod
     steps:
+      - name: Database address
+        env:
+          HOST_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          if [ "$GITHUB_SERVER_URL" = https://github.com ]; then addr="127.0.0.1:$HOST_PORT"; else addr=postgres:5432; fi
+          echo "DATABASE_URL=postgres://agentpod:agentpod-dev-password@$addr/agentpod" >> "$GITHUB_ENV"
       - name: Checkout AgentPod
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,13 +82,15 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `revision=${pin.revision}\n`);
           JS
           printf '/.salaam-conformance/\n/.ci-evidence/\n' >> .git/info/exclude
+      # Salaam is public on GitHub. Fetched by URL, not with actions/checkout, so the same step
+      # works on the forge, whose checkout would look for the repository on the forge itself.
       - name: Checkout the exact Salaam source under test
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: SuperJackfruitLabs/salaam
-          ref: ${{ steps.companion.outputs.revision }}
-          path: .salaam-conformance
-          persist-credentials: false
+        env:
+          REVISION: ${{ steps.companion.outputs.revision }}
+        run: |
+          git init -q .salaam-conformance
+          git -C .salaam-conformance fetch -q --depth 1 https://github.com/SuperJackfruitLabs/salaam.git "$REVISION"
+          git -C .salaam-conformance checkout -q --detach FETCH_HEAD
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -134,8 +146,9 @@ jobs:
             sudo chown "$(id -u):$(id -g)" "$evidence"
             chmod 600 "$evidence"
           fi
+      # upload-artifact does not work on the forge.
       - name: Upload conformance evidence
-        if: always()
+        if: always() && github.server_url == 'https://github.com'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: salaam-${{ matrix.profile }}-${{ github.run_attempt }}

@@ -27,6 +27,8 @@ on:
 jobs:
   pins:
     name: Adapter pins
+    # A scheduled check: it runs on GitHub only, never on the forge.
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
