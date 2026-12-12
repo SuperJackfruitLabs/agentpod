@@ -48,8 +48,10 @@ chmod +x "$TMP/inner.sh"
 
 # /workspace is an absolute path the fleet entrypoint hardcodes, so this part
 # of the test needs root or a container. Skip cleanly rather than fail when the
-# runner cannot write to /.
-if [ -w / ]; then
+# runner cannot write to /, and when /workspace is already a real directory:
+# the wrapper deletes it, and a CI container (the forge's) mounts the job's own
+# checkout there.
+if [ -w / ] && { [ ! -e /workspace ] || [ -L /workspace ]; }; then
   OUT="$(AGENTPOD_VOLUME_PATH="$TMP/mount" sh "$WRAPPER" "$TMP/inner.sh" hello 2>&1)"
 
   echo "$OUT" | grep -q "HOME=$TMP/mount/home" \
@@ -70,7 +72,7 @@ if [ -w / ]; then
 
   rm -f /workspace
 else
-  echo "skip: / is not writable, cannot test the /workspace symlink here"
+  echo "skip: / is not writable or /workspace is a real directory, cannot test the /workspace symlink here"
 fi
 rm -rf "$TMP"
 
