@@ -6,10 +6,9 @@ name: ACP adapter pins
 # never caused by the change under review, so failing that review punishes the
 # wrong commit — and a job that blocks unrelated work the day an adapter
 # publishes is a job somebody switches off, which leaves the pins less watched
-# than before it existed. Weekly, matching dependabot's cadence, plus
-# `workflow_dispatch` for asking on demand.
+# than before it existed. Weekly, plus `workflow_dispatch` for asking on demand.
 #
-# Dependabot cannot do this itself: it reads manifests, and these pins are Go
+# A dependency bot cannot do this: it reads manifests, and these pins are Go
 # string constants in the descriptor package, structurally invisible to it. That
 # is the gap this fills, and the reason the script reads the constants rather
 # than restating the versions here.
@@ -19,14 +18,15 @@ name: ACP adapter pins
 
 on:
   schedule:
-    # Mondays, 09:30 UTC — after dependabot's 09:00, so a week's dependency
-    # noise arrives together rather than twice.
+    # Mondays, 09:30 UTC.
     - cron: "30 9 * * 1"
   workflow_dispatch:
 
 jobs:
   pins:
     name: Adapter pins
+    # A scheduled check: it runs on GitHub only, never on the forge.
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

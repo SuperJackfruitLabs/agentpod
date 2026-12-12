@@ -18,6 +18,7 @@ import {
 import { join, resolve } from "node:path";
 import { generateKeyPair, exportJWK } from "jose";
 import { SALAAM_MCP_FIXTURE_TOOLS } from "../fixtures/salaam-mcp-tools";
+import { isIsolatedTestDatabase } from "../helpers/isolated-database";
 
 const stationMode = process.env.SALAAM_STATION_REHEARSAL === "1";
 const mcpMode = process.env.SALAAM_MCP_REHEARSAL === "1" || stationMode;
@@ -41,11 +42,8 @@ const salaamDist = (moved: string, flat: string) => {
   const path = join(repo, "dist/src", moved);
   return existsSync(path) ? path : join(repo, "dist/src", flat);
 };
-const database = new URL(process.env.DATABASE_URL ?? "http://missing");
 assert(
-  ["127.0.0.1", "localhost"].includes(database.hostname) &&
-    database.port === "5434" &&
-    database.pathname === "/agentpod",
+  isIsolatedTestDatabase(process.env.DATABASE_URL),
   "Use only the isolated pgvector test database on loopback:5434",
 );
 const dir = realpathSync(mkdtempSync("/tmp/sal-m191-")),
@@ -275,6 +273,8 @@ function bootHub() {
       env: {
         ...cleanEnv,
         DATABASE_URL: process.env.DATABASE_URL!,
+        // The driver repeats the isolation check, so it needs the CI marker too.
+        ...(process.env.AGENTPOD_CI_DATABASE ? { AGENTPOD_CI_DATABASE: process.env.AGENTPOD_CI_DATABASE } : {}),
         NODE_ENV: "test",
       },
       stdin: "pipe",
