@@ -1,6 +1,8 @@
 # Contributing
 
-AgentPod lives on GitHub: https://github.com/SuperJackfruitLabs/agentpod
+AgentPod lives on the workspace forge, where its pull requests and their checks run. The GitHub
+copy, https://github.com/SuperJackfruitLabs/agentpod, carries `main` and the `v*` tags; its Actions
+run `main` (the staging deploy), the tags (production and the release assets) and the schedules.
 
 > The repository moved owner on 2026-08-14. Roughly forty
 > `github.com/rakeshgangwar/agentpod` URLs remain in the docs, the console, the landing site
@@ -12,17 +14,13 @@ AgentPod lives on GitHub: https://github.com/SuperJackfruitLabs/agentpod
 
 ## Branch flow
 
-Single maintainer, trunk-based. Work lands on **`main`**, gated by the required checks
-(`contract`, `hub`, `node-agent`, `console`, `worker`) rather than by review — one per job in
-`.github/workflows/ci.yml`, and `apps/hub/tests/unit/docs-claims.test.ts` fails if a job here
-is missing from that list.
+Trunk-based. Work lands on **`main`** through a short-lived branch and a pull request on the forge,
+gated by the CI jobs (`contract`, `hub`, `node-agent`, `console`, `worker` and the rest of
+`.github/workflows/ci.yml`; `check` is the run's verdict). Nothing pushes straight to `main`.
 
-- Self-contained changes go straight to `main` once the suites for whatever you touched pass locally.
-- Anything you want CI to prove *before* it lands — or that deserves a second look — goes on a short-lived branch and a PR. Branch protection requires the head to be up to date with `main`, so rebase before merging.
+- The operator merges with the forge's merge button, which rebases: each commit lands as written, under its author's name. Keep one commit per item.
 - `develop` is no longer the integration branch. It remains as a historical ref; don't branch from it.
 - Tagging `v*` on `main` runs the shared release workflow (`release.yml`, settings in `.github/release-config.json`), which deploys the hub and console and publishes the node-agent and fleet binaries, `install.sh`, `install-fleet.sh`, the systemd unit, and `SHA256SUMS` as release assets. A release missing any asset breaks node-agent self-update, which verifies against `SHA256SUMS` — check the release is complete before announcing it.
-
-> **If a second contributor appears, go back to `develop` → PR → `main`.** The required checks are already configured for it; only this section changes.
 
 ## Docs move with the code
 
