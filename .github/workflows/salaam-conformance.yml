@@ -64,6 +64,8 @@ jobs:
         run: |
           if [ "$GITHUB_SERVER_URL" = https://github.com ]; then addr="127.0.0.1:$HOST_PORT"; else addr=postgres:5432; fi
           echo "DATABASE_URL=postgres://agentpod:agentpod-dev-password@$addr/agentpod" >> "$GITHUB_ENV"
+          # The test scripts that drop tables accept this service only when it is marked as the job's own.
+          echo "AGENTPOD_CI_DATABASE=1" >> "$GITHUB_ENV"
       - name: Checkout AgentPod
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,6 +134,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/.ci-evidence"
           sudo env -i PATH="$PATH" HOME=/root DO_NOT_TRACK=1 NODE_ENV=test \
             DATABASE_URL="$DATABASE_URL" \
+            AGENTPOD_CI_DATABASE=1 \
             SALAAM_REPO="$GITHUB_WORKSPACE/.salaam-conformance" \
             SALAAM_STATION_REHEARSAL=1 \
             SALAAM_STATION_RUNTIME_ROOT=/opt/salaam-ci-runtime \

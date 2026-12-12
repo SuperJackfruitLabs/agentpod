@@ -12,6 +12,7 @@ import { tenants, BOOTSTRAP_TENANT_ID } from "../../src/db/schema/tenants";
 import { acpEvents, acpSessions } from "../../src/db/schema/acp";
 import { bridgeDispatches } from "../../src/db/schema/bridge";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
+import { isIsolatedTestDatabase } from "../helpers/isolated-database";
 import {
   fakePlane,
   installFakePlane,
@@ -29,12 +30,7 @@ import { getSalaamPrompt } from "../../src/services/salaam/prompts";
 import * as authority from "../../src/services/salaam/authority";
 
 const cfg = JSON.parse(readFileSync(process.argv[2]!, "utf8"));
-const database = new URL(process.env.DATABASE_URL ?? "http://missing");
-if (
-  !["localhost", "127.0.0.1"].includes(database.hostname) ||
-  database.port !== "5434" ||
-  database.pathname !== "/agentpod"
-)
+if (!isIsolatedTestDatabase(process.env.DATABASE_URL))
   throw Error("Use only the isolated pgvector database on loopback:5434");
 if (cfg.fixtureSigningKey)
   setFakePlaneSigningKeyForRecovery(cfg.fixtureSigningKey);

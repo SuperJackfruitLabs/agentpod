@@ -23,6 +23,7 @@ import { db, rawSql, closeDatabase } from "../../src/db/drizzle";
 import { stations } from "../../src/db/schema/stations";
 import { BOOTSTRAP_TENANT_ID } from "../../src/db/schema/tenants";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
+import { isIsolatedTestDatabase } from "../helpers/isolated-database";
 import { createTestUser, deleteTestUser } from "../helpers/database";
 import { mintEnrollmentToken, enrollNode } from "../../src/services/nodes/enrollment";
 import { createPrincipal, forgetPrincipals } from "../helpers/principals";
@@ -39,11 +40,8 @@ import { SkillHubOperation, SkillVerifyResult, type PluginOperationPlan } from "
 // Run as a script, not under `bun test`, so the preload that installs the fake org plane did not
 // run: principals and grants live at the plane (P3 plan, Task 17).
 installFakePlane();
-const database = new URL(process.env.DATABASE_URL ?? "http://missing");
 assert(
-  ["127.0.0.1", "localhost"].includes(database.hostname) &&
-    database.port === "5434" &&
-    database.pathname === "/agentpod",
+  isIsolatedTestDatabase(process.env.DATABASE_URL),
   "Use the isolated test database on loopback port 5434",
 );
 const temporary = mkdtempSync(join(tmpdir(), "sjl-skills-hub-e2e-")),
