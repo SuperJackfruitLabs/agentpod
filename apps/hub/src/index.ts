@@ -474,10 +474,10 @@ if (matrixBridge) {
     // `projectDelivery` is idempotent on `gate_id`, as `projectGate` is.
     projectDelivery: (tenantId, delivery) => projectDelivery(tenantId, delivery, gateProjection),
     // …and its card closed when the board no longer owes it (settled on the board).
-    settleDelivery: (gateId) => matrixBridge.settleDelivery(gateId),
+    settleDelivery: (gateId, opts) => matrixBridge.settleDelivery(gateId, opts),
     // …and cards waiting on a person: posted once per wait, and closed when the wait ends elsewhere.
     projectAttention: (tenantId, waiting) => projectAttention(tenantId, waiting, gateProjection),
-    settleAttention: (key) => matrixBridge.settleAttention(key),
+    settleAttention: (key, opts) => matrixBridge.settleAttention(key, opts),
     onBoardAttention: (boardId, waiting) =>
       reconcileBoardAttention(boardId, waiting, { humansFor: matrixIdsForBoardHumans, postedFor: recordedAttention }),
     // What each board still waits on: the fleet card drops gates answered on the

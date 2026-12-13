@@ -15,6 +15,10 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 - A Salaam run's deliverables are linked to the card at the SuperLibrary version the run
   published (`/a/<item>/v/<n>`), not the item's floating address, so the web gate and the
   board-room message show what the run handed off rather than whatever the item holds later.
+- A board whose chat moved to SuperExchange (`BOARD_CHAT_MOVED_BOARDS`) no longer leaves the
+  gates, delivery follow-ups and waiting cards the hub had posted in its old room looking live.
+  The gate sweep closes each one once, with the `settled_elsewhere` outcome and a line saying it
+  is answered in the board's new room now.
 
 ## v0.1.142 — 2026-12-10
 

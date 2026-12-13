@@ -23,6 +23,7 @@ import {
 import { updateDeliveryAtSuperpipeline } from "../board-chat/gate-resolve";
 import { settleGateOutcome } from "../board-chat/gate-decision";
 import { settleDeliveryOutcome } from "../board-chat/delivery-answer";
+import { MOVED_RECEIPT } from "../board-chat/moved-boards";
 import { handleRoomMessage, type InboundDeps } from "./inbound";
 
 /**
@@ -638,6 +639,14 @@ describe("a follow-up's receipt carries the gate outcome", () => {
     expect(await settleDeliveryOutcome("gate_8f3a", "settled_elsewhere", null, ROOM, where, deps)).toBe(true);
     expect(await settleDeliveryOutcome("gate_8f3a", "settled_elsewhere", null, ROOM, where, deps)).toBe(false);
     expect(replies).toEqual(["Settled on the board — the board has it."]);
+    expect(outcomes).toEqual([deliveryOutcomeContent("gate_8f3a", where, "settled_elsewhere", null)]);
+  });
+
+  test("moved: a follow-up left open in a moved board's old room says it is answered in the new room", async () => {
+    const { deps, replies, outcomes } = answerDeps();
+    const where = { boardId: "brd_7c1f", eventId: FOLLOW_UP_EVENT_ID };
+    expect(await settleDeliveryOutcome("gate_8f3a", "settled_elsewhere", null, ROOM, where, deps, { moved: true })).toBe(true);
+    expect(replies).toEqual([MOVED_RECEIPT]);
     expect(outcomes).toEqual([deliveryOutcomeContent("gate_8f3a", where, "settled_elsewhere", null)]);
   });
 

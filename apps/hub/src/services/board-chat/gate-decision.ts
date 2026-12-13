@@ -17,7 +17,9 @@ import {
   isGateOptionId,
   heldTail,
   heldUntilOf,
+  SETTLED_ELSEWHERE,
 } from "@superjackfruitlabs/treaty-matrix-events";
+import { MOVED_RECEIPT } from "./moved-boards";
 
 const log = createLogger("matrix-gates");
 
@@ -761,4 +763,7 @@ const OUTCOME_SENTENCES: Record<string, string> = {
   expired: "Expired — what this gate approves passed its expiry before anyone approved it, so it can no longer be approved here.",
   // A gate the board cancelled: treaty's own sentence, so every carrier closes the card in the same words.
   [GATE_CANCELLED_DECISION]: gateOutcomeBody({ decision: GATE_CANCELLED_DECISION, decidedBy: null }),
+  // A gate left open in a moved board's old room, closed by the sweep: nobody decided it here, and
+  // it is answered in the board's new room now (`moved-boards.ts`).
+  [SETTLED_ELSEWHERE]: MOVED_RECEIPT,
 };

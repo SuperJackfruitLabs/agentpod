@@ -691,8 +691,27 @@ describe("saying in the room that the board accepted an answer", () => {
     ]);
     expect(asked).toEqual([]);
   });
+
+  test("a gate left open in a moved board's old room closes as moved, naming nobody", async () => {
+    // The sweep's path for a board whose chat moved to a new room (`moved-boards.ts`).
+    const { deps, replies, outcomes } = receiptDeps({ markOutcomePosted: async () => true });
+    const card = { boardId: "brd_0123456789abcdef", eventId: GATE_EVENT_ID };
+    await settleGateOutcome({ gateId: "gate_moved", decision: "settled_elsewhere", decidedBy: null }, "!room", card, deps);
+    expect(replies).toEqual([MOVED_RECEIPT]);
+    expect(outcomes).toEqual([
+      {
+        suite_event_type: GATE_OUTCOME_TYPE,
+        gate_id: "gate_moved",
+        board_id: "brd_0123456789abcdef",
+        decision: "settled_elsewhere",
+        decided_by: null,
+        "m.relates_to": { rel_type: "m.reference", event_id: GATE_EVENT_ID },
+      },
+    ]);
+  });
 });
 
+import { MOVED_RECEIPT } from "./moved-boards";
 import {
   GATE_DECISION_V2_SUITE_TYPE,
   GATE_V2_SUITE_TYPE,

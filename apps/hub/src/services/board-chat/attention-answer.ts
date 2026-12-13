@@ -21,6 +21,7 @@ import {
 } from "@superjackfruitlabs/treaty-matrix-events";
 import { referenceOf } from "./question-answer";
 import type { WaitKey } from "./attention-projection";
+import { MOVED_RECEIPT } from "./moved-boards";
 
 const log = createLogger("matrix-attention");
 
@@ -268,7 +269,7 @@ export async function settleAttentionOutcome(
   principalId: string | null,
   roomId: string,
   deps: Pick<AttentionAnswerDeps, "claimOutcome" | "displayNameFor" | "reply" | "sendOutcome" | "onClosed">,
-  opts: { prose?: boolean } = {},
+  opts: { prose?: boolean; moved?: boolean } = {},
 ): Promise<boolean> {
   const key: WaitKey = { boardId: card.boardId, cardId: card.cardId, waitId: card.waitId };
   try {
@@ -276,8 +277,11 @@ export async function settleAttentionOutcome(
     deps.onClosed?.(key);
     const who = principalId ? ((await deps.displayNameFor?.(principalId)) ?? null) : null;
     if (opts.prose !== false) {
-      const what = receiptWords(decision, card.options);
-      await deps.reply(roomId, who ? `${what} by ${who} — the board has it.` : `${what}.`);
+      if (opts.moved) await deps.reply(roomId, MOVED_RECEIPT);
+      else {
+        const what = receiptWords(decision, card.options);
+        await deps.reply(roomId, who ? `${what} by ${who} — the board has it.` : `${what}.`);
+      }
     }
     await deps.sendOutcome?.(roomId, attentionOutcomeContent(card, decision, who));
     return true;

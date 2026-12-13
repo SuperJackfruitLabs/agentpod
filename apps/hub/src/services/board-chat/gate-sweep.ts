@@ -53,6 +53,7 @@ import {
   isAttentionPending,
   type AttentionPendingDelivery,
   heldUntilOf,
+  SETTLED_ELSEWHERE,
 } from "@superjackfruitlabs/treaty-matrix-events";
 import type { DeliveryProjectionOutcome } from "./delivery-projection";
 import type { AttentionProjectionOutcome, WaitKey } from "./attention-projection";
@@ -153,7 +154,7 @@ export interface GateSweepDeps {
    * Settle a follow-up the board no longer owes — link recorded on the web, mode switched,
    * subject expired, card archived — with its receipt, claimed once. True when this call posted it.
    */
-  settleDelivery?(gateId: string): Promise<boolean>;
+  settleDelivery?(gateId: string, opts?: { moved?: boolean }): Promise<boolean>;
 
   /**
    * The cards a board says are waiting on a person, read from `GET …/attention/pending` — the
@@ -167,7 +168,7 @@ export interface GateSweepDeps {
   /** Waiting cards this hub posted on a board and has not settled (`outcome_posted_at IS NULL`). */
   postedAttentionAwaitingOutcome?(boardId: string): Promise<WaitKey[]>;
   /** Close a card whose wait ended elsewhere, with its receipt, claimed once. True when this call posted it. */
-  settleAttention?(key: WaitKey): Promise<boolean>;
+  settleAttention?(key: WaitKey, opts?: { moved?: boolean }): Promise<boolean>;
   /**
    * What a board said is still waiting, every pass it answered: the fleet Live Activity drops the
    * waits missing from it and shows again the ones a restart forgot (`fleet-attention.ts`). Not
@@ -268,6 +269,42 @@ export interface GateSweepResult {
   attention: { checked: number; projected: number; stuck: number; settled: number; failedBoards: string[] };
 }
 
+/**
+ * Close every card this hub still has open in a moved board's old room: gates, delivery follow-ups
+ * and waiting cards, each with the `settled_elsewhere` receipt (the card is answered in the board's
+ * new room now). The board is not asked: once its chat has moved, nothing in the old room is live
+ * here, whatever the board still waits on. Each close is claimed once, so a second pass posts
+ * nothing, and one card that will not close does not stop the rest.
+ */
+async function closeMovedBoardCards(
+  boardId: string,
+  deps: GateSweepDeps,
+): Promise<{ gates: number; deliveries: number; attention: number }> {
+  const closed = { gates: 0, deliveries: 0, attention: 0 };
+  const attempt = async (kind: keyof typeof closed, id: Record<string, string>, close: () => Promise<boolean | undefined>) => {
+    try {
+      if (await close()) {
+        closed[kind]++;
+        log.info("closed a card in a moved board's old room", { boardId, kind, ...id });
+      }
+    } catch (err) {
+      log.warn("could not close a card in a moved board's old room", {
+        boardId,
+        kind,
+        ...id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+  for (const posted of (await deps.postedGatesAwaitingOutcome?.(boardId)) ?? [])
+    await attempt("gates", { gateId: posted.gateId }, () => deps.settleOutcome?.(posted.gateId, SETTLED_ELSEWHERE, null) ?? Promise.resolve(false));
+  for (const posted of (await deps.postedDeliveriesAwaitingOutcome?.(boardId)) ?? [])
+    await attempt("deliveries", { gateId: posted.gateId }, () => deps.settleDelivery?.(posted.gateId, { moved: true }) ?? Promise.resolve(false));
+  for (const posted of (await deps.postedAttentionAwaitingOutcome?.(boardId)) ?? [])
+    await attempt("attention", { cardId: posted.cardId, waitId: posted.waitId }, () => deps.settleAttention?.(posted, { moved: true }) ?? Promise.resolve(false));
+  return closed;
+}
+
 /** One sweep pass. Deps are injected so this runs with no network and no db. */
 export async function sweepGates(deps: GateSweepDeps): Promise<GateSweepResult> {
   let checked = 0;
@@ -287,8 +324,15 @@ export async function sweepGates(deps: GateSweepDeps): Promise<GateSweepResult> 
   const attention: GateSweepResult["attention"] = { checked: 0, projected: 0, stuck: 0, settled: 0, failedBoards: [] };
 
   for (const boardId of await deps.boards()) {
-    // A board whose chat has moved out of this hub is not swept here (`moved-boards.ts`).
-    if (isBoardMoved(boardId)) continue;
+    // A board whose chat has moved out of this hub is not swept here (`moved-boards.ts`). Its
+    // cards still open in the old room are closed as moved, so none of them looks live there.
+    if (isBoardMoved(boardId)) {
+      const closed = await closeMovedBoardCards(boardId, deps);
+      settled += closed.gates;
+      deliveries.settled += closed.deliveries;
+      attention.settled += closed.attention;
+      continue;
+    }
     const tenantId = await deps.tenantIdFor(boardId);
     if (!tenantId) continue;
 

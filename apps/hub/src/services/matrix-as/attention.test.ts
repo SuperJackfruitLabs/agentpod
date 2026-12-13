@@ -394,7 +394,15 @@ describe("a waiting card's receipt", () => {
     expect(outcomes).toHaveLength(1);
     expect(outcomes[0]).toMatchObject({ decision: "settled_elsewhere", decided_by: null });
   });
+
+  test("moved: a card left open in a moved board's old room says it is answered in the new room", async () => {
+    const { deps, replies, outcomes } = answerDeps();
+    expect(await settleAttentionOutcome(recorded(BLOCKED), "settled_elsewhere", null, ROOM, deps, { moved: true })).toBe(true);
+    expect(replies).toEqual([MOVED_RECEIPT]);
+    expect(outcomes[0]).toMatchObject({ decision: "settled_elsewhere", decided_by: null });
+  });
 });
+import { MOVED_RECEIPT } from "../board-chat/moved-boards";
 
 /** A recording fetch, as the delivery tests use. */
 function recordingFetch(status = 200, respondWith: unknown = {}) {

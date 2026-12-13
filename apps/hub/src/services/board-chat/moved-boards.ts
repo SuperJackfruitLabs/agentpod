@@ -74,6 +74,12 @@ export const MOVED_NOTICE =
   "are posted there, and answers given in this room no longer reach the board.";
 
 /**
+ * What a card left open in a moved board's old room says when it is closed (`settled_elsewhere`):
+ * it is answered in the board's new room now, not settled on the board.
+ */
+export const MOVED_RECEIPT = "Closed here: this board's chat has moved to a new room, where this is answered now.";
+
+/**
  * Say once, in each moved board's old room, that its chat has moved.
  *
  * Claimed before it is sent (`moved_notice_at`) so two passes leave one line, and given back when

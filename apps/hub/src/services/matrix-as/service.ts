@@ -229,13 +229,13 @@ export interface MatrixBridge {
    * the web, the mode switched, the subject expired, the card archived. The gate sweep is the
    * caller. True only when THIS call claimed the receipt.
    */
-  settleDelivery(gateId: string): Promise<boolean>;
+  settleDelivery(gateId: string, opts?: { moved?: boolean }): Promise<boolean>;
   /**
    * Close a waiting card's room card when its wait ended elsewhere — resumed, archived or moved on
    * the board, or parked again under a new wait. The gate sweep is the caller. True only when THIS
    * call claimed the receipt.
    */
-  settleAttention(key: WaitKey): Promise<boolean>;
+  settleAttention(key: WaitKey, opts?: { moved?: boolean }): Promise<boolean>;
   /**
    * Close a room card for a question that is over — answered on the board, or
    * retired by a newer question from the same agent.
@@ -862,18 +862,15 @@ export function createMatrixBridge(cfg = matrixBridgeConfig()): MatrixBridge | n
       return true;
     },
 
-    settleDelivery: async (gateId) => {
+    settleDelivery: async (gateId, opts) => {
       // A follow-up this hub never posted, or one still being sent, has no card to settle.
       const row = await recordedDelivery(gateId);
       if (!row) return false;
-      return settleDeliveryOutcome(gateId, "settled_elsewhere", null, row.roomId, row, {
-        claimOutcome: claimDeliveryOutcome,
-        reply: replyInRoom,
-        sendOutcome: sendOutcomeInRoom,
-      });
+      const deps = { claimOutcome: claimDeliveryOutcome, reply: replyInRoom, sendOutcome: sendOutcomeInRoom };
+      return settleDeliveryOutcome(gateId, "settled_elsewhere", null, row.roomId, row, deps, { moved: opts?.moved === true });
     },
 
-    settleAttention: async (key: WaitKey) => {
+    settleAttention: async (key: WaitKey, opts) => {
       // A card this hub never posted, or one still being sent, has nothing to close.
       const row = await recordedAttention(key);
       if (!row) return false;
@@ -882,7 +879,7 @@ export function createMatrixBridge(cfg = matrixBridgeConfig()): MatrixBridge | n
         reply: replyInRoom,
         sendOutcome: sendAttentionOutcome,
         onClosed: clearAttentionDecision,
-      });
+      }, { moved: opts?.moved === true });
     },
 
     settleGate: async (gateId, decision, decidedBy, chosen, heldUntil) => {

@@ -867,6 +867,63 @@ describe("a board whose chat has moved", () => {
     expect(pending).toEqual(["brd_one"]);
   });
 
+  test("its cards still open in the old room are closed as moved, once, without asking the board", async () => {
+    process.env.BOARD_CHAT_MOVED_BOARDS = "brd_moved";
+    const gates: Array<[string, string, string | null]> = [];
+    const deliveries: Array<[string, unknown]> = [];
+    const waits: Array<[string, unknown]> = [];
+    const claimed = new Set<string>();
+    const once = (key: string) => (claimed.has(key) ? false : (claimed.add(key), true));
+    const asked: string[] = [];
+    const f = fake({
+      boards: async () => ["brd_moved", "brd_one"],
+      pendingDeliveries: async (b) => (asked.push(`deliveries:${b}`), []),
+      pendingAttention: async (b) => (asked.push(`attention:${b}`), []),
+      postedGatesAwaitingOutcome: async (b) => (b === "brd_moved" ? [{ gateId: "gate_old", cardId: "crd_old" }] : []),
+      postedDeliveriesAwaitingOutcome: async (b) => (b === "brd_moved" ? [{ gateId: "gate_followup" }] : []),
+      postedAttentionAwaitingOutcome: async (b) =>
+        b === "brd_moved" ? [{ boardId: b, cardId: "crd_wait", waitId: "wait_1" }] : [],
+      decisionFor: async () => {
+        throw new Error("a moved board is never asked what was decided");
+      },
+      settleOutcome: async (gateId, decision, decidedBy) => (gates.push([gateId, decision, decidedBy]), once(gateId)),
+      settleDelivery: async (gateId, opts) => (deliveries.push([gateId, opts]), once(gateId)),
+      settleAttention: async (key, opts) => (waits.push([key.waitId, opts]), once(key.waitId)),
+    });
+
+    const first = await sweepGates(f.deps);
+    expect(gates).toEqual([["gate_old", "settled_elsewhere", null]]);
+    expect(deliveries).toEqual([["gate_followup", { moved: true }]]);
+    expect(waits).toEqual([["wait_1", { moved: true }]]);
+    expect([first.settled, first.deliveries.settled, first.attention.settled]).toEqual([1, 1, 1]);
+    // Nothing of the moved board is read: only the other board is asked.
+    expect(f.asked).toEqual(["brd_one"]);
+    expect(asked.filter((a) => a.endsWith("brd_moved"))).toEqual([]);
+
+    // A second pass posts nothing new: each card was claimed once.
+    const second = await sweepGates(f.deps);
+    expect([second.settled, second.deliveries.settled, second.attention.settled]).toEqual([0, 0, 0]);
+  });
+
+  test("a card that will not close on a moved board does not stop the rest", async () => {
+    process.env.BOARD_CHAT_MOVED_BOARDS = "brd_moved";
+    const closed: string[] = [];
+    const f = fake({
+      boards: async () => ["brd_moved"],
+      postedGatesAwaitingOutcome: async () => [
+        { gateId: "gate_stuck", cardId: "c1" },
+        { gateId: "gate_ok", cardId: "c2" },
+      ],
+      settleOutcome: async (gateId) => {
+        if (gateId === "gate_stuck") throw new Error("room refused");
+        closed.push(gateId);
+        return true;
+      },
+    });
+    expect((await sweepGates(f.deps)).settled).toBe(1);
+    expect(closed).toEqual(["gate_ok"]);
+  });
+
   test("is not subscribed to push; another board still is", async () => {
     process.env.BOARD_CHAT_MOVED_BOARDS = "brd_moved";
     const config: Parameters<typeof bridgeGateSweepDeps>[0] = { baseUrl: "https://board.test", source: "superpipeline" };

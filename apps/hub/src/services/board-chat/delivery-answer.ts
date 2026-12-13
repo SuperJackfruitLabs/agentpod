@@ -19,6 +19,7 @@ import {
   inputRefusal,
   type InputRefusal,
 } from "@superjackfruitlabs/treaty-matrix-events";
+import { MOVED_RECEIPT } from "./moved-boards";
 import { referenceOf } from "./question-answer";
 
 const log = createLogger("matrix-deliveries");
@@ -244,12 +245,15 @@ export async function settleDeliveryOutcome(
   roomId: string,
   followUp: { boardId: string; eventId: string },
   deps: Pick<DeliveryAnswerDeps, "claimOutcome" | "displayNameFor" | "reply" | "sendOutcome">,
+  opts: { moved?: boolean } = {},
 ): Promise<boolean> {
   try {
     if (!(await deps.claimOutcome(gateId))) return false;
     const who = principalId ? ((await deps.displayNameFor?.(principalId)) ?? null) : null;
     const what = RECEIPT_WORDS[decision];
-    await deps.reply(roomId, who ? `${what} by ${who} — the board has it.` : `${what} — the board has it.`);
+    // A follow-up left open in a moved board's old room is answered in the new room now.
+    if (opts.moved) await deps.reply(roomId, MOVED_RECEIPT);
+    else await deps.reply(roomId, who ? `${what} by ${who} — the board has it.` : `${what} — the board has it.`);
     await deps.sendOutcome?.(roomId, deliveryOutcomeContent(gateId, followUp, decision, who));
     return true;
   } catch (err) {
