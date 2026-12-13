@@ -135,7 +135,9 @@ its [decision](https://treaty.superjackfruit.com/matrix/answers/superpipeline-ga
 board at a time, and exactly one path serves a board. A board listed in the hub's
 `BOARD_CHAT_MOVED_BOARDS` setting is no longer served here: nothing pushed or relayed for it is
 posted, its old room is told once that its chat has moved, and any answer typed in that room is
-ignored, so a stale card cannot decide anything twice.
+ignored, so a stale card cannot decide anything twice. The gates, follow-ups and waiting cards the hub
+had already posted there are closed, each with a line saying it is answered in the board's new room
+now, so none of them still looks live.
 
 **Buttons only.** A question whose agent offered no options cannot be answered from the room, and
 the room says where it can be answered rather than pretending.

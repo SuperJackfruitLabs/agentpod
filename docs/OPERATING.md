@@ -1899,7 +1899,11 @@ serves. For each: nothing pushed or relayed for it is posted (both routes answer
 old room wakes nothing, and any answer typed or sent in its old room is logged and ignored, so a
 stale card cannot resolve a decision twice. The hub asks the other service nothing. Once, the board's
 old room is told that its chat has moved (recorded in `matrix_board_rooms.moved_notice_at`; a failed
-send is tried again every five minutes). Unset, every board is served here as before. To move a
+send is tried again every five minutes). The gate sweep also closes every card the hub had posted
+there and not yet settled (gates, delivery follow-ups and waiting cards, from `matrix_gate_events`,
+`matrix_delivery_events` and `matrix_attention_events` where `outcome_posted_at` is null), once each, with
+the `settled_elsewhere` outcome and a line saying it is answered in the board's new room; the board
+is not asked. Unset, every board is served here as before. To move a
 board back, remove it from the list and restart; the old notice stays in the room.
 
 **Cards waiting on a person** (charter: waiting cards and broker approvals reach chat). A card
