@@ -58,7 +58,7 @@ function library() {
       }
       const all = files();
       const total = all.reduce((n, f) => n + f.bytes.length, 0);
-      if (path.endsWith("/commit")) return Response.json({ itemId: "itm_0123456789abcdef", version: 1, sha256: libraryDigest(all), bytes: total });
+      if (path.endsWith("/commit")) return Response.json({ itemId: "itm_0123456789abcdef", version: 3, sha256: libraryDigest(all), bytes: total });
       if (path.endsWith("/verification"))
         return Response.json({
           schemaVersion: "superlibrary-upload-verification/v1",
@@ -66,7 +66,7 @@ function library() {
           itemId: "itm_0123456789abcdef",
           sha256: libraryDigest(all),
           bytes: total,
-          version: 1,
+          version: 3,
           url: "https://lib.test/_view?sig=abc",
           entry: "execution-manifest.json",
           files: all.map((f) => ({ path: f.path })),
@@ -138,16 +138,17 @@ test("a verified completion publishes its deliverables and reports the agent's o
   const out = await publishSalaamWork(d, scope, completion(s.completionId));
   expect(out.agent).toEqual({ summary: "Quoted RFC 9110", findings: ["15.6.3"] });
   expect(out.publication).toBe("published");
-  expect(out.library?.url).toBe("https://app.lib.test/a/itm_0123456789abcdef");
+  // Every link names the version this run published, so a gate shows what was handed off.
+  expect(out.library?.url).toBe("https://app.lib.test/a/itm_0123456789abcdef/v/3");
   expect(out.deliverables).toEqual([
     {
       path: "answer.md",
       sha256: s.deliverables[0]!.sha256,
-      url: "https://app.lib.test/a/itm_0123456789abcdef",
+      url: "https://app.lib.test/a/itm_0123456789abcdef/v/3",
       libraryFile: `artifacts/${s.deliverables[0]!.artifact_id}.json`,
     },
   ]);
-  expect(references).toEqual([{ url: "https://app.lib.test/a/itm_0123456789abcdef", title: "RFC 9110 on 502" }]);
+  expect(references).toEqual([{ url: "https://app.lib.test/a/itm_0123456789abcdef/v/3", title: "RFC 9110 on 502" }]);
   expect(lib.declared().title).toBe("RFC 9110 on 502");
   // The handoff file is reported, not uploaded.
   expect(lib.calls.filter((c) => c.startsWith("PUT")).length).toBe(2);

@@ -10,6 +10,12 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Fixed
+
+- A Salaam run's deliverables are linked to the card at the SuperLibrary version the run
+  published (`/a/<item>/v/<n>`), not the item's floating address, so the web gate and the
+  board-room message show what the run handed off rather than whatever the item holds later.
+
 ## v0.1.142 — 2026-12-10
 
 ### Fixed

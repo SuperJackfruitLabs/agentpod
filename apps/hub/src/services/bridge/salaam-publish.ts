@@ -33,7 +33,7 @@ export interface PublishDeps {
   /** Exact, integrity-checked bytes of these artifacts from the original owner (work-evidence-artifacts). */
   readBundle(artifactIds: string[]): Promise<ExecutionArtifactBundleV1>;
   library: SuperlibraryCaller | null;
-  /** The Library app's origin; an item lives at `${appUrl}/a/${itemId}`. */
+  /** The Library app's origin; one version of an item lives at `${appUrl}/a/${itemId}/v/${version}`. */
   appUrl: string | null;
   store: ExportStore;
   readContent(url: string): Promise<Uint8Array>;
@@ -129,7 +129,9 @@ export async function publishSalaamWork(
     title: scope.title,
   });
   const receipt = exportReceipt(record);
-  const url = `${deps.appUrl.replace(/\/+$/, "")}/a/${receipt.library.item_id}`;
+  // Pinned to the version this run published (`/a/<item>/v/<n>`), so a gate and the board-room
+  // message show what was handed off, not whatever the item holds later.
+  const url = `${deps.appUrl.replace(/\/+$/, "")}/a/${receipt.library.item_id}/v/${receipt.library.version}`;
   await deps.addReference({ url, title: scope.title });
   return {
     agent,
