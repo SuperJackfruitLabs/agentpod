@@ -17,14 +17,20 @@ func runNB(t *testing.T, args ...string) (int, string, string) {
 
 func TestNodeBrokerRegisterShowUnregister(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nb.json")
-	cmd := "sudo -n -u stk env STK_HOME=/var/lib/stk STK_CONFIG=/etc/stk/supertoolkit.yaml /usr/local/bin/stk"
+	cmd := "sudo -n -u stk /usr/local/sbin/stk-node-broker"
 	code, out, errOut := runNB(t, "register", "--service", "forge", "--stk-command", cmd, "--config", path)
 	if code != 0 || !strings.Contains(out, "registered node broker") {
 		t.Fatalf("register = %d %q %q", code, out, errOut)
 	}
+	// Registered as root, the file is root-owned 0644 (the node reads it, nobody else writes it);
+	// as the node's own user, private 0600.
+	want := os.FileMode(0o600)
+	if os.Geteuid() == 0 {
+		want = 0o644
+	}
 	st, err := os.Stat(path)
-	if err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("file mode = %v, %v", st, err)
+	if err != nil || st.Mode().Perm() != want {
+		t.Fatalf("file mode = %v, %v (want %04o)", st, err, want)
 	}
 	code, out, _ = runNB(t, "show", "--config", path)
 	if code != 0 || !strings.Contains(out, "service:     forge") || !strings.Contains(out, cmd) {

@@ -4,6 +4,6 @@ package nodebroker
 
 import "os"
 
-func checkOwner(os.FileInfo) error { return nil }
+func fileOwner(os.FileInfo) (uint32, bool) { return 0, false }
 
 func openNoFollow(path string) (*os.File, error) { return os.Open(path) }

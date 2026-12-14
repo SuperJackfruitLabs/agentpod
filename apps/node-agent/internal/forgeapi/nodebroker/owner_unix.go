@@ -3,20 +3,17 @@
 package nodebroker
 
 import (
-	"errors"
 	"os"
 	"syscall"
 )
 
-func checkOwner(st os.FileInfo) error {
+// fileOwner returns the file's owning uid; ok is false when the platform does not say.
+func fileOwner(st os.FileInfo) (uint32, bool) {
 	s, ok := st.Sys().(*syscall.Stat_t)
 	if !ok {
-		return nil
+		return 0, false
 	}
-	if s.Uid != 0 && int(s.Uid) != os.Geteuid() {
-		return errors.New("must be owned by root or the node's user")
-	}
-	return nil
+	return s.Uid, true
 }
 
 // openNoFollow opens path read-only and refuses a symlink.

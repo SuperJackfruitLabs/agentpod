@@ -231,15 +231,20 @@ var Commands = []struct {
 			"required. A station the node's registry does not list is left alone.\n\n" +
 			"node-broker register records the node's single broker: its service name\n" +
 			"and the command prefix that runs its stk (split on spaces, never run by\n" +
-			"a shell), for example `sudo -n -u stk env STK_HOME=/var/lib/stk\n" +
-			"/usr/local/bin/stk`. The hub then delivers per-agent forge tokens into\n" +
-			"that broker's per-agent slots; the node never changes its policy. The\n" +
-			"file must be private (0600) and owned by root or the node's user; a\n" +
-			"symlink is refused. When the node runs as a user service, register as\n" +
-			"that user (the file is then owned by it) and pass --config, or set\n" +
-			"AGENTPOD_NODE_BROKER_REGISTRY in the service, so the node reads the\n" +
-			"same file. The stk command usually starts with `sudo -n -u <broker\n" +
-			"user>`, which the node's user must be allowed to run without a password.\n\n" +
+			"a shell), for example `sudo -n -u stk /usr/local/sbin/stk-node-broker`.\n" +
+			"Name a fixed wrapper script there, one that pins STK_HOME, STK_CONFIG,\n" +
+			"STK_PASSPHRASE_FILE and the stk binary itself, and let the node's sudo\n" +
+			"rule allow only that wrapper (NOPASSWD), never `env` or stk directly.\n" +
+			"The hub then delivers per-agent forge tokens into that broker's\n" +
+			"per-agent slots; the node never changes its policy.\n\n" +
+			"The file must be owned by root and not writable by group or others\n" +
+			"(0644, or 0640 with the node's group), or owned by the node's user and\n" +
+			"private (0600); anything else, or a symlink, is refused. Registered as\n" +
+			"root it is written 0644. When the node runs as the agents' uid, keep\n" +
+			"it root-owned: an agent could rewrite a file its own uid owns and send\n" +
+			"tokens to a key of its choosing. When the node runs as a user service,\n" +
+			"pass --config, or set AGENTPOD_NODE_BROKER_REGISTRY in the service, so\n" +
+			"the node reads the same file.\n\n" +
 			"Exit 0 on separate-user or on a clearly reported same-user; 1 on errors.",
 	},
 	{

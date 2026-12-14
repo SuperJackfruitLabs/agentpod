@@ -301,9 +301,15 @@ func TestRegistryRoundTripsAndRefusesUnsafeFiles(t *testing.T) {
 	if err := reg.Save(want); err != nil {
 		t.Fatal(err)
 	}
+	// Registered by root, the file is the node's to read and nobody else's to write (0644); by
+	// the node's own user, it is private (0600).
+	wantMode := os.FileMode(0o600)
+	if os.Geteuid() == 0 {
+		wantMode = 0o644
+	}
 	st, err := os.Stat(reg.Path)
-	if err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("mode = %v, %v", st, err)
+	if err != nil || st.Mode().Perm() != wantMode {
+		t.Fatalf("mode = %v, %v (want %04o)", st, err, wantMode)
 	}
 	got, ok, err := reg.Load()
 	if err != nil || !ok || got.Service != "forge" || strings.Join(got.StkCommand, " ") != "sudo -n stk" {
@@ -315,7 +321,7 @@ func TestRegistryRoundTripsAndRefusesUnsafeFiles(t *testing.T) {
 	if _, _, err := reg.Load(); err == nil {
 		t.Fatal("group/world-writable registry accepted")
 	}
-	_ = os.Chmod(reg.Path, 0o600)
+	_ = os.Chmod(reg.Path, wantMode)
 	link := Registry{Path: filepath.Join(dir, "link.json")}
 	if err := os.Symlink(reg.Path, link.Path); err != nil {
 		t.Fatal(err)
@@ -331,6 +337,65 @@ func TestRegistryRoundTripsAndRefusesUnsafeFiles(t *testing.T) {
 	}
 	if err := reg.Remove(); err != nil {
 		t.Fatalf("second remove: %v", err)
+	}
+}
+
+// A root-owned registration the node only reads may be 0644 or 0640: a node running as the
+// agents' uid then cannot rewrite the stk command. A file the node's user owns must be private,
+// and a file anyone else owns is refused.
+func TestRegistryFileOwnershipAndMode(t *testing.T) {
+	const nodeUID = 1000
+	cases := []struct {
+		name  string
+		perm  os.FileMode
+		uid   uint32
+		euid  int
+		known bool
+		ok    bool
+	}{
+		{"root 0600, node as root", 0o600, 0, 0, true, true},
+		{"root 0644, node as root", 0o644, 0, 0, true, true},
+		{"root 0644, node as a user", 0o644, 0, nodeUID, true, true},
+		{"root 0640, node as a user", 0o640, 0, nodeUID, true, true},
+		{"root 0400, node as a user", 0o400, 0, nodeUID, true, true},
+		{"root group-writable", 0o664, 0, nodeUID, true, false},
+		{"root other-writable", 0o646, 0, nodeUID, true, false},
+		{"root 0666", 0o666, 0, 0, true, false},
+		{"node user 0600", 0o600, nodeUID, nodeUID, true, true},
+		{"node user 0644", 0o644, nodeUID, nodeUID, true, false},
+		{"node user 0640", 0o640, nodeUID, nodeUID, true, false},
+		{"node user 0604", 0o604, nodeUID, nodeUID, true, false},
+		{"another user 0600", 0o600, 2000, nodeUID, true, false},
+		{"another user 0644, node as root", 0o644, 2000, 0, true, false},
+		{"no owner known, 0600", 0o600, 0, -1, false, true},
+		{"no owner known, 0644", 0o644, 0, -1, false, false},
+	}
+	for _, c := range cases {
+		err := checkFile(c.perm, c.uid, c.known, c.euid)
+		if (err == nil) != c.ok {
+			t.Errorf("%s: err = %v, want ok=%v", c.name, err, c.ok)
+		}
+	}
+}
+
+func TestRegistryLoadAppliesTheOwnershipRule(t *testing.T) {
+	dir := t.TempDir()
+	reg := Registry{Path: filepath.Join(dir, "nb.json")}
+	if err := os.WriteFile(reg.Path, []byte(`{"service":"forge","stkCommand":["sudo","-n","-u","stk","/usr/local/sbin/stk-node-broker"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(reg.Path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, ok, err := reg.Load()
+	// The test's own user owns the file: as root that is the root-owned case (0644 accepted);
+	// as anyone else it is the node-user case (only 0600 accepted).
+	if os.Geteuid() == 0 {
+		if err != nil || !ok {
+			t.Fatalf("root-owned 0644 refused: %v", err)
+		}
+	} else if err == nil {
+		t.Fatal("a node-user-owned 0644 registry accepted")
 	}
 }
 

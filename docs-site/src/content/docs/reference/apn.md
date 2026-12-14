@@ -65,7 +65,7 @@ Each command's text below is what `apn help <command>` prints, from the same tab
 | `$AGENTPOD_ALLOW_SHARED_AGENT_UID` | `apn run`, `apn forge-api setup --station`: `1` acknowledges that stations whose agents share a uid are not isolated from each other. Default off: a second station on a uid already in use is refused with `station-uid-shared`. Same as `allowSharedAgentUid` in the node config. |
 | `$AGENTPOD_STK_SHARED_POLICY` | `apn run`, `apn forge-api setup --station`: the shared base policy, an stk policy file of services every station needs, copied into each station's own stk policy. Default `/etc/agentpod/stk-shared.yaml`; an absent file means none. Overrides `forgeApi.sharedPolicy` in the node config. |
 | `$AGENTPOD_STK_PORTS` | `apn run`, `apn forge-api setup --station`: the proxy port range for the per-station stk instances, as `MIN-MAX`. Default `8900-8999`. Overrides `forgeApi.proxyPortMin` and `proxyPortMax` in the node config. |
-| `$AGENTPOD_NODE_BROKER_REGISTRY` | `apn run`, `apn forge-api node-broker`: the node-owned file (mode 0600) that records the node's single stk broker (service name and command prefix). Default `/etc/agentpod/node-broker.json`; `--config` overrides it for one command. |
+| `$AGENTPOD_NODE_BROKER_REGISTRY` | `apn run`, `apn forge-api node-broker`: the file that records the node's single stk broker (service name and command prefix): root-owned and not group- or other-writable (0644 or 0640), or the node user's own and private (0600). Default `/etc/agentpod/node-broker.json`; `--config` overrides it for one command. |
 | `$AGENTPOD_STK_REGISTRY` | `apn run`, `apn forge-api setup --station`: the node-owned file (mode 0600) that remembers which stk instance and port belong to which station. Default `/var/lib/agentpod/forge-api/stk-instances.json`. |
 
 ## Exit status
@@ -1087,8 +1087,8 @@ apn forge-api node-broker show|unregister [--config PATH]
 | `--dry-run` | bool | `false` | With `prune`: say what would be removed and remove nothing. |
 | `--yes` | bool | `false` | With `prune`: confirm. `prune` deletes the station's stk user, state, every credential it holds and its harness wiring, and nothing runs it automatically. |
 | `--service NAME` | string | — | `node-broker register`: the node broker's service name (the hub delivers into the service `forge`). |
-| `--stk-command ARGV` | string | — | `node-broker register`: the command prefix that runs the broker's stk, for example `sudo -n -u stk env STK_HOME=/var/lib/stk /usr/local/bin/stk`. Split on spaces and never run by a shell; an empty prefix or a shell character is refused. |
-| `--config PATH` | string | `/etc/agentpod/node-broker.json` | `node-broker`: the registration file (mode 0600, owned by root or the node's user). |
+| `--stk-command ARGV` | string | — | `node-broker register`: the command prefix that runs the broker's stk, for example `sudo -n -u stk /usr/local/sbin/stk-node-broker`: a fixed wrapper script that pins `STK_HOME`, `STK_CONFIG`, `STK_PASSPHRASE_FILE` and the stk binary, and the only command the node's sudo rule allows (never `env` or stk directly). Split on spaces and never run by a shell; an empty prefix or a shell character is refused. |
+| `--config PATH` | string | `/etc/agentpod/node-broker.json` | `node-broker`: the registration file: owned by root and not group- or other-writable (0644 or 0640; registered as root it is written 0644), or owned by the node's user and private (0600). Keep it root-owned when the node runs as the agents' uid. |
 | `--station ID` | string | — | `setup`: create this station's own stk instance now, as the node would at its first grant: own OS user, state, policy file, proxy port and systemd unit, all derived from the id. Cannot be combined with `--user`, `--state-dir` or `--stk`. |
 
 `apn help forge-api` prints:
@@ -1127,15 +1127,21 @@ required. A station the node's registry does not list is left alone.
 
 node-broker register records the node's single broker: its service name
 and the command prefix that runs its stk (split on spaces, never run by
-a shell), for example `sudo -n -u stk env STK_HOME=/var/lib/stk
-/usr/local/bin/stk`. The hub then delivers per-agent forge tokens into
-that broker's per-agent slots; the node never changes its policy. The
-file must be private (0600) and owned by root or the node's user; a
-symlink is refused. When the node runs as a user service, register as
-that user (the file is then owned by it) and pass --config, or set
-AGENTPOD_NODE_BROKER_REGISTRY in the service, so the node reads the
-same file. The stk command usually starts with `sudo -n -u <broker
-user>`, which the node's user must be allowed to run without a password.
+a shell), for example `sudo -n -u stk /usr/local/sbin/stk-node-broker`.
+Name a fixed wrapper script there, one that pins STK_HOME, STK_CONFIG,
+STK_PASSPHRASE_FILE and the stk binary itself, and let the node's sudo
+rule allow only that wrapper (NOPASSWD), never `env` or stk directly.
+The hub then delivers per-agent forge tokens into that broker's
+per-agent slots; the node never changes its policy.
+
+The file must be owned by root and not writable by group or others
+(0644, or 0640 with the node's group), or owned by the node's user and
+private (0600); anything else, or a symlink, is refused. Registered as
+root it is written 0644. When the node runs as the agents' uid, keep
+it root-owned: an agent could rewrite a file its own uid owns and send
+tokens to a key of its choosing. When the node runs as a user service,
+pass --config, or set AGENTPOD_NODE_BROKER_REGISTRY in the service, so
+the node reads the same file.
 
 Exit 0 on separate-user or on a clearly reported same-user; 1 on errors.
 ```
