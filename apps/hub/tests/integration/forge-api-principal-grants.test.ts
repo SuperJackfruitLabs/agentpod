@@ -316,31 +316,60 @@ describe("changes", () => {
     await assertNoLeak(h, node, [report]);
   });
 
-  test("a rotation the node refuses is undone; the old scope stays recorded so the next sweep tries again", async () => {
+  test("a widening rotation the node refuses is undone; the old (narrower) scope stays and the next sweep tries again", async () => {
     const h = harness();
     nodeBroker(h);
     const node = await freshNode();
     const p = newPrn();
     await insertStation(f, node, { principalId: p });
-    const plane: Plane = { principals: [access(p, `${RUN}-undo`, [{ resource: "acme/*", verbs: ["read"] }])] };
+    const plane: Plane = { principals: [access(p, `${RUN}-undo`, [{ resource: "acme/widgets", verbs: ["read"] }])] };
     const { src } = source(plane);
     await sweep(h, node, src);
     const before = must((await nodeGrants(node))[0]);
 
-    plane.principals = [access(p, `${RUN}-undo`, [{ resource: "acme/widgets", verbs: ["read"] }])];
-    h.replies["forge.api.deliver"] = () => ({ ok: false, error: "node-broker-unregistered: no node broker" });
+    plane.principals = [access(p, `${RUN}-undo`, [{ resource: "acme/*", verbs: ["read"] }])];
+    h.replies["forge.api.deliver"] = () => ({ ok: false, error: "station-not-hosted: refused" });
     await sweep(h, node, src);
     const undone = must((await nodeGrants(node))[0]);
+    expect(undone.id).toBe(before.id);
     expect(undone.generation).toBe(before.generation);
-    expect(undone.repositories).toEqual(before.repositories);
+    expect(undone.repositories).toEqual(["acme/widgets"]);
     expect(tokenName(undone)).toBe(tokenName(before));
     expect(undone.stateReason).toStartWith("rotation-failed");
 
     h.replies["forge.api.deliver"] = () => ({ ok: true, data: { ok: true, stored: true, isolation: "separate-user" } });
     await sweep(h, node, src);
     const done = must((await nodeGrants(node))[0]);
-    expect(done.repositories).toEqual(["acme/widgets"]);
+    expect(done.repositories).toEqual(["acme/docs", "acme/gadgets", "acme/widgets"]);
     expect(done.state).toBe("verified");
+  });
+
+  test("a narrowing rotation that fails revokes the grant, old token included; the next sweep recreates it narrower", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const node = await freshNode();
+    const p = newPrn();
+    await insertStation(f, node, { principalId: p });
+    const plane: Plane = { principals: [access(p, `${RUN}-narrow`, [{ resource: "acme/*", verbs: ["propose"] }])] };
+    const { src } = source(plane);
+    await sweep(h, node, src);
+    const before = must((await nodeGrants(node))[0]);
+
+    plane.principals = [access(p, `${RUN}-narrow`, [{ resource: "acme/docs", verbs: ["read"] }])];
+    h.replies["forge.api.deliver"] = () => ({ ok: false, error: "station-not-hosted: refused" });
+    h.reset();
+    await sweep(h, node, src);
+    expect((await loadGrant(before.id)).state).toBe("revoked");
+    expect(h.revoked.map((r) => r.name)).toContain(tokenName(before));
+    expect(await nodeGrants(node)).toEqual([]);
+
+    h.replies["forge.api.deliver"] = () => ({ ok: true, data: { ok: true, stored: true, isolation: "separate-user" } });
+    await sweep(h, node, src);
+    const fresh = must((await nodeGrants(node))[0]);
+    expect(fresh.id).not.toBe(before.id);
+    expect(fresh.repositories).toEqual(["acme/docs"]);
+    expect(fresh.preset).toBe("read");
+    expect(fresh.state).toBe("verified");
   });
 
   test("a principal suspended in accounts is revoked: wipe on the node broker, token revoked at the forge", async () => {
@@ -463,15 +492,120 @@ describe("gate and station grants", () => {
     expect(h.calls).toEqual([]);
 
     // With the pre-pass on and the occupant holding forge grants, the station grant is untouched.
+    const snapshot = await loadGrant(stationGrant.id);
     const { src } = source({ principals: [access(agent.principalId, `${RUN}-st`, [{ resource: "acme/docs", verbs: ["read"] }])] });
     await sweep(h, node, src);
     const after = await loadGrant(stationGrant.id);
-    expect(after).toEqual(await loadGrant(stationGrant.id));
+    expect(after).toEqual(snapshot);
     expect(after.state).toBe(stationGrant.state);
     expect(after.generation).toBe(stationGrant.generation);
     expect(after.target).toBe("station");
     expect(h.revoked).toEqual([]);
     const nb = await nodeGrants(node);
     expect(nb.filter((r) => r.target === "node-broker").map((r) => r.principalId)).toEqual([agent.principalId]);
+  });
+});
+
+describe("flag off", () => {
+  test("without the pre-pass a live node-broker grant is revoked, never minted or delivered again", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const node = await freshNode();
+    const p = newPrn();
+    await insertStation(f, node, { principalId: p });
+    await sweep(h, node, source({ principals: [access(p, `${RUN}-off`, [{ resource: "acme/docs", verbs: ["read"] }])] }).src);
+    const row = must((await nodeGrants(node))[0]);
+    // Also a never-delivered one: the sweep must not mint it.
+    const p2 = newPrn();
+    await insertStation(f, node, { principalId: p2 });
+    await rawSql`INSERT INTO station_forge_api_grants (id, tenant_id, station_id, station_id_snapshot, target, node_id, provider, instance, mode, principal_id, account, repositories, preset, state, generation, created_by)
+      VALUES (${`fag_${RUN}off`}, ${f.tenant}, NULL, ${`node-broker:${node}:${p2}`}, 'node-broker', ${node}, 'forgejo', ${FORGE}, 'minted', ${p2}, ${`${RUN}-off2`}, '["acme/docs"]'::jsonb, 'read', 'failed', 1, 'test')`;
+    h.reset();
+
+    await sweep(h, node, null);
+    expect((await loadGrant(row.id)).state).toBe("revoked");
+    expect((await loadGrant(`fag_${RUN}off`)).state).toBe("revoked");
+    expect(h.minted).toEqual([]);
+    expect(h.callsOf("forge.api.deliver")).toEqual([]);
+    expect(h.callsOf("forge.api.verify")).toEqual([]);
+    expect(h.revoked.map((r) => r.name)).toEqual([tokenName(row)]);
+  });
+});
+
+describe("node status", () => {
+  for (const [what, reply] of [
+    ["an unknown error", { ok: false, error: "something broke" }],
+    ["an unreadable reply", { ok: true, data: { nonsense: true } }],
+    ["registered without a key", { ok: true, data: { grants: [], target: "node-broker", registered: true } }],
+  ] as const) {
+    test(`${what} from the node leaves its grants alone this sweep`, async () => {
+      const h = harness();
+      nodeBroker(h);
+      const node = await freshNode();
+      const p = newPrn();
+      await insertStation(f, node, { principalId: p });
+      const { src } = source({ principals: [access(p, `${RUN}-ns`, [{ resource: "acme/docs", verbs: ["read"] }])] });
+      await sweep(h, node, src);
+      const before = must((await nodeGrants(node))[0]);
+      h.replies["forge.api.status"] = () => reply;
+      h.reset();
+      const report = await sweep(h, node, src);
+      expect(await nodeGrants(node)).toEqual([before]);
+      expect(h.revoked).toEqual([]);
+      expect(report.principalGrants?.unknownNodes).toEqual([node]);
+    });
+  }
+
+  test("the refusal node-broker-unregistered revokes the node's grants", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const node = await freshNode();
+    const p = newPrn();
+    await insertStation(f, node, { principalId: p });
+    const { src } = source({ principals: [access(p, `${RUN}-nu`, [{ resource: "acme/docs", verbs: ["read"] }])] });
+    await sweep(h, node, src);
+    const before = must((await nodeGrants(node))[0]);
+    h.replies["forge.api.status"] = () => ({ ok: false, error: "node-broker-unregistered: no node broker" });
+    await sweep(h, node, src);
+    expect((await loadGrant(before.id)).state).toBe("revoked");
+  });
+});
+
+describe("failed grants", () => {
+  test("a grant that failed after the node's ack is revoked, then recreated on the next sweep", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const node = await freshNode();
+    const p = newPrn();
+    await insertStation(f, node, { principalId: p });
+    const { src } = source({ principals: [access(p, `${RUN}-fa`, [{ resource: "acme/docs", verbs: ["read"] }])] });
+    await sweep(h, node, src);
+    const before = must((await nodeGrants(node))[0]);
+    await rawSql`UPDATE station_forge_api_grants SET state = 'failed', state_reason = 'verify-failed: forbidden' WHERE id = ${before.id}`;
+
+    await sweep(h, node, src);
+    expect((await loadGrant(before.id)).state).toBe("revoked");
+    await sweep(h, node, src);
+    const fresh = must((await nodeGrants(node))[0]);
+    expect(fresh.id).not.toBe(before.id);
+    expect(fresh.state).toBe("verified");
+  });
+
+  test("three failures in a row: no fourth attempt, and it is reported", async () => {
+    const h = harness();
+    nodeBroker(h);
+    h.replies["forge.api.verify"] = () => ({ ok: true, data: { ok: false, reason: "forbidden", isolation: "separate-user" } });
+    const node = await freshNode();
+    const p = newPrn();
+    await insertStation(f, node, { principalId: p });
+    const { src } = source({ principals: [access(p, `${RUN}-3x`, [{ resource: "acme/docs", verbs: ["read"] }])] });
+    let report: Awaited<ReturnType<typeof sweep>> | undefined;
+    for (let i = 0; i < 9; i++) report = await sweep(h, node, src);
+    expect(h.minted.length).toBe(3);
+    expect(await nodeGrants(node)).toEqual([]);
+    expect(report?.principalGrants?.held).toEqual([{ principal: p, nodeId: node, failures: 3 }]);
+    const audit = await rawSql`SELECT user_id FROM station_audit WHERE node_id = ${node} AND verb = 'forge.api.reconcile.failing'`;
+    expect(audit.map((a) => a.user_id)).toEqual(["system:forge-reconcile"]);
+    expect(con.lines.join("\n")).toContain("held revoked");
   });
 });

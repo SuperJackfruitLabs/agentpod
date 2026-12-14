@@ -111,15 +111,20 @@ export async function stationPublicKey(deps: ForgeApiDeps, station: DeliveryTarg
 export type NodeBrokerStatus =
   /** The node's broker is registered as its node broker; seal to `publicKey`. */
   | { kind: "registered"; publicKey: string }
-  /** The node answered: it has no registered node broker (or is too old to know the target). */
+  /** The node said so: `registered: false`, or the refusal `node-broker-unregistered`. */
   | { kind: "unregistered" }
-  /** The node could not be asked (offline, timeout): nothing is known either way. */
+  /** Anything else (offline, another error, an unreadable or incomplete reply): nothing is known. */
   | { kind: "unknown" };
+
+/** The node's refusal code for a frame that needs a node broker it does not have. */
+export const NODE_BROKER_UNREGISTERED = "node-broker-unregistered";
 
 /**
  * Ask a node about its own broker (`forge.api.status`, `target: "node-broker"`). Registered only on
- * `target: "node-broker"`, `registered: true` and a key. A node that predates the target refuses
- * the frame (strict decoding): unregistered. A transport failure is `unknown`.
+ * `target: "node-broker"`, `registered: true` and a key; unregistered only when the node says so
+ * (`registered: false` or the code `node-broker-unregistered`). Anything else is `unknown`, and the
+ * caller leaves that node's grants as they are (a node that predates the target refuses the frame:
+ * unknown, so it never gets a grant, and never loses one on a hiccup either).
  */
 export async function nodeBrokerStatus(deps: Pick<ForgeApiDeps, "broker">, nodeId: string): Promise<NodeBrokerStatus> {
   const params = VERB_PARAMS["forge.api.status"].parse({ target: "node-broker" });
@@ -129,14 +134,12 @@ export async function nodeBrokerStatus(deps: Pick<ForgeApiDeps, "broker">, nodeI
   } catch {
     return { kind: "unknown" };
   }
-  if (!res.ok) {
-    const error = res.error ?? "node error";
-    return TRANSIENT.has(error) || nodeCode(error) === NODE_PREPARING ? { kind: "unknown" } : { kind: "unregistered" };
-  }
+  if (!res.ok) return nodeCode(res.error ?? "") === NODE_BROKER_UNREGISTERED ? { kind: "unregistered" } : { kind: "unknown" };
   const parsed = VERB_RESULTS["forge.api.status"].safeParse(res.data);
-  if (!parsed.success) return { kind: "unregistered" };
+  if (!parsed.success) return { kind: "unknown" };
   const d = parsed.data;
-  return d.target === "node-broker" && d.registered === true && d.publicKey ? { kind: "registered", publicKey: d.publicKey } : { kind: "unregistered" };
+  if (d.registered === false) return { kind: "unregistered" };
+  return d.target === "node-broker" && d.registered === true && d.publicKey ? { kind: "registered", publicKey: d.publicKey } : { kind: "unknown" };
 }
 
 export async function stationStatus(deps: ForgeApiDeps, station: Pick<StationRow, "id" | "nodeId">): Promise<{ publicKey: string; separateUser: boolean }> {

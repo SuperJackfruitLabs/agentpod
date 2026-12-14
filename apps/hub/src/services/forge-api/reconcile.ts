@@ -8,6 +8,7 @@
  *
  *   revoking                                → revokeGrant (wipe first, then the provider; a gone
  *                                             station ends `revoked` once the provider side is done)
+ *   node-broker, per-principal grants off   → revokeGrant (nothing else is done to such a row)
  *   no station (and not revoking)           → revokeGrant
  *   previous:`revoke` or an `orphan` handle → revokeStrayHandles (no node needed)
  *   rotating (previous live-until-verified):
@@ -229,7 +230,10 @@ export async function runForgeApiReconcile(deps: ReconcileDeps): Promise<Reconci
     const nodeId = nodeBroker ? row.nodeId : stationNodeId;
     const capabilities = nodeBroker ? ["forge.api"] : stationCapabilities;
     if (row.state === "authorised" && row.mode !== "minted") report.awaitingCredential.push(row.id);
-    const step = nextStep(row, deps.now());
+    // Per-principal grants switched off (or not configured): nothing keeps a node-broker grant right,
+    // so none is minted, delivered, verified or rotated; every live one is revoked and the node's
+    // agents fall back to its shared credential.
+    const step: Step | null = nodeBroker && !deps.principalGrants ? { action: "revoke", needsNode: false } : nextStep(row, deps.now());
     if (!step) {
       failures.delete(row.id);
       continue;
