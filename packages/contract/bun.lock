@@ -1,15 +1,16 @@
 {
   "lockfileVersion": 1,
+  "configVersion": 0,
   "workspaces": {
     "": {
       "name": "@agentpod/contract",
       "dependencies": {
-        "@superjackfruitlabs/treaty-matrix-events": "0.0.19",
+        "@superjackfruitlabs/treaty-matrix-events": "0.0.30",
         "zod": "^4.6.5",
       },
       "devDependencies": {
-        "@superjackfruitlabs/treaty-contracts": "0.0.19",
-        "@superjackfruitlabs/treaty-ecosystem-identity": "0.0.19",
+        "@superjackfruitlabs/treaty-contracts": "0.0.30",
+        "@superjackfruitlabs/treaty-ecosystem-identity": "0.0.30",
         "@types/bun": "latest",
         "typescript": "~5.9.3",
       },
