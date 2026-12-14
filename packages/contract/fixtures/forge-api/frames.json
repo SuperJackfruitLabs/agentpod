@@ -149,6 +149,11 @@
     }
   },
   "nodeBrokerResults": {
+    "forge.api.verify": {
+      "ok": true,
+      "isolation": "same-user",
+      "reason": "slot-accepted-access-loaded"
+    },
     "forge.api.status": {
       "grants": [],
       "publicKey": "stk-handover-v1:PUB",

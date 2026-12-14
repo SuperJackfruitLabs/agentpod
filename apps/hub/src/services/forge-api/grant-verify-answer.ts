@@ -83,7 +83,7 @@ function notWiredText(b: Bypass | undefined): string {
 }
 
 export type VerifyAnswer =
-  | { kind: "ok"; login: string; isolation: "separate-user" | "same-user"; note?: string }
+  | { kind: "ok"; login?: string; isolation: "separate-user" | "same-user"; note?: string }
   /** The identity matched but the node did not show the broker carries the traffic. */
   | { kind: "unbrokered"; reason: string; isolation: "separate-user" | "same-user" }
   /** The grant fails. `code` is the definitive reason, `node-too-old`, or `verify-failed`. */
@@ -135,6 +135,14 @@ export async function askVerify(deps: ForgeApiDeps, row: Grant, station: Pick<De
     if (VERIFY_DEFINITIVE.has(code as ForgeApiVerifyReason)) return { kind: "failed", code, reason: code === "wrong-identity" ? text : `verify-failed: ${text}` };
     if (VERIFY_PROVIDER_DOWN.has(code as ForgeApiVerifyReason)) return { kind: "provider-unavailable", reason: `provider unavailable: ${text}` };
     return { kind: "inconclusive", reason: `verify inconclusive: ${text}` };
+  }
+  // A node broker verifies what its node can see: the slot was accepted and the broker's access is
+  // loaded. It makes no read as the principal, so it names no login. The identity is checked
+  // hub-side instead: the provider's `checkToken` reads GET /user with the token and returns its
+  // login (forgejo.ts; called from grant-rotate.ts). A login the node does name must still match,
+  // and a station grant keeps the strict check below.
+  if (station.nodeBroker && r.login === undefined) {
+    return { kind: "ok", isolation: r.isolation, note: "node-broker: slot accepted, access loaded; login checked at mint" };
   }
   if (!r.login || r.login.toLowerCase() !== expectLogin.toLowerCase()) {
     return {

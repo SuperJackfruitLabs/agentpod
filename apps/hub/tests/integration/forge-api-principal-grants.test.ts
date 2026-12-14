@@ -94,17 +94,15 @@ function source(plane: Plane, opts: { repos?: () => Promise<{ name: string; clos
   return { src, ensured };
 }
 
-/** The node broker answers status as registered, and verifies as whoever the hub expects. */
+/** The node broker answers status as registered, and verifies without naming a login. */
 function nodeBroker(h: Harness, opts: { registered?: boolean } = {}) {
   const station = must(h.replies["forge.api.status"]);
   h.replies["forge.api.status"] = (params, nodeId) =>
     (params as { target?: string }).target === "node-broker"
       ? { ok: true, data: { grants: [], publicKey: PUBLIC_KEY, target: "node-broker", registered: opts.registered ?? true } }
       : station(params, nodeId);
-  h.replies["forge.api.verify"] = (params) => ({
-    ok: true,
-    data: { ok: true, login: (params as { expectLogin: string }).expectLogin, isolation: "separate-user" },
-  });
+  // As the node answers: the slot was accepted and access is loaded; no login (it makes no read).
+  h.replies["forge.api.verify"] = () => ({ ok: true, data: { ok: true, isolation: "same-user", reason: "slot-accepted-access-loaded" } });
 }
 
 /** Records every provider call (mint with its spec, revoke) in order. */

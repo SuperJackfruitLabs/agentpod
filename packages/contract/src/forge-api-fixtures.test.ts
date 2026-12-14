@@ -74,6 +74,12 @@ describe("the node-broker target", () => {
     }
   });
 
+  test("a node-broker verify answer needs no login", () => {
+    const r = VERB_RESULTS["forge.api.verify"].safeParse(nbResults["forge.api.verify"]);
+    expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
+    expect(r.data).toEqual(nbResults["forge.api.verify"] as never);
+  });
+
   test("a node-broker status answer carries target and registered", () => {
     const r = VERB_RESULTS["forge.api.status"].safeParse(nbResults["forge.api.status"]);
     expect(r.success).toBe(true);
