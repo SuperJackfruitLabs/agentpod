@@ -7,7 +7,7 @@ process.env.DATABASE_URL =
   process.env.DATABASE_URL || "postgres://agentpod:agentpod-dev-password@localhost:5434/agentpod";
 process.env.NODE_ENV = "test";
 
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Hono } from "hono";
 import { and, eq } from "drizzle-orm";
 
@@ -136,7 +136,20 @@ beforeAll(async () => {
   await ensurePgMigrations();
   await createTestUser({ id: ADMIN, email: `${ADMIN}@example.com`, name: `FS admin ${RUN}` });
 });
-beforeEach(resetForge);
+const spies: ReturnType<typeof spyOn>[] = [];
+let logged: string[] = [];
+beforeEach(() => {
+  resetForge();
+  logged = [];
+  for (const m of ["log", "info", "warn", "error", "debug"] as const) {
+    spies.push(spyOn(console, m).mockImplementation((...args: unknown[]) => {
+      logged.push(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+    }));
+  }
+});
+afterEach(() => {
+  for (const sp of spies.splice(0)) sp.mockRestore();
+});
 afterAll(async () => {
   await db.delete(stationAudit).where(and(eq(stationAudit.userId, ADMIN), eq(stationAudit.stationKey, "forge-sync")));
   await deleteTestUser(ADMIN);
@@ -162,6 +175,33 @@ describe("GET /api/forge/sync", () => {
     expect(res.status).toBe(503);
     expect(await res.text()).not.toContain(TOKEN);
     expect(mutations()).toEqual([]);
+    expect(logged.join("\n")).not.toContain(TOKEN);
+  });
+
+  test("a plane failure answers 503 and reads nothing from the forge", async () => {
+    const res = await app({ plane: () => ({ listPrincipals: async () => { throw new Error("plane down"); }, accessGrants: async () => grants }) }).request("/api/forge/sync");
+    expect(res.status).toBe(503);
+    expect(calls).toEqual([]);
+  });
+
+  test("an empty plane answer while the derived teams have members is 503 forge-sync-no-principals (GET and POST)", async () => {
+    teams.push({ id: 5, name: "agents", permission: "write", includes_all_repositories: false, members: ["coder-1"], repos: [] });
+    const a = app({ plane: planeStub([]) });
+    const g = await a.request("/api/forge/sync");
+    expect(g.status).toBe(503);
+    expect(((await g.json()) as { error: string }).error).toBe("forge-sync-no-principals");
+    const p = await post(a, { confirm: "a".repeat(64) });
+    expect(p.status).toBe(503);
+    expect(((await p.json()) as { error: string }).error).toBe("forge-sync-no-principals");
+    expect(mutations()).toEqual([]);
+  });
+
+  test("only the hub operator: another workspace's admin is 403 on GET and POST with nothing read", async () => {
+    const other = app({ user: { authType: "org_plane", org: "org_other", workspaceRole: "admin" } });
+    expect((await other.request("/api/forge/sync")).status).toBe(403);
+    expect((await post(other, { confirm: "a".repeat(64) })).status).toBe(403);
+    expect(calls).toEqual([]);
+    expect((await app().request("/api/forge/sync")).status).toBe(200);
   });
 
   test("503 forge-sync-not-configured without settings or forge; 403 for a member", async () => {
@@ -169,7 +209,7 @@ describe("GET /api/forge/sync", () => {
     const r = await app({ forge: null }).request("/api/forge/sync");
     expect(r.status).toBe(503);
     expect(((await r.json()) as { error: string }).error).toBe("forge-sync-not-configured");
-    expect((await app({ user: { workspaceRole: "member" } }).request("/api/forge/sync")).status).toBe(403);
+    expect((await app({ user: { authType: "org_plane", workspaceRole: "member" } }).request("/api/forge/sync")).status).toBe(403);
     expect(forgeSyncSettings({ FORGE_SYNC_ORG: "acme" })).toBeNull();
   });
 
@@ -209,6 +249,7 @@ describe("POST /api/forge/sync", () => {
     const text = await res.text();
     expect(res.status).toBe(200);
     expect(text).not.toContain(TOKEN);
+    expect(logged.join("\n")).not.toContain(TOKEN);
     const m = mutations();
     const idx = (re: RegExp) => m.findIndex((c) => re.test(c));
     const last = (re: RegExp) => m.map((c) => re.test(c)).lastIndexOf(true);
@@ -238,7 +279,19 @@ describe("POST /api/forge/sync", () => {
     expect(body.applied.every((x) => x.startsWith("create team"))).toBe(true);
     expect(body.failed).toMatch(/^add member/);
     expect(JSON.stringify(body)).not.toContain(TOKEN);
+    expect(logged.join("\n")).not.toContain(TOKEN);
     expect(mutations().filter((c) => c.startsWith("DELETE"))).toEqual([]);
+  });
+
+  test("a forge failure on the re-read answers 503 with nothing applied", async () => {
+    const a = app();
+    const { hash } = (await (await a.request("/api/forge/sync")).json()) as { hash: string };
+    calls = [];
+    failOn = (_m, p) => (p === "/orgs/acme/teams" ? 500 : null);
+    const res = await post(a, { confirm: hash });
+    expect(res.status).toBe(503);
+    expect(mutations()).toEqual([]);
+    expect(logged.join("\n")).not.toContain(TOKEN);
   });
 
   test("a body without a hash is 400", async () => {

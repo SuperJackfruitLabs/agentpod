@@ -4,8 +4,10 @@
  *   GET  /api/forge/sync   the plan and its hash; never writes
  *   POST /api/forge/sync   body `{ confirm: <hash> }`: apply the plan whose hash the caller confirms
  *
- * Authority: workspace admin and the fleet-level reach check (`requireFleetGrantReach`; there is no
- * station here, so `requireIssueCredentials`' per-station scope has nothing to scope to). A POST
+ * Authority: the hub operator seat (`isHubOperator`), because the route acts on one forge organization
+ * with the hub's single forge admin token and the home workspace's principals; another workspace's
+ * admin has no business driving it. There is no station here, so `requireIssueCredentials` has nothing
+ * to scope to. A POST
  * recomputes the plan and refuses unless its hash equals `confirm`, so nothing changes between the
  * check and the apply; a plan with conflicts is never applied. Any failure to read the forge or the
  * plane answers 503 with a fixed reason and applies nothing. The admin token is never returned or
@@ -20,9 +22,8 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 
 import { db } from "../db/drizzle";
-import { isWorkspaceAdmin } from "../auth/workspace-authority";
+import { isHubOperator } from "../auth/workspace-authority";
 import type { AuthUser } from "../auth/middleware";
-import { isGrantReachDenied, requireFleetGrantReach } from "../services/control";
 import { recordAudit } from "../services/audit";
 import type { FetchLike, ForgeConfig } from "../services/forge";
 import {
@@ -65,6 +66,8 @@ const ConfirmBody = z.object({ confirm: z.string().regex(/^[0-9a-f]{64}$/) }).st
 const MESSAGES: Record<string, string> = {
   "forge-sync-not-configured": "Forge sync is not configured on this hub.",
   "forge-sync-unreadable": "The forge or the organization plane could not be read; nothing was applied.",
+  "forge-sync-no-principals":
+    "The organization plane lists no agents with grants while the derived teams have members; refusing to plan their removal.",
   "plan-changed": "The plan changed since it was checked; run the check again.",
   conflicts: "The plan has conflicts (protected accounts inside a derived team); resolve them first.",
   "apply-failed": "The forge refused a change; the run stopped there.",
@@ -72,23 +75,17 @@ const MESSAGES: Record<string, string> = {
 const fail = (c: Context, status: number, code: string, extra: Record<string, unknown> = {}) =>
   c.json({ error: code, message: MESSAGES[code] ?? code, ...extra }, status as 400);
 
+const refusal = (c: Context, r: "unreadable" | "no-principals") =>
+  r === "no-principals" ? fail(c, 503, "forge-sync-no-principals") : fail(c, 503, "forge-sync-unreadable");
+
 export function createForgeSyncRoutes(deps: ForgeSyncDeps) {
   async function authorise(
     c: Context,
   ): Promise<{ user: AuthUser; forge: ForgeConfig; settings: ForgeSyncSettings } | Response> {
     const user = c.get("user") as AuthUser | undefined;
     if (!user || user.id === "anonymous") return c.json({ error: "unauthorized", message: "Sign in." }, 401);
-    if (!isWorkspaceAdmin(c)) {
-      return c.json(
-        { error: "workspace_admin_required", message: "Syncing the forge fence is a workspace admin's action." },
-        403,
-      );
-    }
-    try {
-      await requireFleetGrantReach(user);
-    } catch (e) {
-      if (!isGrantReachDenied(e)) throw e;
-      return c.json({ error: "reach-denied", message: "Changing what agents can reach is not permitted for your grant." }, 403);
+    if (!(await isHubOperator(c))) {
+      return c.json({ error: "hub_operator_required", message: "The forge fence is the hub operator's to sync." }, 403);
     }
     if (!deps.forge || !deps.settings) return fail(c, 503, "forge-sync-not-configured");
     return { user, forge: deps.forge, settings: deps.settings };
@@ -98,7 +95,7 @@ export function createForgeSyncRoutes(deps: ForgeSyncDeps) {
   async function computePlan(
     forge: ForgeConfig,
     s: ForgeSyncSettings,
-  ): Promise<{ plan: SyncPlan; hash: string } | null> {
+  ): Promise<{ plan: SyncPlan; hash: string } | "unreadable" | "no-principals"> {
     try {
       const plane = deps.plane();
       const now = deps.now?.() ?? new Date();
@@ -107,6 +104,11 @@ export function createForgeSyncRoutes(deps: ForgeSyncDeps) {
         ? await plane.accessGrants(ids)
         : { policyVersion: null, generatedAt: now.toISOString(), principals: [] };
       const state = await readForgeState(forge, s.org, deps.fetchImpl);
+      // An empty answer from the plane is indistinguishable from a plane that lost its agents:
+      // never read it as "remove everyone" while the derived teams still have members.
+      if (grants.principals.length === 0 && state.teams.some((t) => ["agents", "agents-read"].includes(t.name.toLowerCase()) && t.members.length > 0)) {
+        return "no-principals";
+      }
       const plan = planForgeSync(grants, state, {
         system: "forge",
         sharedIdentity: s.sharedIdentity,
@@ -117,16 +119,17 @@ export function createForgeSyncRoutes(deps: ForgeSyncDeps) {
     } catch (e) {
       // The message names a call and a status, never a body; the token is only ever in a header.
       log.warn("forge sync could not read its sources", { reason: e instanceof Error ? e.message : "unknown" });
-      return null;
+      return "unreadable";
     }
   }
+
 
   return new Hono()
     .get("/forge/sync", async (c) => {
       const a = await authorise(c);
       if (a instanceof Response) return a;
       const out = await computePlan(a.forge, a.settings);
-      return out ? c.json(out) : fail(c, 503, "forge-sync-unreadable");
+      return typeof out === "string" ? refusal(c, out) : c.json(out);
     })
     .post("/forge/sync", async (c) => {
       const a = await authorise(c);
@@ -141,7 +144,7 @@ export function createForgeSyncRoutes(deps: ForgeSyncDeps) {
       if (!body.success) return c.json({ error: "bad-request", message: "Body must be { confirm: <plan hash> }." }, 400);
 
       const current = await computePlan(a.forge, a.settings);
-      if (!current) return fail(c, 503, "forge-sync-unreadable");
+      if (typeof current === "string") return refusal(c, current);
       if (current.hash !== body.data.confirm) return fail(c, 409, "plan-changed", { hash: current.hash });
       if (current.plan.conflicts.length) return fail(c, 409, "conflicts", { conflicts: current.plan.conflicts });
 
