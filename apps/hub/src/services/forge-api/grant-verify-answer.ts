@@ -94,7 +94,7 @@ export type VerifyAnswer =
   | { kind: "inconclusive"; reason: string; note?: string };
 
 /** Ask the node to make a real read call as the grant's credential. Writes nothing. */
-export async function askVerify(deps: ForgeApiDeps, row: Grant, station: Pick<DeliveryTarget, "id" | "nodeId" | "nodeBroker">): Promise<VerifyAnswer> {
+export async function askVerify(deps: Pick<ForgeApiDeps, "providers" | "broker">, row: Grant, station: Pick<DeliveryTarget, "id" | "nodeId" | "nodeBroker">): Promise<VerifyAnswer> {
   let expectLogin: string;
   try {
     expectLogin = expectLoginFor(deps, row);

@@ -29,7 +29,8 @@ async function pages(cfg: ForgeConfig, path: string, what: string, f: FetchLike,
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
-const rec = (v: unknown): Record<string, unknown> => (v !== null && typeof v === "object" ? (v as Record<string, unknown>) : {});
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
+const rec = (v: unknown): Record<string, unknown> => (isObject(v) ? v : {});
 
 /** The organization's repositories, each with its `agents-closed` flag (the part of the state grants expand over). */
 export async function readForgeRepos(cfg: ForgeConfig, org: string, fetchImpl: FetchLike = fetch): Promise<ForgeState["repos"]> {

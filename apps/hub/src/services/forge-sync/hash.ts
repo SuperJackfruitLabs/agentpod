@@ -2,10 +2,12 @@
 import { createHash } from "node:crypto";
 import type { SyncPlan } from "./plan";
 
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
+
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-  if (v !== null && typeof v === "object") {
-    const o = v as Record<string, unknown>;
+  if (isObject(v)) {
+    const o = v;
     const parts = Object.keys(o)
       .filter((k) => o[k] !== undefined)
       .toSorted()

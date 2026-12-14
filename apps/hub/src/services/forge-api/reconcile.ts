@@ -209,7 +209,7 @@ export async function runForgeApiReconcile(deps: ReconcileDeps): Promise<Reconci
       report.principalGrants = await reconcilePrincipalGrants({ ...deps, isNodeOnline: isOnline }, deps.principalGrants);
     } catch (err) {
       // Its own reads and steps never throw; a database fault reading the grants does. The rest goes on.
-      log.warn("forge principal grants pre-pass failed", { error: untrusted(String((err as { message?: unknown } | null)?.message ?? err)) });
+      log.warn("forge principal grants pre-pass failed", { error: untrusted(err instanceof Error ? err.message : String(err)) });
     }
   }
   const rows = await deps.db

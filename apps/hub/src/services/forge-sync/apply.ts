@@ -26,6 +26,7 @@ const TEAM_UNITS = [
 
 const enc = encodeURIComponent;
 const lc = (s: string): string => s.toLowerCase();
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
 
 const ok = (s: number): boolean => s >= 200 && s < 300;
 
@@ -61,8 +62,9 @@ export async function applyForgeSync(
       const res = await forgeCall(cfg, "GET", `/orgs/${enc(o.org)}/teams?page=${page}&limit=50`, f);
       if (res.status !== 200 || !Array.isArray(res.body)) throw new ForgeSyncApplyError([], "list teams", res.status);
       if (res.body.length === 0) return out;
-      for (const t of res.body as { id?: unknown; name?: unknown }[]) {
-        if (typeof t.id === "number" && typeof t.name === "string") out.set(lc(t.name), t.id);
+      for (const row of res.body) {
+        const t: unknown = row;
+        if (isObject(t) && typeof t.id === "number" && typeof t.name === "string") out.set(lc(t.name), t.id);
       }
     }
     return out;

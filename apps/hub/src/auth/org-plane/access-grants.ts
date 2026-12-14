@@ -64,11 +64,16 @@ export function accessGrantsBatches(principals: string[]): string[][] {
   return batches;
 }
 
+/** The contract's response schema is what makes a value an answer. */
+function isAccessGrants(body: unknown): body is AccessGrants {
+  const c = contract();
+  return validateResponse(c.bundle, c.api, OPERATION, 200, body).valid;
+}
+
 /** The answer when the contract describes it and it names exactly the principals asked; else null. */
 export function parseAccessGrants(body: unknown, asked: string[]): AccessGrants | null {
-  const c = contract();
-  if (!validateResponse(c.bundle, c.api, OPERATION, 200, body).valid) return null;
-  const answer = body as AccessGrants;
+  if (!isAccessGrants(body)) return null;
+  const answer = body;
   const names = answer.principals.map((p) => p.principal);
   if (names.length !== asked.length || new Set(names).size !== names.length) return null;
   const want = new Set(asked);

@@ -72,8 +72,8 @@ const MESSAGES: Record<string, string> = {
   conflicts: "The plan has conflicts (protected accounts inside a derived team); resolve them first.",
   "apply-failed": "The forge refused a change; the run stopped there.",
 };
-const fail = (c: Context, status: number, code: string, extra: Record<string, unknown> = {}) =>
-  c.json({ error: code, message: MESSAGES[code] ?? code, ...extra }, status as 400);
+const fail = (c: Context, status: 409 | 502 | 503, code: string, extra: Record<string, unknown> = {}) =>
+  c.json({ error: code, message: MESSAGES[code] ?? code, ...extra }, status);
 
 const refusal = (c: Context, r: "unreadable" | "no-principals") =>
   r === "no-principals" ? fail(c, 503, "forge-sync-no-principals") : fail(c, 503, "forge-sync-unreadable");
