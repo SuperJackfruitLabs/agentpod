@@ -56,7 +56,7 @@ func fleetForgeSync(args []string) {
 	}
 
 	if !*apply {
-		body := fleetRequestBytes(http.MethodGet, forgeSyncPath, nil, "", 120*time.Second)
+		body := forgeSyncRequest(http.MethodGet, nil, 120*time.Second, *asJSON)
 		if *asJSON {
 			fmt.Println(string(bytes.TrimSpace(body)))
 			return
@@ -74,7 +74,7 @@ func fleetForgeSync(args []string) {
 	}
 
 	payload, _ := json.Marshal(map[string]string{"confirm": *confirm})
-	body := fleetRequestBytes(http.MethodPost, forgeSyncPath, bytes.NewReader(payload), "application/json", 300*time.Second)
+	body := forgeSyncRequest(http.MethodPost, bytes.NewReader(payload), 300*time.Second, *asJSON)
 	if *asJSON {
 		fmt.Println(string(bytes.TrimSpace(body)))
 		return
@@ -87,6 +87,43 @@ func fleetForgeSync(args []string) {
 		os.Exit(1)
 	}
 	printForgeSyncApplied(os.Stdout, resp.Applied)
+}
+
+// forgeSyncRequest sends one authenticated request. A refusal exits 1: as text on stderr, or with
+// --json as the hub's JSON body on stdout (a non-JSON body is wrapped), so a script reads one shape.
+func forgeSyncRequest(method string, body io.Reader, timeout time.Duration, asJSON bool) []byte {
+	c := requireCredential()
+	req, err := http.NewRequest(method, hubBase()+forgeSyncPath, body)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := (&http.Client{Timeout: timeout}).Do(req)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "could not reach %s: %v\n", hubBase(), err)
+		os.Exit(1)
+	}
+	defer res.Body.Close()
+	out, _ := io.ReadAll(res.Body)
+	if res.StatusCode < 400 {
+		return out
+	}
+	if !asJSON {
+		fmt.Fprintf(os.Stderr, "hub returned %d: %s\n", res.StatusCode, bytes.TrimSpace(out))
+		os.Exit(1)
+	}
+	if json.Valid(out) {
+		fmt.Println(string(bytes.TrimSpace(out)))
+	} else {
+		wrapped, _ := json.Marshal(map[string]any{"error": "hub-error", "status": res.StatusCode, "message": string(bytes.TrimSpace(out))})
+		fmt.Println(string(wrapped))
+	}
+	os.Exit(1)
+	return nil
 }
 
 func printForgeSyncApplied(w io.Writer, applied []string) {

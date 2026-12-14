@@ -512,3 +512,38 @@ func TestForgeAPIAcknowledgeSameUserReachesTheBody(t *testing.T) {
 		})
 	}
 }
+
+// fleet forge sync: --apply needs --confirm with a real hash (nothing sent otherwise), and a hub
+// refusal under --json is the hub's JSON body on stdout with exit 1.
+func TestForgeSyncRefusesApplyWithoutConfirmAndMalformedHash(t *testing.T) {
+	bin := build(t)
+	for _, args := range [][]string{
+		{"forge", "sync", "--apply"},
+		{"forge", "sync", "--confirm", strings.Repeat("a", 64)},
+		{"forge", "sync", "--apply", "--confirm", "not-a-hash"},
+	} {
+		h, srv := newForgeHub(t)
+		out, code := runStdin(t, bin, srv.URL, "", args...)
+		if code == 0 || len(h.calls) != 0 {
+			t.Fatalf("%v: exit %d, %d calls: %s", args, code, len(h.calls), out)
+		}
+	}
+}
+
+func TestForgeSyncJSONErrorsGoToStdout(t *testing.T) {
+	bin := build(t)
+	h, srv := newForgeHub(t)
+	h.mu.Lock()
+	h.status["POST /api/forge/sync"] = http.StatusConflict
+	h.mu.Unlock()
+	out, code := runStdin(t, bin, srv.URL, "", "forge", "sync", "--apply", "--confirm", strings.Repeat("b", 64), "--json")
+	if code != 1 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var b struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &b); err != nil || b.Error != "refused" {
+		t.Fatalf("stdout was not the hub's JSON body: %q (%v)", out, err)
+	}
+}
