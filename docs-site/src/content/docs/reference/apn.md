@@ -65,6 +65,7 @@ Each command's text below is what `apn help <command>` prints, from the same tab
 | `$AGENTPOD_ALLOW_SHARED_AGENT_UID` | `apn run`, `apn forge-api setup --station`: `1` acknowledges that stations whose agents share a uid are not isolated from each other. Default off: a second station on a uid already in use is refused with `station-uid-shared`. Same as `allowSharedAgentUid` in the node config. |
 | `$AGENTPOD_STK_SHARED_POLICY` | `apn run`, `apn forge-api setup --station`: the shared base policy, an stk policy file of services every station needs, copied into each station's own stk policy. Default `/etc/agentpod/stk-shared.yaml`; an absent file means none. Overrides `forgeApi.sharedPolicy` in the node config. |
 | `$AGENTPOD_STK_PORTS` | `apn run`, `apn forge-api setup --station`: the proxy port range for the per-station stk instances, as `MIN-MAX`. Default `8900-8999`. Overrides `forgeApi.proxyPortMin` and `proxyPortMax` in the node config. |
+| `$AGENTPOD_NODE_BROKER_REGISTRY` | `apn run`, `apn forge-api node-broker`: the node-owned file (mode 0600) that records the node's single stk broker (service name and command prefix). Default `/etc/agentpod/node-broker.json`; `--config` overrides it for one command. |
 | `$AGENTPOD_STK_REGISTRY` | `apn run`, `apn forge-api setup --station`: the node-owned file (mode 0600) that remembers which stk instance and port belong to which station. Default `/var/lib/agentpod/forge-api/stk-instances.json`. |
 
 ## Exit status
@@ -1072,6 +1073,8 @@ Set up stk as this station's forge credential broker (setup).
 apn forge-api setup [--user NAME] [--agent-uid N]... [--state-dir DIR] [--stk PATH]
 apn forge-api setup --station ID [--agent-uid N]... [--allow-shared-agent-uid]
 apn forge-api prune --station ID [--dry-run] [--yes]
+apn forge-api node-broker register --service NAME --stk-command 'ARGV...' [--config PATH]
+apn forge-api node-broker show|unregister [--config PATH]
 ```
 
 | Flag | Type | Default | Meaning |
@@ -1083,6 +1086,9 @@ apn forge-api prune --station ID [--dry-run] [--yes]
 | `--allow-shared-agent-uid` | bool | `false` | With `--station`: acknowledge that stations whose agents share a uid are not isolated from each other (otherwise a second station on a uid already in use is refused with `station-uid-shared`). Same as `allowSharedAgentUid` in the node config. |
 | `--dry-run` | bool | `false` | With `prune`: say what would be removed and remove nothing. |
 | `--yes` | bool | `false` | With `prune`: confirm. `prune` deletes the station's stk user, state, every credential it holds and its harness wiring, and nothing runs it automatically. |
+| `--service NAME` | string | — | `node-broker register`: the node broker's service name (the hub delivers into the service `forge`). |
+| `--stk-command ARGV` | string | — | `node-broker register`: the command prefix that runs the broker's stk, for example `sudo -n -u stk env STK_HOME=/var/lib/stk /usr/local/bin/stk`. Split on spaces and never run by a shell; an empty prefix or a shell character is refused. |
+| `--config PATH` | string | `/etc/agentpod/node-broker.json` | `node-broker`: the registration file (mode 0600, owned by root or the node's user). |
 | `--station ID` | string | — | `setup`: create this station's own stk instance now, as the node would at its first grant: own OS user, state, policy file, proxy port and systemd unit, all derived from the id. Cannot be combined with `--user`, `--state-dir` or `--stk`. |
 
 `apn help forge-api` prints:
@@ -1091,6 +1097,8 @@ apn forge-api prune --station ID [--dry-run] [--yes]
 apn forge-api setup [--user stk] [--agent-uid N]... [--state-dir DIR] [--stk PATH]
 apn forge-api setup --station ID [--agent-uid N]... [--allow-shared-agent-uid]
 apn forge-api prune --station ID [--dry-run] [--yes]
+apn forge-api node-broker register --service NAME --stk-command 'ARGV...' [--config PATH]
+apn forge-api node-broker show|unregister [--config PATH]
 
 Installs stk as its own OS user so the agent can use forge credentials
 without being able to read them. Run it once with sudo; it is safe to
@@ -1116,6 +1124,13 @@ policy and every credential it holds, and the harness wiring) when the
 station is gone from this node. It is manual: nothing removes an instance
 for you. --dry-run says what it would remove; without it --yes is
 required. A station the node's registry does not list is left alone.
+
+node-broker register records the node's single broker: its service name
+and the command prefix that runs its stk (split on spaces, never run by
+a shell), for example `sudo -n -u stk env STK_HOME=/var/lib/stk
+/usr/local/bin/stk`. The hub then delivers per-agent forge tokens into
+that broker's per-agent slots; the node never changes its policy. The
+file is private (0600) and owned by root or the node's user.
 
 Exit 0 on separate-user or on a clearly reported same-user; 1 on errors.
 ```

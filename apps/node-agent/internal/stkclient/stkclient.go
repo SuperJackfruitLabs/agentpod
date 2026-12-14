@@ -148,8 +148,9 @@ func DefaultRunner(ctx context.Context, name string, args []string, stdin []byte
 type client struct {
 	bin      string
 	opts     Options
-	runuser  string // absolute path, resolved once in New
-	setupErr error  // surfaced on the first call, never a panic
+	prefix   []string // arguments of a registered command prefix (NewCommand), before the subcommand
+	runuser  string   // absolute path, resolved once in New
+	setupErr error    // surfaced on the first call, never a panic
 }
 
 // New returns a Client that runs the stk binary at binary.
@@ -267,7 +268,7 @@ func (c *client) run(ctx context.Context, sub string, args []string, stdin []byt
 	if c.setupErr != nil {
 		return result{}, "", fmt.Errorf("stk %s: %w", sub, c.setupErr)
 	}
-	name, full := c.bin, args
+	name, full := c.bin, append(append([]string(nil), c.prefix...), args...)
 	wrapped := false
 	// Install creates the service user and needs root itself: never wrapped.
 	if c.opts.RunAs != "" && sub != "install" {
@@ -278,7 +279,7 @@ func (c *client) run(ctx context.Context, sub string, args []string, stdin []byt
 			return result{}, "", fmt.Errorf("stk %s: RunAs %q is set but the node is not root; clear RunAs or run the node as root", sub, c.opts.RunAs)
 		}
 		name = c.runuser
-		full = append([]string{"-u", c.opts.RunAs, "--", c.bin}, args...)
+		full = append(append([]string{"-u", c.opts.RunAs, "--", c.bin}, c.prefix...), args...)
 		wrapped = true
 	}
 	cctx, cancel := context.WithTimeout(ctx, c.opts.Timeout)

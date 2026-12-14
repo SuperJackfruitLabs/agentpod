@@ -319,8 +319,11 @@ func forgeAPICmdWith(args []string, out, errw io.Writer, d forgeAPIDeps) int {
 	if args[0] == "prune" {
 		return forgeAPIPrune(args[1:], out, errw, d)
 	}
+	if args[0] == "node-broker" {
+		return forgeAPINodeBroker(args[1:], out, errw, os.Getenv)
+	}
 	if args[0] != "setup" {
-		fmt.Fprintf(errw, "forge-api: unknown verb %q (try: setup, prune)\n", args[0])
+		fmt.Fprintf(errw, "forge-api: unknown verb %q (try: setup, prune, node-broker)\n", args[0])
 		return 2
 	}
 	fs := flag.NewFlagSet("forge-api setup", flag.ContinueOnError)

@@ -206,7 +206,9 @@ var Commands = []struct {
 		oneline: "Set up stk as this station's forge credential broker (setup)",
 		detail: "apn forge-api setup [--user stk] [--agent-uid N]... [--state-dir DIR] [--stk PATH]\n" +
 			"apn forge-api setup --station ID [--agent-uid N]... [--allow-shared-agent-uid]\n" +
-			"apn forge-api prune --station ID [--dry-run] [--yes]\n\n" +
+			"apn forge-api prune --station ID [--dry-run] [--yes]\n" +
+			"apn forge-api node-broker register --service NAME --stk-command 'ARGV...' [--config PATH]\n" +
+			"apn forge-api node-broker show|unregister [--config PATH]\n\n" +
 			"Installs stk as its own OS user so the agent can use forge credentials\n" +
 			"without being able to read them. Run it once with sudo; it is safe to\n" +
 			"repeat (an existing separate-user install is left alone).\n\n" +
@@ -227,6 +229,12 @@ var Commands = []struct {
 			"station is gone from this node. It is manual: nothing removes an instance\n" +
 			"for you. --dry-run says what it would remove; without it --yes is\n" +
 			"required. A station the node's registry does not list is left alone.\n\n" +
+			"node-broker register records the node's single broker: its service name\n" +
+			"and the command prefix that runs its stk (split on spaces, never run by\n" +
+			"a shell), for example `sudo -n -u stk env STK_HOME=/var/lib/stk\n" +
+			"/usr/local/bin/stk`. The hub then delivers per-agent forge tokens into\n" +
+			"that broker's per-agent slots; the node never changes its policy. The\n" +
+			"file is private (0600) and owned by root or the node's user.\n\n" +
 			"Exit 0 on separate-user or on a clearly reported same-user; 1 on errors.",
 	},
 	{

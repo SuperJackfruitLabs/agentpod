@@ -21,6 +21,7 @@ import (
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/descriptor/profilewriter"
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/fleetreport"
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/forgeapi"
+	"github.com/rakeshgangwar/agentpod/node-agent/internal/forgeapi/nodebroker"
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/gateway"
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/gitidentity"
 	"github.com/rakeshgangwar/agentpod/node-agent/internal/hermeslive"
@@ -289,7 +290,10 @@ func runCmd() {
 	// a station and routed by the frame's stationId. The capability is advertised only while the
 	// probe below says stk is usable; the verbs are registered regardless and answer an error
 	// naming the reason when it is not.
+	// Frames with target "node-broker" (per-agent tokens for the node's single broker) go to the
+	// registered node broker instead, which `apn forge-api node-broker register` records.
 	h = gateway.NewForgeAPIHandler(h, forgeAPI)
+	h = nodebroker.NewHandler(h, newNodeBrokerService(os.Getenv))
 	// A service the operator removed from the shared base policy while the node was down leaves
 	// every station's policy, credential forgotten, as soon as the node is up.
 	go instances.RefreshShared(ctx)
