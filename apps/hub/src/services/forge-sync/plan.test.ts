@@ -94,7 +94,7 @@ describe("planForgeSync", () => {
     const read = team(plan, "agents-read");
     expect(agents).toMatchObject({ permission: "write", create: true, addMembers: ["coder-1", "suite-bot"], removeMembers: [] });
     expect(agents.addRepos).toHaveLength(7);
-    expect(read).toMatchObject({ permission: "read", create: true, addMembers: ["coder-1", "reader-1"] });
+    expect(read).toMatchObject({ permission: "read", create: true, addMembers: ["coder-1", "reader-1", "suite-bot"] });
     expect(read.addRepos).toHaveLength(32);
     expect(read.addRepos).not.toContain("acme/estate");
     expect(read.addRepos).toEqual(read.addRepos.toSorted());
@@ -121,8 +121,8 @@ describe("planForgeSync", () => {
     const st = state({
       teams: [
         { id: 1, name: "Owners", permission: "owner", includesAll: true, members: ["rakeshgangwar"], repos: [] },
-        { id: 2, name: "suite-writers", permission: "write", includesAll: false, members: ["coder-1", "renovate-bot"], repos: [] },
-        { id: 3, name: "old-agents", permission: "write", includesAll: false, members: ["coder-1", "suite-bot"], repos: [] },
+        { id: 2, name: "suite-writers", permission: "write", includesAll: false, members: ["coder-1", "renovate-bot"], repos: ["acme/app-02", "Acme/App-01"] },
+        { id: 3, name: "old-agents", permission: "read", includesAll: false, members: ["coder-1", "suite-bot"], repos: ["acme/estate"] },
         { id: 4, name: "humans", permission: "read", includesAll: false, members: ["rakeshgangwar"], repos: [] },
         {
           id: 5,
@@ -136,8 +136,15 @@ describe("planForgeSync", () => {
     });
     const plan = planForgeSync(grants(coder), st, OPTS);
     expect(plan.legacy).toEqual([
-      { team: "old-agents", agentMembers: ["coder-1", "suite-bot"], otherMembers: [], action: "delete" },
-      { team: "suite-writers", agentMembers: ["coder-1"], otherMembers: ["renovate-bot"], action: "remove-agent-members" },
+      { team: "old-agents", permission: "read", repos: ["acme/estate"], agentMembers: ["coder-1", "suite-bot"], otherMembers: [], action: "delete" },
+      {
+        team: "suite-writers",
+        permission: "write",
+        repos: ["Acme/App-01", "acme/app-02"],
+        agentMembers: ["coder-1"],
+        otherMembers: ["renovate-bot"],
+        action: "remove-agent-members",
+      },
     ]);
     const agents = team(plan, "agents");
     expect(agents.create).toBe(false);
@@ -156,8 +163,8 @@ describe("planForgeSync", () => {
     });
     const plan = planForgeSync(grants(coder, gone), st, OPTS);
     expect(plan.legacy).toEqual([
-      { team: "mixed", agentMembers: ["gone-1"], otherMembers: ["rakeshgangwar"], action: "remove-agent-members" },
-      { team: "pair", agentMembers: ["coder-1", "gone-1"], otherMembers: [], action: "delete" },
+      { team: "mixed", permission: "write", repos: [], agentMembers: ["gone-1"], otherMembers: ["rakeshgangwar"], action: "remove-agent-members" },
+      { team: "pair", permission: "write", repos: [], agentMembers: ["coder-1", "gone-1"], otherMembers: [], action: "delete" },
     ]);
   });
 
@@ -166,8 +173,18 @@ describe("planForgeSync", () => {
       teams: [{ id: 2, name: "mixed", permission: "write", includesAll: false, members: ["suite-bot", "someone-else"], repos: [] }],
     });
     expect(planForgeSync(grants(coder), st, OPTS).legacy).toEqual([
-      { team: "mixed", agentMembers: ["suite-bot"], otherMembers: ["someone-else"], action: "remove-agent-members" },
+      { team: "mixed", permission: "write", repos: [], agentMembers: ["suite-bot"], otherMembers: ["someone-else"], action: "remove-agent-members" },
     ]);
+  });
+
+  test("an empty legacy team is left alone; a team of protected or other accounts only is left alone", () => {
+    const st = state({
+      teams: [
+        { id: 2, name: "empty", permission: "write", includesAll: false, members: [], repos: ["acme/app-01"] },
+        { id: 3, name: "humans", permission: "write", includesAll: false, members: ["rakeshgangwar", "someone-else"], repos: [] },
+      ],
+    });
+    expect(planForgeSync(grants(coder), st, OPTS).legacy).toEqual([]);
   });
 
   test("permission drift on a derived team is set back; a matching permission adds nothing", () => {
@@ -209,7 +226,7 @@ describe("planForgeSync", () => {
       repos: [{ name: "Acme/App-01", closed: false }],
       teams: [
         { id: 1, name: "agents", permission: "write", includesAll: false, members: ["coder-1", "suite-bot"], repos: ["acme/app-01"] },
-        { id: 2, name: "agents-read", permission: "read", includesAll: false, members: ["coder-1"], repos: ["acme/app-01", "Acme/Old"] },
+        { id: 2, name: "agents-read", permission: "read", includesAll: false, members: ["coder-1", "suite-bot"], repos: ["acme/app-01", "Acme/Old"] },
       ],
     });
     const plan = planForgeSync(g, st, OPTS);
@@ -231,7 +248,14 @@ describe("planForgeSync", () => {
     const st = state({
       teams: [
         { id: 1, name: "agents", permission: "write", includesAll: false, members: [], repos: [] },
-        { id: 2, name: "agents-read", permission: "read", includesAll: true, members: ["reader-1"], repos: expandForgeAccess(reader, REPOS, "forge", NOW).read },
+        {
+          id: 2,
+          name: "agents-read",
+          permission: "read",
+          includesAll: true,
+          members: ["reader-1", "suite-bot"],
+          repos: expandForgeAccess(reader, REPOS, "forge", NOW).read,
+        },
       ],
     });
     const plan = planForgeSync(g, st, OPTS);
@@ -249,11 +273,16 @@ describe("planForgeSync", () => {
     ]);
   });
 
-  test("shared identity is a member of agents only while it has repos; protected accounts are never moved", () => {
-    const none = planForgeSync(grants(reader), state(), OPTS);
-    expect(team(none, "agents").addMembers).toEqual([]);
+  test("the shared identity is a member of agents and of agents-read, each only while that team has repos; protected accounts are never moved", () => {
+    const readOnly = planForgeSync(grants(reader), state(), OPTS);
+    expect(team(readOnly, "agents").addMembers).toEqual([]);
+    expect(team(readOnly, "agents-read").addMembers).toEqual(["reader-1", "suite-bot"]);
+    const nothing = planForgeSync(grants(person("idle-1", [])), state(), OPTS);
+    expect(team(nothing, "agents").addMembers).toEqual([]);
+    expect(team(nothing, "agents-read").addMembers).toEqual([]);
     const prot = planForgeSync(grants(person("coder-1", [grant("acme/app-01", ["propose"])], { accounts: { forge: "renovate-bot" } })), state(), OPTS);
     expect(team(prot, "agents").addMembers).toEqual(["suite-bot"]);
+    expect(team(prot, "agents-read").addMembers).toEqual(["suite-bot"]);
   });
 
   test("repos in agents that hold Actions secrets are listed, names only", () => {

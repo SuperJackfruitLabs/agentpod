@@ -163,7 +163,7 @@ describe("GET /api/forge/sync", () => {
     expect(body.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(body.plan.teams.map((t: { name: string }) => t.name)).toEqual(["agents", "agents-read"]);
     expect(body.plan.teams[0]?.addMembers).toEqual(["coder-1", "suite-bot"]);
-    expect(body.plan.legacy).toEqual([{ team: "legacy", agentMembers: ["coder-1"], otherMembers: [], action: "delete" }]);
+    expect(body.plan.legacy).toEqual([{ team: "legacy", permission: "write", repos: ["acme/a"], agentMembers: ["coder-1"], otherMembers: [], action: "delete" }]);
     expect(body.plan.secretsReadableByPRs).toEqual([{ repo: "acme/a", names: ["DEPLOY_KEY"] }]);
     expect(mutations()).toEqual([]);
     expect(JSON.stringify(body)).not.toContain(TOKEN);

@@ -2,9 +2,10 @@
  * The forge's coarse fence, planned from what the organization plane grants (pure, no I/O).
  *
  * Two derived teams carry it: `agents` (write on every repo some principal may propose on) and
- * `agents-read` (read on every repo some principal may read). Given the grants and the forge's
- * current state, `planForgeSync` says what to change; it never touches `Owners` or a protected
- * account, and a state that already matches yields an empty plan.
+ * `agents-read` (read on every repo some principal may read). The shared identity is a member of
+ * each while that team has repos. Given the grants and the forge's current state, `planForgeSync`
+ * says what to change; it never touches `Owners`, a protected account or a team with no agent in
+ * it, and a state that already matches yields an empty plan.
  *
  * Matching follows the plane contract: `owner/repo` matches exactly (case-insensitive) even when
  * the repo is closed; `owner/*` matches every repo of that owner except a closed one. Verbs nest
@@ -42,7 +43,15 @@ export type SyncPlan = {
     /** The team exists with another permission: set it back. */
     setPermission?: "write" | "read";
   }[];
-  legacy: { team: string; agentMembers: string[]; otherMembers: string[]; action: "delete" | "remove-agent-members" }[];
+  /** Teams outside the derived pair holding agents; `permission` and `repos` say what they lose. */
+  legacy: {
+    team: string;
+    permission: "read" | "write" | "owner";
+    repos: string[];
+    agentMembers: string[];
+    otherMembers: string[];
+    action: "delete" | "remove-agent-members";
+  }[];
   secretsReadableByPRs: { repo: string; names: string[] }[];
   /** Active principals with forge grants but no forge account. */
   unmapped: string[];
@@ -161,11 +170,12 @@ export function planForgeSync(
 
   const repoSpelling = new Map(state.repos.map((r) => [lc(r.name), r.name]));
   const find = (name: string): Team | undefined => state.teams.find((t) => lc(t.name) === name);
-  const agentsMembers = proposeRepos.size ? [...proposeMembers, opts.sharedIdentity] : proposeMembers;
+  // The shared identity reaches every repo of a team that has any, for write and for read alike.
+  const withShared = (members: string[], repos: Set<string>): string[] => (repos.size ? [...members, opts.sharedIdentity] : members);
 
   const teams = [
-    teamPlan("agents", "write", agentsMembers, [...proposeRepos], find("agents"), protectedSet, repoSpelling),
-    teamPlan("agents-read", "read", readMembers, [...readRepos], find("agents-read"), protectedSet, repoSpelling),
+    teamPlan("agents", "write", withShared(proposeMembers, proposeRepos), [...proposeRepos], find("agents"), protectedSet, repoSpelling),
+    teamPlan("agents-read", "read", withShared(readMembers, readRepos), [...readRepos], find("agents-read"), protectedSet, repoSpelling),
   ].filter((t): t is SyncPlan["teams"][number] => t !== null);
 
   const isAgent = (m: string): boolean => !protectedSet.has(lc(m)) && (agentAccounts.has(lc(m)) || lc(m) === lc(opts.sharedIdentity));
@@ -174,8 +184,10 @@ export function planForgeSync(
     if (["owners", "agents", "agents-read"].includes(lc(t.name))) continue;
     const agentMembers = sorted(t.members.filter(isAgent));
     const otherMembers = sorted(t.members.filter((m) => !isAgent(m)));
-    if (otherMembers.length === 0) legacy.push({ team: t.name, agentMembers, otherMembers, action: "delete" });
-    else if (agentMembers.length) legacy.push({ team: t.name, agentMembers, otherMembers, action: "remove-agent-members" });
+    // A team with no agent in it is not ours to touch, empty or not.
+    if (agentMembers.length === 0) continue;
+    const entry = { team: t.name, permission: t.permission, repos: sorted(t.repos), agentMembers, otherMembers };
+    legacy.push({ ...entry, action: otherMembers.length === 0 ? "delete" : "remove-agent-members" });
   }
 
   const secretsReadableByPRs = state.secrets
