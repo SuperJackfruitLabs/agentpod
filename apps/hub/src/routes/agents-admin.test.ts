@@ -269,6 +269,7 @@ describe("under the org plane", () => {
       identitiesOf: unexpected,
       getPrincipal: unexpected,
       listPrincipals: unexpected,
+      accessGrants: unexpected,
       unsuspend: unexpected,
       putGrant: unexpected,
       createAgent: async ({ handle, displayName }) => {

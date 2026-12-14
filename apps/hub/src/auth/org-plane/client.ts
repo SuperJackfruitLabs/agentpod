@@ -8,7 +8,16 @@
  * "unreachable")`; the underlying error is dropped on purpose, because a fetch error can quote
  * its request.
  */
+import {
+  accessGrantsBatches,
+  accessGrantsRequestErrors,
+  mergeAccessGrants,
+  parseAccessGrants,
+  type AccessGrants,
+} from "./access-grants";
 import { orgPlane, type OrgPlaneConfig, type ServiceCredential } from "./config";
+
+export type { AccessGrant, AccessGrants, AccessVerb, PrincipalAccess } from "./access-grants";
 
 export class OrgPlaneError extends Error {
   constructor(
@@ -70,6 +79,12 @@ export interface OrgPlaneClient {
   /** Null when the plane knows no such principal (404). */
   getPrincipal(id: string): Promise<PlanePrincipal | null>;
   listPrincipals(kind: PlaneKind): Promise<PlanePrincipal[]>;
+  /**
+   * What the plane says these principals may do in outside systems (`GET /api/access/grants`, scope
+   * `access:read`). Asked 200 at a time and merged; the answer is held to the contract and to the
+   * principals asked, and parts that disagree on `policyVersion` are an error, never a mix.
+   */
+  accessGrants(principals: string[]): Promise<AccessGrants>;
   suspend(id: string): Promise<void>;
   unsuspend(id: string): Promise<void>;
 }
@@ -173,6 +188,22 @@ export function createOrgPlaneClient(o: {
       ok(await call("GET", `/api/principals/${enc(id)}/identities?system=${enc(system)}`), true),
     getPrincipal: async (id) => ok(await call("GET", `/api/principals/${enc(id)}`), true),
     listPrincipals: async (kind) => ok(await call("GET", `/api/principals?kind=${enc(kind)}`)) ?? [],
+    accessGrants: async (principals) => {
+      const batches = accessGrantsBatches(principals);
+      if (batches.length === 0 || batches.some((b) => accessGrantsRequestErrors(b).length > 0)) {
+        throw new OrgPlaneError(400, "invalid_request");
+      }
+      const parts: AccessGrants[] = [];
+      for (const batch of batches) {
+        const r = await call("GET", `/api/access/grants?${batch.map((p) => `principal=${enc(p)}`).join("&")}`);
+        const part = parseAccessGrants(ok(r), batch);
+        if (!part) throw new OrgPlaneError(r.status, "malformed_response");
+        parts.push(part);
+      }
+      const merged = mergeAccessGrants(parts);
+      if (!merged) throw new OrgPlaneError(200, "policy_version_changed");
+      return merged;
+    },
     suspend: async (id) => void ok(await call("POST", `/api/principals/${enc(id)}/suspend`)),
     unsuspend: async (id) => void ok(await call("POST", `/api/principals/${enc(id)}/unsuspend`)),
   };

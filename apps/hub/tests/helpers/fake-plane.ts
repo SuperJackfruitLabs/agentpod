@@ -148,6 +148,10 @@ export function createFakePlane(): FakePlane {
       const p = principals.get(id);
       return p ? clone(p) : null;
     },
+    async accessGrants() {
+      // Access grants are Accounts' to publish; a test that needs them installs its own client.
+      throw new Error("the in-memory plane serves no access grants");
+    },
     async listPrincipals(kind) {
       return [...principals.values()].filter((p) => p.kind === kind).map(clone);
     },

@@ -339,6 +339,7 @@ function fakePlane(
     identitiesOf: unexpected,
     getPrincipal: unexpected,
     listPrincipals: unexpected,
+    accessGrants: unexpected,
     unsuspend: unexpected,
     createAgent: async ({ handle, displayName }) => {
       const id = `prn_${hex20()}`;
