@@ -525,6 +525,20 @@ func (c *client) Doctor(ctx context.Context) (DoctorReport, error) {
 	if err != nil {
 		return DoctorReport{}, err
 	}
+	return parseDoctor(out, 0, "")
+}
+
+// doctorAnyExit parses doctor's report whatever the exit code: stk exits non-zero when any check
+// fails, and still writes the JSON report. Unparseable output is an error.
+func (c *client) doctorAnyExit(ctx context.Context) (DoctorReport, error) {
+	r, se, err := c.run(ctx, "doctor", []string{"doctor", "--json"}, nil)
+	if err != nil {
+		return DoctorReport{}, err
+	}
+	return parseDoctor(r.stdout, r.code, se)
+}
+
+func parseDoctor(out []byte, code int, stderr string) (DoctorReport, error) {
 	var d struct {
 		Checks []struct {
 			Name   string `json:"name"`
@@ -539,7 +553,7 @@ func (c *client) Doctor(ctx context.Context) (DoctorReport, error) {
 		} `json:"isolation"`
 	}
 	if json.Unmarshal(out, &d) != nil || d.Isolation.Level == "" {
-		return DoctorReport{}, badOutput("doctor", 0, "")
+		return DoctorReport{}, badOutput("doctor", code, stderr)
 	}
 	rep := DoctorReport{Isolation: Isolation{Level: d.Isolation.Level, Method: d.Isolation.Method, Reasons: d.Isolation.Reasons}}
 	for _, ch := range d.Checks {

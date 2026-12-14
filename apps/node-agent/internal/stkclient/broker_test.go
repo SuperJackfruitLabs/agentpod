@@ -104,3 +104,22 @@ func TestBrokerAccessLoadedReadsTheDoctorAccessLine(t *testing.T) {
 		t.Fatal("no access line counted as loaded")
 	}
 }
+
+// stk's doctor --json exits non-zero when any check fails (credentials, leak check, live probe);
+// only the access line decides whether the broker's access is loaded.
+func TestBrokerAccessLoadedReadsDoctorWhateverItsExit(t *testing.T) {
+	loaded := `{"checks":[{"name":"credentials","ok":false,"detail":"forge: no credential"},{"name":"access","ok":true,"detail":"access: policy version 4, refreshed 3s ago"}],"isolation":{"level":"same-user"}}`
+	c, _ := newBroker(loaded, "1 check failed", 1)
+	if ok, err := c.AccessLoaded(ctx()); err != nil || !ok {
+		t.Fatalf("exit 1 with access healthy = %v, %v", ok, err)
+	}
+	notLoaded := `{"checks":[{"name":"credentials","ok":false,"detail":"forge: no credential"},{"name":"access","ok":false,"detail":"access: not loaded"}],"isolation":{"level":"same-user"}}`
+	c, _ = newBroker(notLoaded, "2 checks failed", 1)
+	if ok, err := c.AccessLoaded(ctx()); err != nil || ok {
+		t.Fatalf("exit 1 with access not loaded = %v, %v", ok, err)
+	}
+	c, _ = newBroker("doctor crashed", "boom", 1)
+	if _, err := c.AccessLoaded(ctx()); err == nil {
+		t.Fatal("unparseable doctor output accepted")
+	}
+}

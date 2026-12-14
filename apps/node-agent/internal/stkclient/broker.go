@@ -10,7 +10,8 @@ import (
 
 // BrokerClient is the part of stk a node needs to keep one agent's slot in the node's single
 // broker. The broker is reached through a command prefix the operator registered (typically
-// `sudo -n -u <broker user> env STK_HOME=... stk`), not through a binary path.
+// `sudo -n -u <broker user> /usr/local/sbin/stk-node-broker`, a fixed wrapper), not through a
+// binary path.
 type BrokerClient interface {
 	HandoverKey(ctx context.Context) (string, error)
 	// HandoverOpenFor stores the sealed envelope in the principal's own slot for service. The
@@ -85,9 +86,11 @@ func (c *client) ForgetFor(ctx context.Context, service, principal string) error
 }
 
 // AccessLoaded: stk doctor prints one `access:` line, healthy as "access: policy version N,
-// refreshed ...". No such line, or one that is not ok, means not loaded.
+// refreshed ...". No such line, or one that is not ok, means not loaded. Doctor exits non-zero
+// when any check fails (credentials, leak check, live probe), so its report is read whatever the
+// exit: only the access line decides. Output that is not a doctor report is still an error.
 func (c *client) AccessLoaded(ctx context.Context) (bool, error) {
-	rep, err := c.Doctor(ctx)
+	rep, err := c.doctorAnyExit(ctx)
 	if err != nil {
 		return false, err
 	}
