@@ -11,7 +11,7 @@ const station = { id: "stn_1", nodeId: "n" } as never;
 describe("verify answer: login", () => {
   test("a node-broker ok with no login is verified, with the note", async () => {
     const a = await askVerify(deps({ ok: true, isolation: "same-user", reason: "slot-accepted-access-loaded" }), row, nodeBroker);
-    expect(a).toEqual({ kind: "ok", isolation: "same-user", note: "node-broker: slot accepted, access loaded; login checked at mint" });
+    expect(a).toEqual({ kind: "ok", isolation: "same-user", note: "node-broker: slot accepted, access loaded; minted for the account by name (identity fixed by construction)" });
   });
   test("a node-broker ok with a mismatched login is wrong-identity", async () => {
     const a = await askVerify(deps({ ok: true, login: "someone-else", isolation: "same-user" }), row, nodeBroker);

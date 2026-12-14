@@ -137,12 +137,17 @@ export async function askVerify(deps: ForgeApiDeps, row: Grant, station: Pick<De
     return { kind: "inconclusive", reason: `verify inconclusive: ${text}` };
   }
   // A node broker verifies what its node can see: the slot was accepted and the broker's access is
-  // loaded. It makes no read as the principal, so it names no login. The identity is checked
-  // hub-side instead: the provider's `checkToken` reads GET /user with the token and returns its
-  // login (forgejo.ts; called from grant-rotate.ts). A login the node does name must still match,
-  // and a station grant keeps the strict check below.
+  // loaded. It makes no read as the principal, so it names no login. The identity is fixed by
+  // construction instead: the token is minted for the grant's account by name (the forge admin's
+  // per-user token endpoint, forge/agent-account.ts). The provider's `checkToken` (GET /user with
+  // the token) runs only on a rotation (grant-rotate.ts), not on every mint. A login the node does
+  // name must still match, and a station grant keeps the strict check below.
   if (station.nodeBroker && r.login === undefined) {
-    return { kind: "ok", isolation: r.isolation, note: "node-broker: slot accepted, access loaded; login checked at mint" };
+    return {
+      kind: "ok",
+      isolation: r.isolation,
+      note: "node-broker: slot accepted, access loaded; minted for the account by name (identity fixed by construction)",
+    };
   }
   if (!r.login || r.login.toLowerCase() !== expectLogin.toLowerCase()) {
     return {
