@@ -20,6 +20,13 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   The gate sweep closes each one once, with the `settled_elsewhere` outcome and a line saying it
   is answered in the board's new room now.
 
+### Changed
+
+- Treaty pins move to 0.0.30 (`treaty-contracts`, `-cloudevents`, `-ecosystem-identity`, `-matrix-events`;
+  `treaty.json` stops consuming `superbench.consumer-bindings`, which that release's registry drops). The hub's
+  organization-plane client can read the workspace's access grants (`GET /api/access/grants`, 200 principals a
+  request, every answer held to treaty's contract); nothing uses it yet.
+
 ## v0.1.142 — 2026-12-10
 
 ### Fixed
