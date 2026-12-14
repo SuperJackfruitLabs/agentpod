@@ -39,11 +39,18 @@ export type SyncPlan = {
     addRepos: string[];
     removeRepos: string[];
     setIncludesAll?: false;
+    /** The team exists with another permission: set it back. */
+    setPermission?: "write" | "read";
   }[];
   legacy: { team: string; agentMembers: string[]; otherMembers: string[]; action: "delete" | "remove-agent-members" }[];
   secretsReadableByPRs: { repo: string; names: string[] }[];
   /** Active principals with forge grants but no forge account. */
   unmapped: string[];
+  /**
+   * Protected accounts found inside a derived team. The planner never moves them, but changing the
+   * team's repos changes what they can reach, so the applier must refuse while this is non-empty.
+   */
+  conflicts: { team: string; account: string; reason: "protected-account-in-derived-team" }[];
 };
 
 const READ_VERBS: AccessVerb[] = ["read", "comment", "propose"];
@@ -109,13 +116,15 @@ function teamPlan(
     removeRepos: sorted([...haveRepos].filter(([k]) => !wantR.has(k)).map(([, r]) => r)),
   };
   if (existing?.includesAll) entry.setIncludesAll = false;
+  if (existing && existing.permission !== permission) entry.setPermission = permission;
   const empty =
     !entry.create &&
     !entry.addMembers.length &&
     !entry.removeMembers.length &&
     !entry.addRepos.length &&
     !entry.removeRepos.length &&
-    entry.setIncludesAll === undefined;
+    entry.setIncludesAll === undefined &&
+    entry.setPermission === undefined;
   return empty ? null : entry;
 }
 
@@ -132,7 +141,10 @@ export function planForgeSync(
   const readMembers: string[] = [];
   const proposeMembers: string[] = [];
   const unmapped: string[] = [];
-  const agentAccounts = new Set<string>();
+  // Every principal the grants document lists counts as an agent, whatever its status, so a
+  // suspended one is still taken out of legacy teams. A principal absent from the document
+  // entirely cannot be recognised.
+  const agentAccounts = new Set(grants.principals.flatMap((p) => (p.accounts.forge ? [lc(p.accounts.forge)] : [])));
   for (const p of active) {
     const account = p.accounts.forge;
     const x = expandForgeAccess(p, state.repos, opts.system, opts.now);
@@ -141,7 +153,6 @@ export function planForgeSync(
       if (anyGrant) unmapped.push(p.principal);
       continue;
     }
-    agentAccounts.add(lc(account));
     x.read.forEach((r) => readRepos.add(r));
     x.propose.forEach((r) => proposeRepos.add(r));
     if (x.read.length) readMembers.push(account);
@@ -172,5 +183,13 @@ export function planForgeSync(
     .map((s) => ({ repo: s.repo, names: sorted(s.names) }))
     .toSorted((a, b) => byLower(a.repo, b.repo));
 
-  return { teams, legacy, secretsReadableByPRs, unmapped: sorted(unmapped) };
+  const conflicts: SyncPlan["conflicts"] = [];
+  for (const name of ["agents", "agents-read"]) {
+    for (const m of find(name)?.members ?? []) {
+      if (protectedSet.has(lc(m))) conflicts.push({ team: name, account: m, reason: "protected-account-in-derived-team" });
+    }
+  }
+  conflicts.sort((a, b) => byLower(a.team, b.team) || byLower(a.account, b.account));
+
+  return { teams, legacy, secretsReadableByPRs, unmapped: sorted(unmapped), conflicts };
 }

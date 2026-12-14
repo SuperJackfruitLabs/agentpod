@@ -111,9 +111,9 @@ describe("planForgeSync", () => {
 
   test("an active principal with forge grants but no forge account is unmapped", () => {
     const stray = person("zed-1", [grant("acme/app-01", ["read"])], { accounts: {} });
-    const mapped = person("amy-1", [grant("acme/app-01", ["read"])], { accounts: {} });
+    const second = person("amy-1", [grant("acme/app-01", ["read"])], { accounts: {} });
     const none = person("no-grants", [], { accounts: {} });
-    const plan = planForgeSync(grants(stray, mapped, none), state(), OPTS);
+    const plan = planForgeSync(grants(stray, second, none), state(), OPTS);
     expect(plan.unmapped).toEqual(["amy-1", "zed-1"]);
   });
 
@@ -143,6 +143,49 @@ describe("planForgeSync", () => {
     expect(agents.create).toBe(false);
     expect(agents.removeMembers).toEqual(["gone-1"]);
     expect(agents.addMembers).toEqual(["coder-1", "suite-bot"]);
+    expect(plan.conflicts).toEqual([{ team: "agents", account: "renovate-bot", reason: "protected-account-in-derived-team" }]);
+  });
+
+  test("a suspended agent in a legacy team is removed with the rest; a team of agents only is deleted", () => {
+    const gone = person("gone-1", [], { status: "suspended" });
+    const st = state({
+      teams: [
+        { id: 2, name: "mixed", permission: "write", includesAll: false, members: ["gone-1", "rakeshgangwar"], repos: [] },
+        { id: 3, name: "pair", permission: "write", includesAll: false, members: ["coder-1", "gone-1"], repos: [] },
+      ],
+    });
+    const plan = planForgeSync(grants(coder, gone), st, OPTS);
+    expect(plan.legacy).toEqual([
+      { team: "mixed", agentMembers: ["gone-1"], otherMembers: ["rakeshgangwar"], action: "remove-agent-members" },
+      { team: "pair", agentMembers: ["coder-1", "gone-1"], otherMembers: [], action: "delete" },
+    ]);
+  });
+
+  test("the shared identity is listed for removal from a legacy team that also has a non-agent member", () => {
+    const st = state({
+      teams: [{ id: 2, name: "mixed", permission: "write", includesAll: false, members: ["suite-bot", "someone-else"], repos: [] }],
+    });
+    expect(planForgeSync(grants(coder), st, OPTS).legacy).toEqual([
+      { team: "mixed", agentMembers: ["suite-bot"], otherMembers: ["someone-else"], action: "remove-agent-members" },
+    ]);
+  });
+
+  test("permission drift on a derived team is set back; a matching permission adds nothing", () => {
+    const g = grants(reader, coder);
+    const first = planForgeSync(g, state(), OPTS);
+    const mk = (perm: Record<string, "read" | "write">) =>
+      first.teams.map((t, i) => ({
+        id: i + 10,
+        name: t.name,
+        permission: perm[t.name] ?? t.permission,
+        includesAll: false,
+        members: t.addMembers,
+        repos: t.addRepos,
+      }));
+    const drift = planForgeSync(g, state({ teams: mk({ "agents-read": "write", agents: "read" }) }), OPTS);
+    expect(team(drift, "agents-read").setPermission).toBe("read");
+    expect(team(drift, "agents").setPermission).toBe("write");
+    expect(planForgeSync(g, state({ teams: mk({}) }), OPTS).teams).toEqual([]);
   });
 
   test("idempotence: planning against a state that already matches is empty", () => {
@@ -157,7 +200,7 @@ describe("planForgeSync", () => {
       repos: t.addRepos,
     }));
     const second = planForgeSync(g, state({ teams }), OPTS);
-    expect(second).toEqual({ teams: [], legacy: [], secretsReadableByPRs: [], unmapped: [] });
+    expect(second).toEqual({ teams: [], legacy: [], secretsReadableByPRs: [], unmapped: [], conflicts: [] });
   });
 
   test("the forge's spelling is kept and compared case-insensitively", () => {
