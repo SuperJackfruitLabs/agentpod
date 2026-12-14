@@ -83,7 +83,9 @@ jobs:
           if (pin.schema !== 1 || pin.repository !== 'SuperJackfruitLabs/salaam' || !['managed-http-mcp', 'managed-station-mcp'].includes(pin.scope) || !/^[a-f0-9]{40}$/.test(pin.revision)) throw Error('Invalid reviewed Salaam companion pin');
           appendFileSync(process.env.GITHUB_OUTPUT, `revision=${pin.revision}\n`);
           JS
-          printf '/.salaam-conformance/\n/.ci-evidence/\n' >> .git/info/exclude
+          # The proof fingerprints AgentPod's uncommitted files (salaam-node-e2e.ts sourceEvidence).
+          # On the forge, pnpm keeps its store in the checkout (.pnpm-store), which is not source.
+          printf '/.salaam-conformance/\n/.ci-evidence/\n/.pnpm-store/\n' >> .git/info/exclude
       # Salaam is public on GitHub. Fetched by URL, not with actions/checkout, so the same step
       # works on the forge, whose checkout would look for the repository on the forge itself.
       - name: Checkout the exact Salaam source under test
