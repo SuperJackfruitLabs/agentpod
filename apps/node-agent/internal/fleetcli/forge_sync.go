@@ -21,6 +21,8 @@ type ForgeSyncPlan struct {
 	} `json:"teams"`
 	Legacy []struct {
 		Team         string   `json:"team"`
+		Permission   string   `json:"permission"`
+		Repos        []string `json:"repos"`
 		AgentMembers []string `json:"agentMembers"`
 		OtherMembers []string `json:"otherMembers"`
 		Action       string   `json:"action"`
@@ -43,9 +45,21 @@ func list(w io.Writer, label string, items []string, sign string) {
 	}
 }
 
+// reach says what a legacy team grants: its permission on its repositories.
+func reach(permission string, repos []string) string {
+	if permission == "" {
+		permission = "access"
+	}
+	if len(repos) == 0 {
+		return permission + " on no repositories"
+	}
+	return permission + " on " + strings.Join(repos, ", ")
+}
+
 // PrintForgeSyncPlan prints the plan readably, then the hash and how to apply it.
 func PrintForgeSyncPlan(w io.Writer, p ForgeSyncPlan, hash string) {
-	empty := len(p.Teams) == 0 && len(p.Legacy) == 0
+	// Conflicts alone are not a match: the hub refuses to apply until they are resolved.
+	empty := len(p.Teams) == 0 && len(p.Legacy) == 0 && len(p.Conflicts) == 0
 	if empty {
 		fmt.Fprintln(w, "Derived teams: the forge already matches the access grants.")
 	} else {
@@ -72,9 +86,9 @@ func PrintForgeSyncPlan(w io.Writer, p ForgeSyncPlan, hash string) {
 		fmt.Fprintln(w, "Legacy teams:")
 		for _, l := range p.Legacy {
 			if l.Action == "delete" {
-				fmt.Fprintf(w, "  delete %s (agent members only: %s)\n", l.Team, strings.Join(l.AgentMembers, ", "))
+				fmt.Fprintf(w, "  delete %s (agent members only: %s; it gives %s)\n", l.Team, strings.Join(l.AgentMembers, ", "), reach(l.Permission, l.Repos))
 			} else {
-				fmt.Fprintf(w, "  remove agents from %s: %s (kept: %s)\n", l.Team, strings.Join(l.AgentMembers, ", "), strings.Join(l.OtherMembers, ", "))
+				fmt.Fprintf(w, "  remove agents from %s: %s (kept: %s; they lose %s)\n", l.Team, strings.Join(l.AgentMembers, ", "), strings.Join(l.OtherMembers, ", "), reach(l.Permission, l.Repos))
 			}
 		}
 	}
