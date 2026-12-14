@@ -1,0 +1,230 @@
+import { describe, expect, test } from "bun:test";
+import type { AccessGrants, PrincipalAccess } from "../../auth/org-plane/access-grants";
+import { expandForgeAccess, planForgeSync, type ForgeState } from "./plan";
+
+const NOW = new Date("2026-12-14T00:00:00Z");
+const OPTS = { system: "forge" as const, sharedIdentity: "suite-bot", protectedAccounts: ["rakeshgangwar", "renovate-bot"], now: NOW };
+
+const open = Array.from({ length: 31 }, (_, i) => `acme/app-${String(i + 1).padStart(2, "0")}`);
+const REPOS = [
+  ...open.map((name) => ({ name, closed: false })),
+  { name: "acme/workspace", closed: true },
+  { name: "acme/estate", closed: true },
+];
+
+const person = (principal: string, grants: PrincipalAccess["grants"], over: Partial<PrincipalAccess> = {}): PrincipalAccess => ({
+  principal,
+  status: "active",
+  accounts: { forge: principal },
+  grants,
+  ...over,
+});
+const grant = (resource: string, verbs: PrincipalAccess["grants"][number]["verbs"], over = {}) => ({
+  system: "forge",
+  resource,
+  verbs,
+  expiresAt: null,
+  source: "test",
+  ...over,
+});
+const grants = (...principals: PrincipalAccess[]): AccessGrants => ({ policyVersion: 1, generatedAt: NOW.toISOString(), principals });
+const state = (over: Partial<ForgeState> = {}): ForgeState => ({ org: "acme", repos: REPOS, teams: [], secrets: [], ...over });
+
+const coder = person("coder-1", [
+  ...open.slice(0, 6).map((r) => grant(r, ["propose"])),
+  grant("acme/workspace", ["propose"]),
+]);
+const reader = person("reader-1", [grant("acme/*", ["read"]), grant("acme/workspace", ["read"])]);
+
+const team = (plan: ReturnType<typeof planForgeSync>, name: string) => {
+  const t = plan.teams.find((x) => x.name === name);
+  if (!t) throw new Error(`no ${name} entry in the plan`);
+  return t;
+};
+const expandWith = (verbs: PrincipalAccess["grants"][number]["verbs"]) =>
+  expandForgeAccess(person("x", [grant("acme/app-01", verbs)]), REPOS, "forge", NOW);
+
+describe("expandForgeAccess", () => {
+  test("seed shape: 32 read, 7 propose, exact reaches a closed repo, estate stays out", () => {
+    const r = expandForgeAccess(reader, REPOS, "forge", NOW);
+    expect(r.read).toHaveLength(32);
+    expect(r.read).toContain("acme/workspace");
+    expect(r.read).not.toContain("acme/estate");
+    expect(r.propose).toEqual([]);
+    const c = expandForgeAccess(coder, REPOS, "forge", NOW);
+    expect(c.propose).toHaveLength(7);
+    expect(c.read).toEqual(c.propose);
+  });
+
+  test("a wildcard never reaches a closed repo", () => {
+    const p = person("coder-1", [grant("acme/*", ["propose"])]);
+    const r = expandForgeAccess(p, REPOS, "forge", NOW);
+    expect(r.propose).toHaveLength(31);
+    expect(r.propose).not.toContain("acme/workspace");
+  });
+
+  test("verbs nest: comment and propose imply read; publish and admin imply nothing", () => {
+    expect(expandWith(["comment"])).toEqual({ read: ["acme/app-01"], propose: [] });
+    expect(expandWith(["propose"])).toEqual({ read: ["acme/app-01"], propose: ["acme/app-01"] });
+    expect(expandWith(["publish", "admin"])).toEqual({ read: [], propose: [] });
+  });
+
+  test("matching is case-insensitive; expired and other-system grants do not count", () => {
+    const p = person("x", [
+      grant("ACME/App-01", ["read"]),
+      grant("acme/app-02", ["read"], { expiresAt: NOW.toISOString() }),
+      grant("acme/app-03", ["read"], { expiresAt: "2026-12-15T00:00:00Z" }),
+      grant("acme/app-04", ["read"], { system: "matrix" }),
+    ]);
+    expect(expandForgeAccess(p, REPOS, "forge", NOW).read).toEqual(["acme/app-01", "acme/app-03"]);
+  });
+
+  test("a suspended principal holds nothing", () => {
+    expect(expandForgeAccess(person("x", [grant("acme/*", ["propose"])], { status: "suspended" }), REPOS, "forge", NOW)).toEqual({
+      read: [],
+      propose: [],
+    });
+  });
+});
+
+describe("planForgeSync", () => {
+  test("from nothing: creates both derived teams with sorted members and repos", () => {
+    const plan = planForgeSync(grants(reader, coder), state(), OPTS);
+    const agents = team(plan, "agents");
+    const read = team(plan, "agents-read");
+    expect(agents).toMatchObject({ permission: "write", create: true, addMembers: ["coder-1", "suite-bot"], removeMembers: [] });
+    expect(agents.addRepos).toHaveLength(7);
+    expect(read).toMatchObject({ permission: "read", create: true, addMembers: ["coder-1", "reader-1"] });
+    expect(read.addRepos).toHaveLength(32);
+    expect(read.addRepos).not.toContain("acme/estate");
+    expect(read.addRepos).toEqual(read.addRepos.toSorted());
+    expect(plan.legacy).toEqual([]);
+    expect(plan.unmapped).toEqual([]);
+  });
+
+  test("a suspended principal is dropped", () => {
+    const plan = planForgeSync(grants(person("coder-1", [grant("acme/app-01", ["propose"])], { status: "suspended" })), state(), OPTS);
+    const agents = team(plan, "agents");
+    expect(agents.addMembers).toEqual([]);
+    expect(agents.addRepos).toEqual([]);
+  });
+
+  test("an active principal with forge grants but no forge account is unmapped", () => {
+    const stray = person("zed-1", [grant("acme/app-01", ["read"])], { accounts: {} });
+    const mapped = person("amy-1", [grant("acme/app-01", ["read"])], { accounts: {} });
+    const none = person("no-grants", [], { accounts: {} });
+    const plan = planForgeSync(grants(stray, mapped, none), state(), OPTS);
+    expect(plan.unmapped).toEqual(["amy-1", "zed-1"]);
+  });
+
+  test("renovate-bot in a legacy team: remove-agent-members, never delete, and never touched elsewhere", () => {
+    const st = state({
+      teams: [
+        { id: 1, name: "Owners", permission: "owner", includesAll: true, members: ["rakeshgangwar"], repos: [] },
+        { id: 2, name: "suite-writers", permission: "write", includesAll: false, members: ["coder-1", "renovate-bot"], repos: [] },
+        { id: 3, name: "old-agents", permission: "write", includesAll: false, members: ["coder-1", "suite-bot"], repos: [] },
+        { id: 4, name: "humans", permission: "read", includesAll: false, members: ["rakeshgangwar"], repos: [] },
+        {
+          id: 5,
+          name: "agents",
+          permission: "write",
+          includesAll: false,
+          members: ["renovate-bot", "gone-1"],
+          repos: [],
+        },
+      ],
+    });
+    const plan = planForgeSync(grants(coder), st, OPTS);
+    expect(plan.legacy).toEqual([
+      { team: "old-agents", agentMembers: ["coder-1", "suite-bot"], otherMembers: [], action: "delete" },
+      { team: "suite-writers", agentMembers: ["coder-1"], otherMembers: ["renovate-bot"], action: "remove-agent-members" },
+    ]);
+    const agents = team(plan, "agents");
+    expect(agents.create).toBe(false);
+    expect(agents.removeMembers).toEqual(["gone-1"]);
+    expect(agents.addMembers).toEqual(["coder-1", "suite-bot"]);
+  });
+
+  test("idempotence: planning against a state that already matches is empty", () => {
+    const g = grants(reader, coder);
+    const first = planForgeSync(g, state(), OPTS);
+    const teams = first.teams.map((t, i) => ({
+      id: i + 10,
+      name: t.name,
+      permission: t.permission,
+      includesAll: false,
+      members: t.addMembers,
+      repos: t.addRepos,
+    }));
+    const second = planForgeSync(g, state({ teams }), OPTS);
+    expect(second).toEqual({ teams: [], legacy: [], secretsReadableByPRs: [], unmapped: [] });
+  });
+
+  test("the forge's spelling is kept and compared case-insensitively", () => {
+    const g = grants(person("Coder-1", [grant("acme/app-01", ["propose"])]));
+    const st = state({
+      repos: [{ name: "Acme/App-01", closed: false }],
+      teams: [
+        { id: 1, name: "agents", permission: "write", includesAll: false, members: ["coder-1", "suite-bot"], repos: ["acme/app-01"] },
+        { id: 2, name: "agents-read", permission: "read", includesAll: false, members: ["coder-1"], repos: ["acme/app-01", "Acme/Old"] },
+      ],
+    });
+    const plan = planForgeSync(g, st, OPTS);
+    expect(plan.teams).toEqual([
+      {
+        name: "agents-read",
+        permission: "read",
+        create: false,
+        addMembers: [],
+        removeMembers: [],
+        addRepos: [],
+        removeRepos: ["Acme/Old"],
+      },
+    ]);
+  });
+
+  test("includesAll: true on an existing agents-read is turned off", () => {
+    const g = grants(reader);
+    const st = state({
+      teams: [
+        { id: 1, name: "agents", permission: "write", includesAll: false, members: [], repos: [] },
+        { id: 2, name: "agents-read", permission: "read", includesAll: true, members: ["reader-1"], repos: expandForgeAccess(reader, REPOS, "forge", NOW).read },
+      ],
+    });
+    const plan = planForgeSync(g, st, OPTS);
+    expect(plan.teams).toEqual([
+      {
+        name: "agents-read",
+        permission: "read",
+        create: false,
+        addMembers: [],
+        removeMembers: [],
+        addRepos: [],
+        removeRepos: [],
+        setIncludesAll: false,
+      },
+    ]);
+  });
+
+  test("shared identity is a member of agents only while it has repos; protected accounts are never moved", () => {
+    const none = planForgeSync(grants(reader), state(), OPTS);
+    expect(team(none, "agents").addMembers).toEqual([]);
+    const prot = planForgeSync(grants(person("coder-1", [grant("acme/app-01", ["propose"])], { accounts: { forge: "renovate-bot" } })), state(), OPTS);
+    expect(team(prot, "agents").addMembers).toEqual(["suite-bot"]);
+  });
+
+  test("repos in agents that hold Actions secrets are listed, names only", () => {
+    const plan = planForgeSync(
+      grants(coder),
+      state({
+        secrets: [
+          { repo: "acme/app-01", names: ["TOKEN_B", "TOKEN_A"] },
+          { repo: "acme/app-30", names: ["TOKEN_C"] },
+          { repo: "acme/app-02", names: [] },
+        ],
+      }),
+      OPTS,
+    );
+    expect(plan.secretsReadableByPRs).toEqual([{ repo: "acme/app-01", names: ["TOKEN_A", "TOKEN_B"] }]);
+  });
+});

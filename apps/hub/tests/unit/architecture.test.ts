@@ -103,6 +103,7 @@ const KNOWN_BACK_EDGES: string[] = [];
 const SERVICE_LAYERS: string[][] = [
   ["audit", "broker", "catalog", "control", "hub", "matrix", "speech"],
   ["forge", "harness-config", "provisioner", "salaam"],
+  ["forge-sync"],
   ["forge-api"],
   ["stations"],
   ["nodes", "skills", "superlibrary"],
