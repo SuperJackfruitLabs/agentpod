@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/SuperJackfruitLabs/treaty/main/schemas/treaty/product-manifest.v1.json",
   "product": "agentpod",
-  "treaty": "0.0.19",
+  "treaty": "0.0.30",
   "produces": [
     "agentpod.harness-permission",
     "agentpod.registered-worker",
@@ -21,7 +21,6 @@
     "accounts.identity-corpus",
     "superbench.local-api",
     "superbench.checkpoint",
-    "superbench.consumer-bindings",
     "superpipeline.run-checkpoint",
     "superpipeline.agent-work",
     "superpipeline.decisions",
