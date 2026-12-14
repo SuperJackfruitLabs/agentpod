@@ -1,0 +1,247 @@
+/**
+ * The forge sync route against a scripted forge: GET plans and writes nothing; POST applies only the
+ * plan whose hash the caller confirms, grants before removals before legacy actions; a read failure
+ * answers 503 with nothing applied; the admin token appears nowhere.
+ */
+process.env.DATABASE_URL =
+  process.env.DATABASE_URL || "postgres://agentpod:agentpod-dev-password@localhost:5434/agentpod";
+process.env.NODE_ENV = "test";
+
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { Hono } from "hono";
+import { and, eq } from "drizzle-orm";
+
+import { db } from "../../src/db/drizzle";
+import { stationAudit } from "../../src/db/schema/audit";
+import { BOOTSTRAP_TENANT_ID } from "../../src/db/schema/tenants";
+import type { AuthUser } from "../../src/auth/middleware";
+import { createForgeSyncRoutes, forgeSyncSettings } from "../../src/routes/forge-sync";
+import { ensurePgMigrations } from "../helpers/pg-migrations";
+import { createTestUser, deleteTestUser } from "../helpers/database";
+
+type SyncPlanView = { teams: { name: string; addMembers: string[] }[]; legacy: unknown[]; secretsReadableByPRs: unknown[] };
+const RUN = crypto.randomUUID().slice(0, 8);
+const ADMIN = `prn_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+const TOKEN = "admin-token-not-a-secret-xyz";
+const CFG = { baseUrl: "https://forge.example.test", adminToken: TOKEN };
+const SETTINGS = forgeSyncSettings({ FORGE_SYNC_ORG: "acme", FORGE_SYNC_SHARED_IDENTITY: "suite-bot", FORGE_SYNC_PROTECTED: "boss" });
+
+type Team = { id: number; name: string; permission: string; includes_all_repositories: boolean; members: string[]; repos: string[] };
+let teams: Team[];
+let calls: string[];
+let failOn: ((method: string, path: string) => number | null) | null;
+let nextId: number;
+
+function resetForge() {
+  teams = [
+    { id: 1, name: "Owners", permission: "owner", includes_all_repositories: true, members: ["boss"], repos: [] },
+    { id: 2, name: "legacy", permission: "write", includes_all_repositories: false, members: ["coder-1"], repos: ["acme/a"] },
+  ];
+  calls = [];
+  failOn = null;
+  nextId = 10;
+}
+
+const teamById = (id: string | undefined): Team => {
+  const t = teams.find((x) => x.id === Number(id));
+  if (!t) throw new Error(`no team ${id}`);
+  return t;
+};
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const page = (url: URL, all: unknown[]) => json(200, url.searchParams.get("page") === "1" ? all : []);
+
+const fetchImpl = async (input: string, init?: RequestInit): Promise<Response> => {
+  const url = new URL(input);
+  const method = init?.method ?? "GET";
+  const path = url.pathname.replace("/api/v1", "");
+  calls.push(`${method} ${path}`);
+  expect(new Headers(init?.headers).get("Authorization")).toBe(`token ${TOKEN}`);
+  const forced = failOn?.(method, path);
+  if (forced) return json(forced, { message: `boom ${TOKEN}` });
+  if (method === "GET") {
+    if (path === "/orgs/acme/repos") return page(url, [{ full_name: "acme/a", topics: [] }, { full_name: "acme/b" }]);
+    if (path === "/repos/acme/b/topics") return json(200, { topics: ["agents-closed"] });
+    if (path === "/orgs/acme/teams") return page(url, teams.map(({ members: _m, repos: _r, ...t }) => t));
+    const m = path.match(/^\/teams\/(\d+)\/(members|repos)$/);
+    if (m) {
+      const t = teamById(m[1]);
+      return page(url, m[2] === "members" ? t.members.map((login) => ({ login })) : t.repos.map((full_name) => ({ full_name })));
+    }
+    if (path.endsWith("/actions/secrets")) return path.includes("acme/a") ? page(url, [{ name: "DEPLOY_KEY" }]) : json(404, {});
+    return json(404, {});
+  }
+  if (method === "POST" && path === "/orgs/acme/teams") {
+    const b = JSON.parse(String(init?.body));
+    expect(b.includes_all_repositories).toBe(false);
+    teams.push({ id: nextId++, name: b.name, permission: b.permission, includes_all_repositories: false, members: [], repos: [] });
+    return json(201, { id: nextId - 1 });
+  }
+  const link = path.match(/^\/teams\/(\d+)\/(members|repos)\/(.+)$/);
+  if (link) {
+    const t = teamById(link[1]);
+    const list = link[2] === "members" ? t.members : t.repos;
+    const item = decodeURIComponent(link[3] ?? "");
+    const next = method === "PUT" ? [...list, item] : list.filter((x) => x !== item);
+    list.splice(0, list.length, ...next);
+  }
+  if (method === "DELETE" && /^\/teams\/\d+$/.test(path)) teams = teams.filter((t) => `/teams/${t.id}` !== path);
+  return new Response(null, { status: 204 });
+};
+
+const grants = {
+  policyVersion: 1,
+  generatedAt: "2026-12-14T00:00:00Z",
+  principals: [
+    {
+      principal: "prn_one",
+      status: "active" as const,
+      accounts: { forge: "coder-1" },
+      grants: [{ system: "forge", resource: "acme/a", verbs: ["propose" as const], expiresAt: null, source: "t" }],
+    },
+  ],
+};
+type Plane = ReturnType<Parameters<typeof createForgeSyncRoutes>[0]["plane"]>;
+const planeStub = (ids: string[], onGrants?: () => void): (() => Plane) => () => ({
+  listPrincipals: async () => ids.map((id) => ({ id, kind: "agent", handle: id, displayName: null, organizationId: null, suspended: false, grant: null })),
+  accessGrants: async () => {
+    onGrants?.();
+    return grants;
+  },
+});
+const plane = planeStub(["prn_one"]);
+
+function app(over: { user?: Partial<AuthUser>; settings?: typeof SETTINGS; forge?: typeof CFG | null; plane?: typeof plane } = {}) {
+  const a = new Hono();
+  a.use("*", async (c, next) => {
+    c.set("user", { authType: "api_key", tenantId: BOOTSTRAP_TENANT_ID, id: ADMIN, workspaceRole: "admin", ...over.user } as AuthUser);
+    await next();
+  });
+  a.route(
+    "/api",
+    createForgeSyncRoutes({
+      forge: over.forge === undefined ? CFG : over.forge,
+      settings: over.settings === undefined ? SETTINGS : over.settings,
+      plane: over.plane ?? plane,
+      fetchImpl,
+      now: () => new Date("2026-12-14T00:00:00Z"),
+    }),
+  );
+  return a;
+}
+const mutations = () => calls.filter((c) => !c.startsWith("GET "));
+const post = (a: Hono, body: unknown) =>
+  a.request("/api/forge/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+beforeAll(async () => {
+  await ensurePgMigrations();
+  await createTestUser({ id: ADMIN, email: `${ADMIN}@example.com`, name: `FS admin ${RUN}` });
+});
+beforeEach(resetForge);
+afterAll(async () => {
+  await db.delete(stationAudit).where(and(eq(stationAudit.userId, ADMIN), eq(stationAudit.stationKey, "forge-sync")));
+  await deleteTestUser(ADMIN);
+});
+
+describe("GET /api/forge/sync", () => {
+  test("returns the plan and its hash, and writes nothing", async () => {
+    const res = await app().request("/api/forge/sync");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { plan: SyncPlanView; hash: string };
+    expect(body.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.plan.teams.map((t: { name: string }) => t.name)).toEqual(["agents", "agents-read"]);
+    expect(body.plan.teams[0]?.addMembers).toEqual(["coder-1", "suite-bot"]);
+    expect(body.plan.legacy).toEqual([{ team: "legacy", agentMembers: ["coder-1"], otherMembers: [], action: "delete" }]);
+    expect(body.plan.secretsReadableByPRs).toEqual([{ repo: "acme/a", names: ["DEPLOY_KEY"] }]);
+    expect(mutations()).toEqual([]);
+    expect(JSON.stringify(body)).not.toContain(TOKEN);
+  });
+
+  test("a forge failure mid-read answers 503, nothing applied, no token", async () => {
+    failOn = (_m, p) => (p === "/teams/2/members" ? 500 : null);
+    const res = await app().request("/api/forge/sync");
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain(TOKEN);
+    expect(mutations()).toEqual([]);
+  });
+
+  test("503 forge-sync-not-configured without settings or forge; 403 for a member", async () => {
+    expect((await app({ settings: null }).request("/api/forge/sync")).status).toBe(503);
+    const r = await app({ forge: null }).request("/api/forge/sync");
+    expect(r.status).toBe(503);
+    expect(((await r.json()) as { error: string }).error).toBe("forge-sync-not-configured");
+    expect((await app({ user: { workspaceRole: "member" } }).request("/api/forge/sync")).status).toBe(403);
+    expect(forgeSyncSettings({ FORGE_SYNC_ORG: "acme" })).toBeNull();
+  });
+
+  test("with no agents the grants call is skipped and the plan is the legacy cleanup only", async () => {
+    let asked = 0;
+    const res = await app({ plane: planeStub([], () => asked++) }).request("/api/forge/sync");
+    expect(res.status).toBe(200);
+    expect(asked).toBe(0);
+  });
+});
+
+describe("POST /api/forge/sync", () => {
+  test("a stale hash is 409 plan-changed and calls nothing", async () => {
+    const res = await post(app(), { confirm: "0".repeat(64) });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toBe("plan-changed");
+    expect(mutations()).toEqual([]);
+  });
+
+  test("a plan with conflicts is 409 conflicts and calls nothing", async () => {
+    teams.push({ id: 5, name: "agents", permission: "write", includes_all_repositories: false, members: ["boss"], repos: [] });
+    const a = app();
+    const { hash } = (await (await a.request("/api/forge/sync")).json()) as { hash: string };
+    const res = await post(a, { confirm: hash });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toBe("conflicts");
+    expect(mutations()).toEqual([]);
+  });
+
+  test("applies grants, then removals, then legacy actions, and audits each change", async () => {
+    // an existing agents team with a stale member and repo gives removals something to do
+    teams.push({ id: 5, name: "agents", permission: "write", includes_all_repositories: false, members: ["old-bot"], repos: ["acme/zzz"] });
+    const a = app();
+    const { hash } = (await (await a.request("/api/forge/sync")).json()) as { hash: string };
+    calls = [];
+    const res = await post(a, { confirm: hash });
+    const text = await res.text();
+    expect(res.status).toBe(200);
+    expect(text).not.toContain(TOKEN);
+    const m = mutations();
+    const idx = (re: RegExp) => m.findIndex((c) => re.test(c));
+    const last = (re: RegExp) => m.map((c) => re.test(c)).lastIndexOf(true);
+    expect(m[0]).toBe("POST /orgs/acme/teams"); // agents-read is created first
+    expect(last(/^(POST|PUT)/)).toBeLessThan(idx(/^DELETE \/teams\/5\/repos/));
+    expect(idx(/^DELETE \/teams\/5\/repos/)).toBeLessThan(idx(/^DELETE \/teams\/5\/members/));
+    expect(last(/^DELETE \/teams\/5\//)).toBeLessThan(idx(/^DELETE \/teams\/2$/));
+    expect(m[m.length - 1]).toBe("DELETE /teams/2");
+    const rows = await db.select().from(stationAudit).where(and(eq(stationAudit.userId, ADMIN), eq(stationAudit.stationKey, "forge-sync")));
+    expect(rows.length).toBe(m.length);
+    expect(rows.every((r) => r.result === "ok" && (r.paramsSummary as { system?: string }).system === "forge-sync")).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain(TOKEN);
+    // the forge now matches: the plan is empty
+    const again = (await (await a.request("/api/forge/sync")).json()) as { plan: { teams: unknown[]; legacy: unknown[] } };
+    expect(again.plan.teams).toEqual([]);
+    expect(again.plan.legacy).toEqual([]);
+  });
+
+  test("stops at the first failed call and reports what was applied", async () => {
+    const a = app();
+    const { hash } = (await (await a.request("/api/forge/sync")).json()) as { hash: string };
+    calls = [];
+    failOn = (m, p) => (m === "PUT" && p.includes("/members/") ? 500 : null);
+    const res = await post(a, { confirm: hash });
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { applied: string[]; failed: string };
+    expect(body.applied.every((x) => x.startsWith("create team"))).toBe(true);
+    expect(body.failed).toMatch(/^add member/);
+    expect(JSON.stringify(body)).not.toContain(TOKEN);
+    expect(mutations().filter((c) => c.startsWith("DELETE"))).toEqual([]);
+  });
+
+  test("a body without a hash is 400", async () => {
+    expect((await post(app(), {})).status).toBe(400);
+  });
+});

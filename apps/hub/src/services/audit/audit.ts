@@ -84,6 +84,8 @@ export const SAFE_PARAM_KEYS: ReadonlySet<string> = new Set<string>([
   "generation",
   "username",
   "outcome",
+  // forge sync (routes/forge-sync.ts): the system name; the change itself rides in `action`.
+  "system",
   // agent approval rules (routes/agent-approval-rules.ts): ids and the scope only.
   "ruleId",
   "scope",

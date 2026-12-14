@@ -63,12 +63,12 @@ export interface MintedToken {
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
-interface CallResult {
+export interface CallResult {
   status: number;
   body: unknown;
 }
 
-async function call(
+export async function call(
   cfg: ForgeConfig,
   method: string,
   path: string,

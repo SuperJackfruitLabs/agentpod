@@ -64,6 +64,8 @@ import { checkpointCurrentRoutes } from './routes/checkpoint-current.ts';
 import { stationMatrixCredentialRoutesFor } from './routes/station-matrix-credential.ts';
 import { createStationGitIdentityRoutes } from './routes/station-git-identity.ts';
 import { createStationForgeApiRoutes } from './routes/station-forge-api.ts';
+import { createForgeSyncRoutes, forgeSyncSettings } from './routes/forge-sync.ts';
+import { orgPlaneClient } from './auth/org-plane/client.ts';
 import { createAgentApprovalRuleRoutes } from './routes/agent-approval-rules.ts';
 import { createMcpProxyRoutes } from './routes/mcp-proxy.ts';
 import { configureGitAuthorSync } from './services/forge/index.ts';
@@ -349,6 +351,8 @@ const app = new Hono()
    * the route itself demands the operator seat AND the control pair on every mutation.
    */
   .route('/api', createStationForgeApiRoutes({ forge: forgeConfig }))
+  /** The forge fence from the plane's access grants: GET checks, POST applies a confirmed plan. */
+  .route('/api', createForgeSyncRoutes({ forge: forgeConfig, settings: forgeSyncSettings(process.env), plane: orgPlaneClient }))
   .route('/api', createAgentApprovalRuleRoutes())
   .route('/api', nodePostureRoutes)                        // POST /api/nodes/:id/posture/scan
   .route('/public', runtimeCallbackRoutes)                 // POST /public/runtimes/:id/state
