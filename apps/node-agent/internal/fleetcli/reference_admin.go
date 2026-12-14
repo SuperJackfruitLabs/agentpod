@@ -475,6 +475,34 @@ var adminCommands = []clidoc.Command{
 		Example:  "fleet principals revoke-credential svc_123",
 	},
 	{
+		Path: "forge", Group: "Administration",
+		Summary:  "The forge's access fence, planned from the organization plane's grants.",
+		Synopsis: "fleet forge sync [--apply --confirm HASH] [--json]",
+		Help:     ForgeUsage,
+		Detail: "The hub reads which repositories each agent may read or propose on, plans the `agents` and `agents-read` " +
+			"teams on the forge, and applies a plan only when its hash is confirmed. Configure the hub with " +
+			"`FORGE_SYNC_ORG`, `FORGE_SYNC_SHARED_IDENTITY` and `FORGE_SYNC_PROTECTED`; protected accounts should " +
+			"include every human or bot account in the organization other than `Owners` members.",
+		Dispatch: []clidoc.Dispatch{{Func: "fleetForge", Tag: "args[0]"}},
+		Auth:     needsAdmin,
+		Exit:     "0 on success; 1 when the hub refuses; with no verb, prints the usage and exits 2.",
+		Example:  "fleet forge sync",
+	},
+	{
+		Path: "forge sync", Summary: "Check the forge fence, or apply a checked plan.",
+		Synopsis: "fleet forge sync [--apply --confirm HASH] [--json]",
+		Detail: "A check never writes: it prints the derived teams to create or change, legacy teams to delete or empty of " +
+			"agents, conflicts, Actions secrets readable by pull-request workflows, agents without a forge account, and the plan " +
+			"hash. `--apply --confirm HASH` applies that plan; the hub recomputes it and refuses on any difference.",
+		Handlers: []string{"fleetForgeSync"},
+		Flags: []clidoc.Flag{
+			{Name: "apply"},
+			{Name: "confirm", Arg: "HASH"},
+			{Name: "json"},
+		},
+		Example: "fleet forge sync --apply --confirm 3f2c…",
+	},
+	{
 		Path: "grants", Group: "Administration",
 		Summary:  "Dispatch authority, as a document (older hubs).",
 		Synopsis: "fleet grants <list|show|set|rm> ...",

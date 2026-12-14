@@ -328,3 +328,12 @@ Push access is granted per station and never by adopting one: most stations
 never touch git, and a forge key for every station is an account nobody uses
 and a key nobody revokes. The keypair is generated ON THE NODE and the private
 half never leaves it — grant-push asks for the public half and registers that.`
+
+const ForgeUsage = `usage:
+  fleet forge sync [--json]
+  fleet forge sync --apply --confirm HASH [--json]
+
+sync plans the forge's coarse fence (the agents and agents-read teams) from the
+organization plane's access grants. With no flags it only checks: it prints the
+change and a plan hash. --apply --confirm HASH applies the plan with that hash;
+the hub refuses if the forge or the grants changed since the check.`

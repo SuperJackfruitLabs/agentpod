@@ -35,6 +35,7 @@ Usage: fleet <verb> [flags]
   fleet bridge …             The board roster: which agent claims from which board.
   fleet bench …              Bench stages: a board's checkpoint work on a SuperBench host, set up from the hub.
   fleet principals …         Identities, service principals and their credentials.
+  fleet forge …              The forge's access fence, planned from the organization plane's grants.
   fleet grants …             Dispatch authority, as a document (older hubs).
   fleet users …              People: list, show, ban, unban, role (older hubs).
 
@@ -103,6 +104,7 @@ Usage: fleet <verb> [flags]
   fleet bridge …             The board roster: which agent claims from which board.
   fleet bench …              Bench stages: a board's checkpoint work on a SuperBench host, set up from the hub.
   fleet principals …         Identities, service principals and their credentials.
+  fleet forge …              The forge's access fence, planned from the organization plane's grants.
   fleet grants …             Dispatch authority, as a document (older hubs).
   fleet users …              People: list, show, ban, unban, role (older hubs).
 
@@ -171,6 +173,7 @@ Usage: fleet <verb> [flags]
   fleet bridge …             The board roster: which agent claims from which board.
   fleet bench …              Bench stages: a board's checkpoint work on a SuperBench host, set up from the hub.
   fleet principals …         Identities, service principals and their credentials.
+  fleet forge …              The forge's access fence, planned from the organization plane's grants.
   fleet grants …             Dispatch authority, as a document (older hubs).
   fleet users …              People: list, show, ban, unban, role (older hubs).
 
@@ -239,6 +242,7 @@ Usage: fleet <verb> [flags]
   fleet bridge …             The board roster: which agent claims from which board.
   fleet bench …              Bench stages: a board's checkpoint work on a SuperBench host, set up from the hub.
   fleet principals …         Identities, service principals and their credentials.
+  fleet forge …              The forge's access fence, planned from the organization plane's grants.
   fleet grants …             Dispatch authority, as a document (older hubs).
   fleet users …              People: list, show, ban, unban, role (older hubs).
 
@@ -316,6 +320,7 @@ Usage: fleet <verb> [flags]
   fleet bridge …             The board roster: which agent claims from which board.
   fleet bench …              Bench stages: a board's checkpoint work on a SuperBench host, set up from the hub.
   fleet principals …         Identities, service principals and their credentials.
+  fleet forge …              The forge's access fence, planned from the organization plane's grants.
   fleet grants …             Dispatch authority, as a document (older hubs).
   fleet users …              People: list, show, ban, unban, role (older hubs).
 
@@ -383,6 +388,7 @@ Usage: fleet <verb> [flags]
   fleet bridge …             The board roster: which agent claims from which board.
   fleet bench …              Bench stages: a board's checkpoint work on a SuperBench host, set up from the hub.
   fleet principals …         Identities, service principals and their credentials.
+  fleet forge …              The forge's access fence, planned from the organization plane's grants.
   fleet grants …             Dispatch authority, as a document (older hubs).
   fleet users …              People: list, show, ban, unban, role (older hubs).
 
@@ -2884,6 +2890,31 @@ Not signed in to a fleet.
 
 This is separate from `apn enroll`, which gives this MACHINE an identity.
 A node's credential is never used to act on the fleet.
+
+$ fleet forge -h
+exit 0
+--- stdout
+usage:
+  fleet forge sync [--json]
+  fleet forge sync --apply --confirm HASH [--json]
+
+sync plans the forge's coarse fence (the agents and agents-read teams) from the
+organization plane's access grants. With no flags it only checks: it prints the
+change and a plan hash. --apply --confirm HASH applies the plan with that hash;
+the hub refuses if the forge or the grants changed since the check.
+--- stderr
+
+$ fleet forge sync -h
+exit 0
+--- stdout
+--- stderr
+Usage of fleet forge sync:
+  -apply
+    	apply the plan whose hash --confirm names
+  -confirm string
+    	the plan hash a check printed
+  -json
+    	print the hub's reply as JSON
 
 $ fleet grants -h
 exit 0

@@ -63,6 +63,7 @@ This page is generated from the binary's own command table and source, and a tes
 | [`fleet bridge`](#fleet-bridge) | The board roster: which agent claims from which board. |
 | [`fleet bench`](#fleet-bench) | Bench stages: a board's checkpoint work on a SuperBench host, set up from the hub. |
 | [`fleet principals`](#fleet-principals) | Identities, service principals and their credentials. |
+| [`fleet forge`](#fleet-forge) | The forge's access fence, planned from the organization plane's grants. |
 | [`fleet grants`](#fleet-grants) | Dispatch authority, as a document (older hubs). |
 | [`fleet users`](#fleet-users) | People: list, show, ban, unban, role (older hubs). |
 
@@ -3412,6 +3413,61 @@ On a hub that signs in through an account service (every current hub), this reco
 
 ```sh
 fleet principals revoke-credential svc_123
+```
+
+## fleet forge
+
+The forge's access fence, planned from the organization plane's grants.
+
+```text
+fleet forge sync [--apply --confirm HASH] [--json]
+```
+
+The hub reads which repositories each agent may read or propose on, plans the `agents` and `agents-read` teams on the forge, and applies a plan only when its hash is confirmed. Configure the hub with `FORGE_SYNC_ORG`, `FORGE_SYNC_SHARED_IDENTITY` and `FORGE_SYNC_PROTECTED`; protected accounts should include every human or bot account in the organization other than `Owners` members.
+
+Subcommands: [`sync`](#fleet-forge-sync).
+
+`fleet forge -h` prints:
+
+```text
+usage:
+  fleet forge sync [--json]
+  fleet forge sync --apply --confirm HASH [--json]
+
+sync plans the forge's coarse fence (the agents and agents-read teams) from the
+organization plane's access grants. With no flags it only checks: it prints the
+change and a plan hash. --apply --confirm HASH applies the plan with that hash;
+the hub refuses if the forge or the grants changed since the check.
+```
+
+**Needs:** A workspace admin's token. Anyone else is refused with 403.
+
+**Exit status:** 0 on success; 1 when the hub refuses; with no verb, prints the usage and exits 2.
+
+```sh
+fleet forge sync
+```
+
+### fleet forge sync
+
+Check the forge fence, or apply a checked plan.
+
+```text
+fleet forge sync [--apply --confirm HASH] [--json]
+```
+
+A check never writes: it prints the derived teams to create or change, legacy teams to delete or empty of agents, conflicts, Actions secrets readable by pull-request workflows, agents without a forge account, and the plan hash. `--apply --confirm HASH` applies that plan; the hub recomputes it and refuses on any difference.
+
+| Flag | Type | Default | Meaning |
+|---|---|---|---|
+| `--apply` | bool | `false` | Apply the plan whose hash `--confirm` names. |
+| `--confirm HASH` | string | — | The plan hash a check printed. |
+| `--json` | bool | `false` | Print the hub's reply as JSON. |
+
+**Needs:** A workspace admin's token. Anyone else is refused with 403.
+
+```sh
+fleet forge sync --apply --confirm 3f2c…
 ```
 
 ## fleet grants

@@ -84,6 +84,8 @@ func fleetCmd(args []string) {
 		fleetBench(args[1:])
 	case "grants":
 		fleetGrants(args[1:])
+	case "forge":
+		fleetForge(args[1:])
 	case "config":
 		fleetConfig(args[1:])
 	case "principals":
