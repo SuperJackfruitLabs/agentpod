@@ -626,8 +626,8 @@ function closable(c: Record<string, unknown>): boolean {
 }
 
 describe("attention against the shared corpus (version 6, carried in 10)", () => {
-  test("the corpus is version 11", () => {
-    expect(corpus().version).toBe(11);
+  test("the corpus is version 12", () => {
+    expect(corpus().version).toBe(12);
   });
 
   test("the hub's attention.v2 for a blocked card and a repeated failure is exactly what the corpus accepts", () => {

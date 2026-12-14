@@ -477,8 +477,8 @@ describe("a gate decided by checks, against the shared corpus", () => {
   const reminded = entry(DECISION_REMINDED_SUITE_TYPE);
   const overrideEntry = entry(CHECK_OVERRIDE_V2_SUITE_TYPE);
 
-  test("version 11", () => {
-    expect(corpus.version).toBe(11);
+  test("version 12 (checks entries since 11)", () => {
+    expect(corpus.version).toBe(12);
   });
 
   test("the hub's gate.v2 with checks is exactly what the corpus accepts", () => {
