@@ -42,6 +42,13 @@ export interface ForgeTokenHandle extends ForgeTokenRef {
   orphan?: ForgeTokenRef;
 }
 
+/**
+ * Where the credential lives. `station`: the station's own stk instance (the station's grant).
+ * `node-broker`: the node's single broker, in the slot of one principal (`principalId`); such a
+ * grant names its node and no station.
+ */
+export type ForgeGrantTarget = "station" | "node-broker";
+
 export type ForgeGrantState =
   | "authorised"
   | "provisioned"
@@ -74,6 +81,14 @@ export const stationForgeApiGrants = pgTable(
 
     stationId: text("station_id").references(() => stations.id, { onDelete: "set null" }),
     stationIdSnapshot: text("station_id_snapshot").notNull(),
+
+    /**
+     * `node-broker` grants have no station: `stationId` is null, `nodeId` names the node, and
+     * `stationIdSnapshot` is a per-(node, principal) key (`node-broker:<node>:<principal>`) that the
+     * generation counter and the live index key on.
+     */
+    target: text("target").$type<ForgeGrantTarget>().notNull().default("station"),
+    nodeId: text("node_id"),
 
     provider: text("provider").$type<ForgeApiProvider>().notNull(),
     /** The forge base URL: one provider can have several instances on one station. */
@@ -130,6 +145,13 @@ export const stationForgeApiGrants = pgTable(
     uniqueIndex("station_forge_api_grants_live_idx")
       .on(t.stationIdSnapshot, t.provider, t.instance)
       .where(sql`${t.state} <> 'revoked'`),
+    uniqueIndex("station_forge_api_grants_node_broker_live_idx")
+      .on(t.nodeId, t.principalId, t.provider, t.instance)
+      .where(sql`${t.target} = 'node-broker' AND ${t.state} <> 'revoked'`),
+    check(
+      "station_forge_api_grants_target_check",
+      sql`(${t.target} = 'station' AND ${t.nodeId} IS NULL) OR (${t.target} = 'node-broker' AND ${t.nodeId} IS NOT NULL AND ${t.stationId} IS NULL)`,
+    ),
     index("station_forge_api_grants_state_updated_idx").on(t.state, t.updatedAt),
     index("station_forge_api_grants_tenant_idx").on(t.tenantId),
     check(

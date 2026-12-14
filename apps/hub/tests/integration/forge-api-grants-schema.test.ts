@@ -318,3 +318,44 @@ describe("same-user acknowledgement", () => {
     ]);
   });
 });
+
+describe("node-broker target (per-principal grants on a node's own broker)", () => {
+  const NB_IDX = "station_forge_api_grants_node_broker_live_idx";
+  const nb = (n: string, over: Record<string, unknown> = {}) => ({
+    stationId: null,
+    stationIdSnapshot: `station_fga_nb_${n}`,
+    target: "node-broker",
+    nodeId: NODE,
+    principalId: "prn_fga_nb_1",
+    ...over,
+  });
+
+  test("an existing station grant reads as target station with no node (the migration keeps it)", async () => {
+    const id = await grant({ stationId: ST_B, stationIdSnapshot: ST_B, instance: "https://nb-char.test" });
+    const [row] = (await rawSql`SELECT target, node_id FROM station_forge_api_grants WHERE id = ${id}`) as any[];
+    expect(row).toEqual({ target: "station", node_id: null });
+  });
+
+  test("one live node-broker grant per (node, principal, provider, instance)", async () => {
+    await grant(nb("a"));
+    expect(await violated(grant(nb("b")))).toBe(NB_IDX);
+    // Another principal, another instance: allowed.
+    await grant(nb("c", { principalId: "prn_fga_nb_2" }));
+    await grant(nb("d", { instance: "https://nb-other.test" }));
+  });
+
+  test("a revoked node-broker grant frees its slot", async () => {
+    const [first] = (await rawSql`SELECT id FROM station_forge_api_grants WHERE station_id_snapshot = 'station_fga_nb_a'`) as any[];
+    await setState(first.id, "revoked");
+    await grant(nb("e"));
+  });
+
+  test("a node-broker grant names its node and no station; a station grant names no node", async () => {
+    expect(await violated(grant(nb("f", { nodeId: null })))).toBe("station_forge_api_grants_target_check");
+    expect(await violated(grant(nb("g", { stationId: ST_B, principalId: "prn_fga_nb_3" })))).toBe("station_forge_api_grants_target_check");
+    expect(
+      await violated(grant({ stationId: ST_B, stationIdSnapshot: ST_B, instance: "https://nb-st.test", nodeId: NODE })),
+    ).toBe("station_forge_api_grants_target_check");
+    expect(await violated(grant(nb("h", { target: "elsewhere" })))).toBe("station_forge_api_grants_target_check");
+  });
+});
