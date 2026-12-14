@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -229,6 +230,10 @@ func TestRevokeForgetsThePrincipalSlotAndNotFoundIsSuccess(t *testing.T) {
 	if err != nil || ack.Removed {
 		t.Fatalf("not-found: ack = %+v err = %v", ack, err)
 	}
+	r.stk.forgetErr = errors.New("stk forget: exit 1: [redacted] is not connected here")
+	if _, err := r.svc.Revoke(t.Context(), RevokeParams{Target: "node-broker", Principal: prn, GrantID: "fag_x"}); codeOf(err) != "revoke-failed" {
+		t.Fatalf("loose not-found match: %v", err)
+	}
 	r.stk.forgetErr = errors.New("stk forget: exit 1: disk on fire")
 	if _, err := r.svc.Revoke(t.Context(), RevokeParams{Target: "node-broker", Principal: prn, GrantID: "fag_x"}); codeOf(err) != "revoke-failed" {
 		t.Fatalf("err = %v", err)
@@ -241,11 +246,23 @@ func TestRevokeForgetsThePrincipalSlotAndNotFoundIsSuccess(t *testing.T) {
 func TestVerifyIsAcceptedAndLoadedNotAnEndToEndRead(t *testing.T) {
 	r := newRig(t, true)
 	ack, err := r.svc.Verify(t.Context(), VerifyParams{Target: "node-broker", Principal: prn, GrantID: "fag_x", ExpectLogin: "coder-1"})
-	if err != nil || !ack.OK || ack.Isolation != "same-user" {
+	if err != nil || !ack.OK || ack.Isolation != "same-user" || ack.Reason != "slot-accepted-access-loaded" {
 		t.Fatalf("ack = %+v err = %v", ack, err)
 	}
-	if ack.Login != "" || ack.Reason != "" {
+	if ack.Login != "" || ack.IsolationDetail != "" {
 		t.Fatalf("verify claimed more than it checked: %+v", ack)
+	}
+	b, _ := json.Marshal(ack)
+	f, _ := os.ReadFile(fixture)
+	var fx struct {
+		R map[string]json.RawMessage `json:"nodeBrokerResults"`
+	}
+	_ = json.Unmarshal(f, &fx)
+	var got, want map[string]any
+	_ = json.Unmarshal(b, &got)
+	_ = json.Unmarshal(fx.R["forge.api.verify"], &want)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ack %v, fixture %v", got, want)
 	}
 	if got := strings.Join(r.stk.calls, ","); got != "access" {
 		t.Fatalf("calls = %s", got)
@@ -299,6 +316,13 @@ func TestRegistryRoundTripsAndRefusesUnsafeFiles(t *testing.T) {
 		t.Fatal("group/world-writable registry accepted")
 	}
 	_ = os.Chmod(reg.Path, 0o600)
+	link := Registry{Path: filepath.Join(dir, "link.json")}
+	if err := os.Symlink(reg.Path, link.Path); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := link.Load(); err == nil {
+		t.Fatal("a symlinked registry was followed")
+	}
 	if err := reg.Remove(); err != nil {
 		t.Fatal(err)
 	}

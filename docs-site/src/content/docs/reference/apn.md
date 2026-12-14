@@ -1130,7 +1130,12 @@ and the command prefix that runs its stk (split on spaces, never run by
 a shell), for example `sudo -n -u stk env STK_HOME=/var/lib/stk
 /usr/local/bin/stk`. The hub then delivers per-agent forge tokens into
 that broker's per-agent slots; the node never changes its policy. The
-file is private (0600) and owned by root or the node's user.
+file must be private (0600) and owned by root or the node's user; a
+symlink is refused. When the node runs as a user service, register as
+that user (the file is then owned by it) and pass --config, or set
+AGENTPOD_NODE_BROKER_REGISTRY in the service, so the node reads the
+same file. The stk command usually starts with `sudo -n -u <broker
+user>`, which the node's user must be allowed to run without a password.
 
 Exit 0 on separate-user or on a clearly reported same-user; 1 on errors.
 ```

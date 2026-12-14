@@ -234,7 +234,12 @@ var Commands = []struct {
 			"a shell), for example `sudo -n -u stk env STK_HOME=/var/lib/stk\n" +
 			"/usr/local/bin/stk`. The hub then delivers per-agent forge tokens into\n" +
 			"that broker's per-agent slots; the node never changes its policy. The\n" +
-			"file is private (0600) and owned by root or the node's user.\n\n" +
+			"file must be private (0600) and owned by root or the node's user; a\n" +
+			"symlink is refused. When the node runs as a user service, register as\n" +
+			"that user (the file is then owned by it) and pass --config, or set\n" +
+			"AGENTPOD_NODE_BROKER_REGISTRY in the service, so the node reads the\n" +
+			"same file. The stk command usually starts with `sudo -n -u <broker\n" +
+			"user>`, which the node's user must be allowed to run without a password.\n\n" +
 			"Exit 0 on separate-user or on a clearly reported same-user; 1 on errors.",
 	},
 	{

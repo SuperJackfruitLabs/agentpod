@@ -136,11 +136,11 @@ func (s *Service) Verify(ctx context.Context, p VerifyParams) (forgeapi.VerifyAc
 	if err != nil {
 		return forgeapi.VerifyAck{}, &forgeapi.CodedError{Code: stkCode(err, "verify-failed"), Err: err}
 	}
-	ack := forgeapi.VerifyAck{OK: loaded, Isolation: isolation, IsolationDetail: "shared-uid"}
-	if !loaded {
-		ack.Reason = "access-not-loaded"
+	// Success says what was checked: no login, because no read was made as the principal.
+	if loaded {
+		return forgeapi.VerifyAck{OK: true, Isolation: isolation, Reason: "slot-accepted-access-loaded"}, nil
 	}
-	return ack, nil
+	return forgeapi.VerifyAck{OK: false, Isolation: isolation, Reason: "access-not-loaded"}, nil
 }
 
 // Revoke forgets the principal's slot; a slot that is already gone is success.
@@ -156,7 +156,7 @@ func (s *Service) Revoke(ctx context.Context, p RevokeParams) (forgeapi.RevokeAc
 		return forgeapi.RevokeAck{}, err
 	}
 	if err := c.ForgetFor(ctx, reg.Service, p.Principal); err != nil {
-		if nothingToWithdraw(err) {
+		if nothingToWithdraw(err, reg.Service) {
 			return forgeapi.RevokeAck{Removed: false}, nil
 		}
 		return forgeapi.RevokeAck{}, &forgeapi.CodedError{Code: stkCode(err, "revoke-failed"), Err: err}
@@ -164,9 +164,11 @@ func (s *Service) Revoke(ctx context.Context, p RevokeParams) (forgeapi.RevokeAc
 	return forgeapi.RevokeAck{Removed: true}, nil
 }
 
-func nothingToWithdraw(err error) bool {
-	m := strings.ToLower(err.Error())
-	return strings.Contains(m, "nothing to withdraw") || strings.Contains(m, "is not connected")
+// nothingToWithdraw matches stk's exact not-found answer for a principal slot ("<principal> has no
+// credential of its own for <service> here, so there is nothing to withdraw"). The principal is
+// left out: the client's scrub redacts any 24-character id.
+func nothingToWithdraw(err error, service string) bool {
+	return strings.Contains(err.Error(), "has no credential of its own for "+service+" here, so there is nothing to withdraw")
 }
 
 // Status answers whether a node broker is registered and its handover public key. Unregistered is

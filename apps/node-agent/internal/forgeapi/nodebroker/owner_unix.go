@@ -18,3 +18,8 @@ func checkOwner(st os.FileInfo) error {
 	}
 	return nil
 }
+
+// openNoFollow opens path read-only and refuses a symlink.
+func openNoFollow(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+}

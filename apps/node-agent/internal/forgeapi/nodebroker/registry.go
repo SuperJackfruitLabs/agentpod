@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -77,10 +78,16 @@ func (r Registry) path() string {
 // is run as the node, so a file others can write would be a way in.
 func (r Registry) Load() (Registration, bool, error) {
 	p := r.path()
-	st, err := os.Lstat(p)
+	f, err := openNoFollow(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return Registration{}, false, nil
 	}
+	if err != nil {
+		return Registration{}, false, err
+	}
+	defer f.Close()
+	// Everything below is read from the one open handle, so the file checked is the file read.
+	st, err := f.Stat()
 	if err != nil {
 		return Registration{}, false, err
 	}
@@ -93,7 +100,7 @@ func (r Registry) Load() (Registration, bool, error) {
 	if err := checkOwner(st); err != nil {
 		return Registration{}, false, fmt.Errorf("%s: %w", p, err)
 	}
-	b, err := os.ReadFile(p)
+	b, err := io.ReadAll(io.LimitReader(f, 64<<10))
 	if err != nil {
 		return Registration{}, false, err
 	}
