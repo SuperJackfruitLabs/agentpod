@@ -10,6 +10,36 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Added
+
+- The forge's coarse fence is planned from the organization plane's access grants: `GET /api/forge/sync`
+  returns the plan and its hash and changes nothing; `POST /api/forge/sync` with `{"confirm": "<hash>"}`
+  applies exactly that plan (409 `plan-changed` if the forge or the grants moved since, 409 `conflicts`
+  while a protected account sits in a derived team), audited change by change. Two derived teams carry
+  it: `agents` (write on every repository some agent may propose on) and `agents-read` (read on every
+  repository some agent may read), each with the shared identity while it has repositories. Agents are
+  taken out of every other team, and a team of agents only is deleted; the plan shows each such team's
+  permission and repositories, so what goes is visible before it goes. `Owners`, protected accounts and
+  teams with no agent in them are never touched. `fleet forge sync` prints the plan, and
+  `fleet forge sync --apply --confirm <hash>` applies it. Workspace admin only; configured by
+  `FORGE_SYNC_ORG`, `FORGE_SYNC_SHARED_IDENTITY` and `FORGE_SYNC_PROTECTED` (`docs/OPERATING.md` §12b).
+- Per-agent forge tokens on a node's own broker. With `FORGE_PRINCIPAL_GRANTS=1` (and `FORGE_SYNC_ORG`
+  and the forge admin settings), each reconcile sweep keeps one minted token per agent seated on a node
+  whose broker is registered, scoped to the repositories that agent's grants reach (`pull-requests` for a
+  proposer, `read` otherwise), sealed to the node broker's key and delivered into that agent's own slot.
+  A changed scope rotates the token once the node's broker answers (until then a narrowed scope leaves the
+  wider token in place); an agent whose access is gone, whose forge account changed, or whose node unregistered its broker is revoked. Unsetting the flag
+  or `FORGE_SYNC_ORG` revokes every node-broker token. Migration 0147 adds `target` and `node_id` to
+  `station_forge_api_grants` (existing rows stay station grants).
+- `apn forge-api node-broker register|show|unregister` records the node's single stk broker: its service
+  name and the command prefix that reaches its stk (a fixed wrapper run through `sudo`, for example
+  `sudo -n -u stk /usr/local/sbin/stk-node-broker`). The registration file is trusted only when root owns
+  it and nobody else can write it (0644 or 0640), or when it is the node user's own and private (0600).
+- A node-broker verify reports the slot accepted and the broker's access loaded (`stk doctor`'s access
+  line, whatever doctor's other checks say), and names no login: it makes no read as the agent. The hub
+  accepts it as verified without a login, since the token was minted for that account by name; a login
+  the node does name must still match.
+
 ### Fixed
 
 - A Salaam run's deliverables are linked to the card at the SuperLibrary version the run
@@ -25,7 +55,7 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 - Treaty pins move to 0.0.30 (`treaty-contracts`, `-cloudevents`, `-ecosystem-identity`, `-matrix-events`;
   `treaty.json` stops consuming `superbench.consumer-bindings`, which that release's registry drops). The hub's
   organization-plane client can read the workspace's access grants (`GET /api/access/grants`, 200 principals a
-  request, every answer held to treaty's contract); nothing uses it yet.
+  request, every answer held to treaty's contract); the forge sync and the per-agent node-broker tokens below read it.
 
 ## v0.1.142 — 2026-12-10
 

@@ -2622,6 +2622,7 @@ checks the file at start and before each deliver, policy and status.
 - **Every forge-api route needs the hub's Forgejo admin configuration.** Without `FORGE_URL` and
   `FORGE_ADMIN_TOKEN` on the hub, every `forge-api` route answers 503, even for a GitHub-only
   (`app` or `supplied`) grant, and the reconcile sweep does not run.
+  The forge fence and per-agent node-broker tokens need more settings beside these: see 12b.
 - **agentpod cannot revoke a supplied token at its provider.** `revoke` removes it from the station;
   revoke it at the provider yourself, then run `fleet stations forge-api confirm-revoked`.
 - **A client that ignores proxy settings bypasses the broker.** It sends a placeholder and gets a
@@ -2652,6 +2653,46 @@ checks the file at start and before each deliver, policy and status.
 - **Forgejo's token listing and repository confinement are to be verified live** against the real
   forge before relying on them for orphan cleanup and repository restriction.
 
+
+### 12b. The forge fence and per-agent node-broker tokens
+
+Beside `FORGE_URL` and `FORGE_ADMIN_TOKEN`, four hub settings turn on the forge sync and the
+per-agent tokens. Both read the organization plane's access grants.
+
+| Setting | What it does |
+|---|---|
+| `FORGE_SYNC_ORG` | The forge organization whose repositories the grants expand over and whose teams the sync plans. Needed by both features. |
+| `FORGE_SYNC_SHARED_IDENTITY` | The shared forge account (the suite's bot) the sync puts in `agents` and in `agents-read`, each while that team has repositories. |
+| `FORGE_SYNC_PROTECTED` | Comma-separated forge accounts the sync never adds, removes or deletes (the operator, `renovate-bot`, other humans and bots). One found inside a derived team is a conflict, and apply is refused until it is moved by hand. |
+| `FORGE_PRINCIPAL_GRANTS` | Exactly `1`: each reconcile sweep also keeps one minted token per agent on its node's registered broker. Anything else turns it off. |
+
+The sync (`GET /api/forge/sync`, `fleet forge sync`) answers 503 `forge-sync-not-configured` until
+`FORGE_SYNC_ORG`, `FORGE_SYNC_SHARED_IDENTITY` and at least one `FORGE_SYNC_PROTECTED` account are
+set. A check changes nothing. To apply, `fleet forge sync --apply --confirm <hash>` sends
+`POST /api/forge/sync` with `{"confirm": "<hash>"}`, which applies exactly the plan that hash names
+(409 `plan-changed` if the forge or the grants moved since, 409 `conflicts` while a protected account
+sits in a derived team), audited change by change. Each legacy team (outside `Owners`, `agents` and
+`agents-read`) holding agents is listed with its permission and repositories: agents are removed from
+it, or a team of agents only is deleted. A team with no agent in it is left alone.
+
+**Per-agent tokens.** With `FORGE_PRINCIPAL_GRANTS=1`, the forge admin settings and `FORGE_SYNC_ORG`,
+each sweep (every 5 minutes, and when a node reconnects) mints a token for each agent seated on a node
+whose broker is registered (`apn forge-api node-broker register`), scoped to the repositories its
+grants reach, seals it to that broker's key and delivers it into the agent's own slot. A changed scope
+rotates the token only once the node's broker answers: a narrowed scope waits for the node, and the
+wider token stays live until the rotation finishes (a narrowing rotation that fails revokes the grant
+and the old token with it). Access that is gone entirely (the agent's grants, its seat or its forge
+account changed) is revoked whether the node answers or not. **Unsetting `FORGE_PRINCIPAL_GRANTS` or
+`FORGE_SYNC_ORG` revokes every node-broker token** at the next sweep; it does not leave them in place.
+
+The node's registration file is trusted only when root owns it and neither group nor others can write
+it (0644 or 0640), or when the node's own user owns it with mode 0600. On a node that runs as the
+agents' uid, keep it root-owned, or an agent could point the node at a broker of its choosing. The
+registered command should be a fixed wrapper (for example
+`sudo -n -u stk /usr/local/sbin/stk-node-broker`) that pins `STK_HOME`, `STK_CONFIG`,
+`STK_PASSPHRASE_FILE` and the stk binary, and the node's sudo rule should allow only that wrapper.
+A node-broker verify is `ok` once the slot is accepted and stk doctor's access line is healthy (other
+doctor checks do not decide it); it names no login, since the token was minted for that account by name.
 
 ## MCP request limits
 
