@@ -400,6 +400,34 @@ describe("changes", () => {
     expect(audit.map((a) => a.user_id)).toEqual(["system:forge-reconcile"]);
   });
 
+  test("a principal whose forge account changed is revoked (old account's token), then recreated for the new account", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const node = await freshNode();
+    const p = newPrn();
+    await insertStation(f, node, { principalId: p });
+    const plane: Plane = { principals: [access(p, `${RUN}-before`, [{ resource: "acme/docs", verbs: ["read"] }])] };
+    const { src } = source(plane);
+    await sweep(h, node, src);
+    const old = must((await nodeGrants(node))[0]);
+    expect(old.account).toBe(`${RUN}-before`);
+
+    plane.principals[0] = access(p, `${RUN}-after`, [{ resource: "acme/docs", verbs: ["read"] }]);
+    h.reset();
+    const report = await sweep(h, node, src);
+
+    expect((await loadGrant(old.id)).state).toBe("revoked");
+    expect(h.revoked).toEqual([{ account: `${RUN}-before`, name: tokenName(old) }]);
+    expect(report.principalGrants?.revoked).toEqual([old.id]);
+    const audit = await rawSql`SELECT params_summary->>'action' AS action FROM station_audit WHERE node_id = ${node} AND verb = 'forge.api.revoking'`;
+    expect(audit.map((a) => a.action)).toEqual(["revoking:account-changed"]);
+
+    await sweep(h, node, src);
+    const fresh = must((await nodeGrants(node))[0]);
+    expect(fresh.id).not.toBe(old.id);
+    expect(fresh.account).toBe(`${RUN}-after`);
+  });
+
   test("a principal that left the node is revoked there", async () => {
     const h = harness();
     nodeBroker(h);
