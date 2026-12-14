@@ -1,5 +1,5 @@
 {
-  "_note": "Hand-written from packages/contract/src/forge-api.ts (no hub-produced fixtures exist). Consumed by the Go gateway test (apps/node-agent/internal/gateway/forgeapi_test.go) and by packages/contract/src/forge-api-fixtures.test.ts; change schema, fixtures and both tests together.",
+  "_note": "Hand-written from packages/contract/src/forge-api.ts (no hub-produced fixtures exist). Consumed by the Go gateway test (apps/node-agent/internal/gateway/forgeapi_test.go) and by packages/contract/src/forge-api-fixtures.test.ts; change schema, fixtures and both tests together. nodeBrokerParams/nodeBrokerResults are the node-broker target's frames (the node agent reads them from its node-broker tests).",
   "params": {
     "forge.api.deliver": {
       "stationId": "stn_1",
@@ -112,6 +112,48 @@
         "wiringBlocked": "the harness environment already sets HTTPS_PROXY",
         "measured": "partial"
       }
+    }
+  },
+  "nodeBrokerParams": {
+    "forge.api.deliver": {
+      "target": "node-broker",
+      "principal": "prn_0123456789abcdef0123",
+      "grantId": "fag_fedcba9876543210fedcba9876543210",
+      "provider": "forgejo",
+      "instance": "https://forge.example.com",
+      "mode": "minted",
+      "serviceName": "forge",
+      "repositories": [
+        "acme/docs",
+        "acme/widgets"
+      ],
+      "preset": "pull-requests",
+      "rules": [],
+      "allowGraphql": false,
+      "sealed": "stk-handover-v1:c2VhbGVkLWZpeHR1cmUtbm90LWEtcmVhbC10b2tlbg==",
+      "expectLogin": "coder-1"
+    },
+    "forge.api.verify": {
+      "target": "node-broker",
+      "principal": "prn_0123456789abcdef0123",
+      "grantId": "fag_fedcba9876543210fedcba9876543210",
+      "expectLogin": "coder-1"
+    },
+    "forge.api.revoke": {
+      "target": "node-broker",
+      "principal": "prn_0123456789abcdef0123",
+      "grantId": "fag_fedcba9876543210fedcba9876543210"
+    },
+    "forge.api.status": {
+      "target": "node-broker"
+    }
+  },
+  "nodeBrokerResults": {
+    "forge.api.status": {
+      "grants": [],
+      "publicKey": "stk-handover-v1:PUB",
+      "target": "node-broker",
+      "registered": true
     }
   }
 }

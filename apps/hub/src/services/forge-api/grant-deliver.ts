@@ -22,7 +22,7 @@ import { log } from "./grant-log";
 import { FORGE_DELIVER_TIMEOUT_MS, NODE_PREPARING, NODE_REFUSALS, TRANSIENT, nodeCode } from "./grant-node";
 import { WIPE_PENDING, wipeOnNode } from "./grant-revoke-state";
 import { transition } from "./grant-transition";
-import type { BrokerReply, ForgeApiDeps, Grant, StationRow } from "./grant-types";
+import type { BrokerReply, DeliveryTarget, ForgeApiDeps, Grant } from "./grant-types";
 
 /** Test seam: runs immediately before a deliver frame's last state check (proves the check). */
 export const deliverFaults: { beforeSend?: (grantId: string) => Promise<void> } = {};
@@ -42,10 +42,13 @@ type DeliverOutcome =
  * Validate and send one `forge.api.deliver` frame and classify the reply. Writes nothing; callers
  * decide what each outcome means for their state. Reasons never carry the blob.
  */
-export async function relayDeliver(deps: ForgeApiDeps, row: Grant, station: StationRow, sealed: string): Promise<DeliverOutcome> {
+export async function relayDeliver(deps: ForgeApiDeps, row: Grant, station: DeliveryTarget, sealed: string): Promise<DeliverOutcome> {
+  // A station frame names the station; a node-broker frame the principal whose slot it fills.
+  const where = station.nodeBroker
+    ? { target: "node-broker", principal: station.nodeBroker.principal }
+    : { stationId: station.id, stationKey: station.stationKey };
   const frame = VERB_PARAMS["forge.api.deliver"].safeParse({
-    stationId: station.id,
-    stationKey: station.stationKey,
+    ...where,
     grantId: row.id,
     provider: row.provider,
     instance: row.instance,
@@ -60,8 +63,8 @@ export async function relayDeliver(deps: ForgeApiDeps, row: Grant, station: Stat
   });
   if (!frame.success) {
     // Paths only, never values: a value could be the blob.
-    const where = frame.error.issues.map((i) => i.path.join(".") || "(root)").join(", ");
-    return { kind: "refused", reason: `invalid deliver frame (${where}); nothing was sent` };
+    const paths = frame.error.issues.map((i) => i.path.join(".") || "(root)").join(", ");
+    return { kind: "refused", reason: `invalid deliver frame (${paths}); nothing was sent` };
   }
 
   // Last check before the frame leaves: an occupancy change may have marked the grant `revoking`
@@ -106,7 +109,7 @@ export async function relayDeliver(deps: ForgeApiDeps, row: Grant, station: Stat
  * provider (404 ok), drop the blob, and fail the grant with the acknowledgement reason. Reconcile
  * leaves it alone until an acknowledgement is recorded (policy with acknowledgeSameUser).
  */
-async function refuseSameUser(deps: ForgeApiDeps, row: Grant, station: StationRow): Promise<Grant> {
+async function refuseSameUser(deps: ForgeApiDeps, row: Grant, station: DeliveryTarget): Promise<Grant> {
   const wipe = await wipeOnNode(deps, row);
   if (row.mode === "minted" && row.tokenHandle) {
     await compensateRevoke(deps.providers(row.provider), row.account, bareHandle(row.tokenHandle), row.id);
@@ -141,7 +144,7 @@ export async function afterAckConflict(deps: ForgeApiDeps, row: Grant, err: unkn
   throw new ForgeApiGrantError("grant-revoking", `forge grant ${row.id} was revoked while it was being delivered.`, row.id);
 }
 
-export async function sendDeliver(deps: ForgeApiDeps, row: Grant, station: StationRow, sealed: string): Promise<Grant> {
+export async function sendDeliver(deps: ForgeApiDeps, row: Grant, station: DeliveryTarget, sealed: string): Promise<Grant> {
   const out = await relayDeliver(deps, row, station, sealed);
   if (out.kind === "revoking") throw revokingError(row);
   if (out.kind !== "acked") {

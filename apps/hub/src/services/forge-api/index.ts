@@ -4,6 +4,7 @@
  */
 export { ForgeApiConfigError } from "./errors";
 export { instanceOrigin, isConfiguredForge, isIpLiteral } from "./instance";
+export { principalGrantsFromEnv } from "./principal-grants";
 export { getProvider } from "./providers";
 export { configureForgeApiReconcile, forgeApiServiceDeps, kickForgeApiRevoke } from "./reconcile";
 export {

@@ -39,7 +39,7 @@
  * Scheduling: every 5 minutes (unref'd, never overlapping) and on `connectionManager.onNodeOnline`
  * for that node's grants, the same way `configureGitAuthorSync` hooks reconnects.
  */
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, or } from "drizzle-orm";
 
 import type { ForgeApiProvider } from "@agentpod/contract";
 
@@ -51,6 +51,8 @@ import { recordAudit } from "../audit";
 import { connectionManager } from "../broker";
 import * as broker from "../broker";
 import type { ForgeConfig } from "../forge";
+import { hasTarget } from "./grant-common";
+import { reconcilePrincipalGrants, type PrincipalGrantSource, type PrincipalGrantsReport } from "./principal-grants";
 import { getProvider } from "./providers";
 import {
   blobIsLive,
@@ -89,6 +91,11 @@ export interface ReconcileDeps extends ForgeApiDeps {
   /** Defaults to the connection manager. */
   isNodeOnline?: (nodeId: string) => boolean;
   failures?: FailureTracker;
+  /**
+   * Per-principal node-broker grants (`principalGrantsFromEnv`): when set, the sweep first brings
+   * them to what the access grants want. Null/absent: node-broker grants are not created or changed.
+   */
+  principalGrants?: PrincipalGrantSource | null;
 }
 
 export type ReconcileAction = "revoke" | "revoke-stray" | "undo-rotation" | "verify" | "deliver" | "policy";
@@ -105,6 +112,8 @@ export interface ReconcileReport {
   orphanScanUnsupported: { provider: ForgeApiProvider; instance: string; account: string }[];
   /** Grants that have failed the same way in REPEATED_FAILURE_THRESHOLD or more consecutive sweeps. */
   repeatedFailures: string[];
+  /** The per-principal pre-pass, when it ran. */
+  principalGrants?: PrincipalGrantsReport;
 }
 
 type Step = { action: ReconcileAction; needsNode: boolean };
@@ -112,7 +121,8 @@ type Step = { action: ReconcileAction; needsNode: boolean };
 /** What one grant needs next, from the row alone. Null: nothing. */
 function nextStep(row: Grant, now: Date): Step | null {
   if (row.state === "revoked") return null;
-  if (row.state === "revoking" || row.stationId === null) return { action: "revoke", needsNode: false };
+  // A station grant whose station is gone (a node-broker grant has no station, only a node).
+  if (row.state === "revoking" || !hasTarget(row)) return { action: "revoke", needsNode: false };
   // Refused for want of the same-user acknowledgement: retrying would mint and refuse again.
   if (row.stateReason?.startsWith(SAME_USER_ACK_REQUIRED) && !row.sameUserAckAt) return null;
   const h = row.tokenHandle;
@@ -193,14 +203,31 @@ export async function runForgeApiReconcile(deps: ReconcileDeps): Promise<Reconci
   const failures = deps.failures ?? defaultFailures;
   const isOnline = deps.isNodeOnline ?? ((id: string) => connectionManager.isOnline(id));
   const report: ReconcileReport = { scanned: 0, actions: [], skipped: [], errors: [], orphans: [], awaitingCredential: [], orphanScanUnsupported: [], repeatedFailures: [] };
+  if (deps.principalGrants) {
+    try {
+      report.principalGrants = await reconcilePrincipalGrants({ ...deps, isNodeOnline: isOnline }, deps.principalGrants);
+    } catch (err) {
+      // Its own reads and steps never throw; a database fault reading the grants does. The rest goes on.
+      log.warn("forge principal grants pre-pass failed", { error: untrusted(String((err as { message?: unknown } | null)?.message ?? err)) });
+    }
+  }
   const rows = await deps.db
-    .select({ grant: g, nodeId: stations.nodeId, capabilities: stations.capabilities })
+    .select({ grant: g, stationNodeId: stations.nodeId, stationCapabilities: stations.capabilities })
     .from(g)
     .leftJoin(stations, eq(stations.id, g.stationId))
-    .where(deps.nodeId ? and(ne(g.state, "revoked"), eq(stations.nodeId, deps.nodeId)) : ne(g.state, "revoked"));
+    .where(
+      deps.nodeId
+        ? and(ne(g.state, "revoked"), or(eq(stations.nodeId, deps.nodeId), and(eq(g.target, "node-broker"), eq(g.nodeId, deps.nodeId))))
+        : ne(g.state, "revoked"),
+    );
   report.scanned = rows.length;
 
-  for (const { grant: row, nodeId, capabilities } of rows) {
+  for (const { grant: row, stationNodeId, stationCapabilities } of rows) {
+    // A node-broker grant's node is its own column; its frames say their target, so a node that
+    // predates the target refuses them rather than needing a capability check here.
+    const nodeBroker = row.target === "node-broker";
+    const nodeId = nodeBroker ? row.nodeId : stationNodeId;
+    const capabilities = nodeBroker ? ["forge.api"] : stationCapabilities;
     if (row.state === "authorised" && row.mode !== "minted") report.awaitingCredential.push(row.id);
     const step = nextStep(row, deps.now());
     if (!step) {

@@ -4,6 +4,6 @@
  */
 export { expandForgeAccess, planForgeSync } from "./plan";
 export type { ForgeState, SyncPlan } from "./plan";
-export { readForgeState } from "./read";
+export { readForgeRepos, readForgeState } from "./read";
 export { applyForgeSync, ForgeSyncApplyError } from "./apply";
 export { canonicalPlanJson, planHash } from "./hash";

@@ -5,7 +5,7 @@
 import type { ForgeTokenHandle } from "../../db/schema/forge-api-grants";
 import { ForgeApiGrantError } from "./errors";
 import { withGrantClaim } from "./grant-claim";
-import { bareHandle, blobIsLive, compensateRevoke, loadGrant, loadStation, revokeTolerant, scrub } from "./grant-common";
+import { bareHandle, blobIsLive, compensateRevoke, hasTarget, loadGrant, loadTarget, revokeTolerant, scrub } from "./grant-common";
 import { sendDeliver } from "./grant-deliver";
 import { log } from "./grant-log";
 import { restorePrevious, rotationOf, sendRotationBlob } from "./grant-rotation-state";
@@ -184,10 +184,10 @@ export async function verifyGrant(deps: ForgeApiDeps, ref: Ref): Promise<VerifyR
   return withGrantClaim(stale.tenantId, stale.id, async () => {
     let row = await loadGrant(deps.db, stale);
     assertVerifiable(row);
-    if (!row.stationId) {
-      throw new ForgeApiGrantError("grant-not-verifiable", `forge grant ${row.id}'s station is gone.`, row.id);
+    if (!hasTarget(row)) {
+      throw new ForgeApiGrantError("grant-not-verifiable", `forge grant ${row.id}'s ${row.target === "node-broker" ? "node" : "station"} is gone.`, row.id);
     }
-    const station = await loadStation(deps.db, row.tenantId, row.stationId);
+    const station = await loadTarget(deps.db, row);
     const { rotating } = rotationOf(row);
     if (row.sealedBlob) {
       // The node has not acknowledged the current credential; verifying now could pass on the old.

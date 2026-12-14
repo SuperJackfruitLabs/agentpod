@@ -31,7 +31,8 @@ async function pages(cfg: ForgeConfig, path: string, what: string, f: FetchLike,
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 const rec = (v: unknown): Record<string, unknown> => (v !== null && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
-export async function readForgeState(cfg: ForgeConfig, org: string, fetchImpl: FetchLike = fetch): Promise<ForgeState> {
+/** The organization's repositories, each with its `agents-closed` flag (the part of the state grants expand over). */
+export async function readForgeRepos(cfg: ForgeConfig, org: string, fetchImpl: FetchLike = fetch): Promise<ForgeState["repos"]> {
   const repoRows = await pages(cfg, `/orgs/${enc(org)}/repos`, "the organization's repositories", fetchImpl);
   const repos: ForgeState["repos"] = [];
   for (const raw of repoRows) {
@@ -46,6 +47,11 @@ export async function readForgeState(cfg: ForgeConfig, org: string, fetchImpl: F
     }
     repos.push({ name, closed: Array.isArray(topics) && topics.includes(CLOSED_TOPIC) });
   }
+  return repos;
+}
+
+export async function readForgeState(cfg: ForgeConfig, org: string, fetchImpl: FetchLike = fetch): Promise<ForgeState> {
+  const repos = await readForgeRepos(cfg, org, fetchImpl);
 
   const teams: ForgeState["teams"] = [];
   for (const raw of await pages(cfg, `/orgs/${enc(org)}/teams`, "the organization's teams", fetchImpl)) {

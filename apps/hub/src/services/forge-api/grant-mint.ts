@@ -12,7 +12,8 @@ import {
   compensateRevoke,
   grantRef,
   loadGrant,
-  loadStation,
+  hasTarget,
+  loadTarget,
   needsOperatorCredential,
   revokeTolerant,
   scrub,
@@ -22,7 +23,7 @@ import { log } from "./grant-log";
 import { stationPublicKey } from "./grant-node";
 import { rotationOf, sendRotationBlob } from "./grant-rotation-state";
 import { transition } from "./grant-transition";
-import { SEALED_BLOB_TTL_MS, type ForgeApiDeps, type Grant, type StationRow } from "./grant-types";
+import { SEALED_BLOB_TTL_MS, type ForgeApiDeps, type Grant, type DeliveryTarget } from "./grant-types";
 import { splitRepo, type ForgeProvider } from "./providers";
 
 // ─── deliverGrant ─────────────────────────────────────────────────────────────
@@ -41,10 +42,10 @@ export async function deliverGrant(deps: ForgeApiDeps, ref: { tenantId: string; 
   if (row.state === "revoking" || row.state === "revoked") {
     throw new ForgeApiGrantError("grant-not-deliverable", `forge grant ${row.id} is ${row.state}.`, row.id);
   }
-  if (!row.stationId) {
-    throw new ForgeApiGrantError("grant-not-deliverable", `forge grant ${row.id}'s station is gone.`, row.id);
+  if (!hasTarget(row)) {
+    throw new ForgeApiGrantError("grant-not-deliverable", `forge grant ${row.id}'s ${row.target === "node-broker" ? "node" : "station"} is gone.`, row.id);
   }
-  const station = await loadStation(deps.db, row.tenantId, row.stationId);
+  const station = await loadTarget(deps.db, row);
   const provider = deps.providers(row.provider);
   const blobLive = blobIsLive(row, deps.now());
   if (!blobLive && row.mode !== "minted") throw needsOperatorCredential(row);
@@ -58,7 +59,7 @@ export async function deliverGrant(deps: ForgeApiDeps, ref: { tenantId: string; 
 export async function advance(
   deps: ForgeApiDeps,
   stale: Grant,
-  station: StationRow,
+  station: DeliveryTarget,
   provider: ForgeProvider,
   publicKey: string | null,
 ): Promise<Grant> {
@@ -75,7 +76,7 @@ export async function advance(
 async function advanceClaimed(
   deps: ForgeApiDeps,
   row: Grant,
-  station: StationRow,
+  station: DeliveryTarget,
   provider: ForgeProvider,
   publicKey: string | null,
 ): Promise<Grant> {
@@ -121,7 +122,7 @@ async function advanceClaimed(
 async function mintAndDeliver(
   deps: ForgeApiDeps,
   row: Grant,
-  station: StationRow,
+  station: DeliveryTarget,
   provider: ForgeProvider,
   publicKey: string,
 ): Promise<Grant> {

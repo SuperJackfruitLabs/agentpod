@@ -6,7 +6,7 @@ import { VERB_PARAMS, VERB_RESULTS } from "@agentpod/contract";
 
 import { ForgeApiGrantError, type ForgeApiGrantErrorCode } from "./errors";
 import { scrub } from "./grant-common";
-import type { BrokerReply, ForgeApiDeps, StationRow } from "./grant-types";
+import type { BrokerReply, DeliveryTarget, ForgeApiDeps, StationRow } from "./grant-types";
 
 /**
  * The hub's timeout for `forge.api.verify`. The node's bypass probe can take up to 45 s, the
@@ -96,11 +96,50 @@ async function fetchStationStatus(
   };
 }
 
-export async function stationPublicKey(deps: ForgeApiDeps, station: StationRow): Promise<string> {
+/** The key to seal to: the station's stk key, or (node-broker) the node broker's, when registered. */
+export async function stationPublicKey(deps: ForgeApiDeps, station: DeliveryTarget): Promise<string> {
+  if (station.nodeBroker) {
+    const nb = await nodeBrokerStatus(deps, station.nodeId);
+    if (nb.kind !== "registered") {
+      throw new ForgeApiGrantError("station-key-unavailable", `node ${station.nodeId}: no registered node broker (${nb.kind}).`);
+    }
+    return nb.publicKey;
+  }
   return (await stationStatus(deps, station)).publicKey;
 }
 
-export async function stationStatus(deps: ForgeApiDeps, station: StationRow): Promise<{ publicKey: string; separateUser: boolean }> {
+export type NodeBrokerStatus =
+  /** The node's broker is registered as its node broker; seal to `publicKey`. */
+  | { kind: "registered"; publicKey: string }
+  /** The node answered: it has no registered node broker (or is too old to know the target). */
+  | { kind: "unregistered" }
+  /** The node could not be asked (offline, timeout): nothing is known either way. */
+  | { kind: "unknown" };
+
+/**
+ * Ask a node about its own broker (`forge.api.status`, `target: "node-broker"`). Registered only on
+ * `target: "node-broker"`, `registered: true` and a key. A node that predates the target refuses
+ * the frame (strict decoding): unregistered. A transport failure is `unknown`.
+ */
+export async function nodeBrokerStatus(deps: Pick<ForgeApiDeps, "broker">, nodeId: string): Promise<NodeBrokerStatus> {
+  const params = VERB_PARAMS["forge.api.status"].parse({ target: "node-broker" });
+  let res: BrokerReply;
+  try {
+    res = await deps.broker.request(nodeId, "forge.api.status", params, { timeoutMs: FORGE_STATUS_TIMEOUT_MS });
+  } catch {
+    return { kind: "unknown" };
+  }
+  if (!res.ok) {
+    const error = res.error ?? "node error";
+    return TRANSIENT.has(error) || nodeCode(error) === NODE_PREPARING ? { kind: "unknown" } : { kind: "unregistered" };
+  }
+  const parsed = VERB_RESULTS["forge.api.status"].safeParse(res.data);
+  if (!parsed.success) return { kind: "unregistered" };
+  const d = parsed.data;
+  return d.target === "node-broker" && d.registered === true && d.publicKey ? { kind: "registered", publicKey: d.publicKey } : { kind: "unregistered" };
+}
+
+export async function stationStatus(deps: ForgeApiDeps, station: Pick<StationRow, "id" | "nodeId">): Promise<{ publicKey: string; separateUser: boolean }> {
   // An injected key lookup says nothing about isolation: same-user (fail closed).
   if (deps.stationPublicKey) return { publicKey: await deps.stationPublicKey({ id: station.id, nodeId: station.nodeId }), separateUser: false };
   return fetchStationStatus(deps, { id: station.id, nodeId: station.nodeId });

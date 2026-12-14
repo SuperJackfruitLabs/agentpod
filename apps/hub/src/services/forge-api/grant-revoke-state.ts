@@ -5,6 +5,7 @@
 import { VERB_PARAMS, VERB_RESULTS } from "@agentpod/contract";
 import { and, eq } from "drizzle-orm";
 
+import { nodes } from "../../db/schema/nodes";
 import { stations } from "../../db/schema/stations";
 import { isUnknownVerb, scrub, untrusted } from "./grant-common";
 import type { BrokerReply, ForgeApiDeps, Grant } from "./grant-types";
@@ -34,6 +35,7 @@ type WipeResult = { status: "done" } | { status: "skipped" } | { status: "pendin
 
 /** Ask the node to wipe its stk entry. */
 export async function wipeOnNode(deps: ForgeApiDeps, row: Grant): Promise<WipeResult> {
+  if (row.target === "node-broker") return wipeOnNodeBroker(deps, row);
   if (!row.stationId) return { status: "skipped" };
   const [st] = await deps.db
     .select()
@@ -45,9 +47,28 @@ export async function wipeOnNode(deps: ForgeApiDeps, row: Grant): Promise<WipeRe
   if (!(st.capabilities ?? []).includes("forge.api")) return { status: "pending", why: "node-lacks-forge.api" };
   const params = VERB_PARAMS["forge.api.revoke"].safeParse({ stationId: st.id, grantId: row.id });
   if (!params.success) return { status: "pending", why: "invalid revoke frame" };
+  return sendRevoke(deps, st.nodeId, params.data);
+}
+
+/**
+ * A node-broker grant's wipe: `forget` the principal's slot on the node's broker. A node that is
+ * gone (its row deleted) cannot hold the credential any longer: skipped, like a gone station.
+ */
+async function wipeOnNodeBroker(deps: ForgeApiDeps, row: Grant): Promise<WipeResult> {
+  if (!row.nodeId || !row.principalId) return { status: "skipped" };
+  const [node] = await deps.db.select({ id: nodes.id }).from(nodes).where(eq(nodes.id, row.nodeId));
+  if (!node) return { status: "skipped" };
+  const params = VERB_PARAMS["forge.api.revoke"].safeParse({ target: "node-broker", principal: row.principalId, grantId: row.id });
+  if (!params.success) return { status: "pending", why: "invalid revoke frame" };
+  const out = await sendRevoke(deps, row.nodeId, params.data);
+  // No node broker is registered on the node any more: no slot can hold the credential.
+  return out.status === "pending" && out.why.startsWith("node-broker-unregistered") ? { status: "done" } : out;
+}
+
+async function sendRevoke(deps: ForgeApiDeps, nodeId: string, params: unknown): Promise<WipeResult> {
   let res: BrokerReply;
   try {
-    res = await deps.broker.request(st.nodeId, "forge.api.revoke", params.data);
+    res = await deps.broker.request(nodeId, "forge.api.revoke", params);
   } catch (err) {
     return { status: "pending", why: untrusted(scrub(err)) };
   }

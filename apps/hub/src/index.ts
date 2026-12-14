@@ -69,7 +69,7 @@ import { orgPlaneClient } from './auth/org-plane/client.ts';
 import { createAgentApprovalRuleRoutes } from './routes/agent-approval-rules.ts';
 import { createMcpProxyRoutes } from './routes/mcp-proxy.ts';
 import { configureGitAuthorSync } from './services/forge/index.ts';
-import { configureForgeApiReconcile, forgeApiServiceDeps } from './services/forge-api/index.ts';
+import { configureForgeApiReconcile, forgeApiServiceDeps, principalGrantsFromEnv } from './services/forge-api/index.ts';
 // A node reading its station's voice-note setting (transcription.apply)
 import { createNodeTranscriptionRoutes } from './routes/station-transcription-node.ts';
 // ... and its spoken-reply setting (speech.apply)
@@ -192,7 +192,14 @@ configureGitAuthorSync({ forge: forgeConfig });
 // Forge API grants: a reconcile sweep every 5 minutes (unref'd, never overlapping) plus one per node
 // on reconnect — retries delivery, finishes revocations and node wipes, undoes stale rotations,
 // reports orphan tokens. Only with a configured forge: without one nothing can be minted or revoked.
-if (forgeConfig) configureForgeApiReconcile(forgeApiServiceDeps(forgeConfig));
+// With FORGE_PRINCIPAL_GRANTS=1 (and FORGE_SYNC_ORG) each sweep also keeps one minted token per agent on
+// nodes whose broker is registered as a node broker, from the organization plane's access grants.
+if (forgeConfig) {
+  configureForgeApiReconcile({
+    ...forgeApiServiceDeps(forgeConfig),
+    principalGrants: principalGrantsFromEnv(process.env, forgeConfig, orgPlaneClient),
+  });
+}
 
 const app = new Hono()
   // Before the request logger, so a span covers every later middleware too.

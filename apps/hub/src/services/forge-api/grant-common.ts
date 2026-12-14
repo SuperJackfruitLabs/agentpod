@@ -10,7 +10,7 @@ import { stationForgeApiGrants as g, type ForgeTokenRef } from "../../db/schema/
 import { stations } from "../../db/schema/stations";
 import { ForgeApiGrantError } from "./errors";
 import { log } from "./grant-log";
-import type { ForgeApiDeps, Grant, GrantRef, StationRow } from "./grant-types";
+import type { DeliveryTarget, ForgeApiDeps, Grant, GrantRef, StationRow } from "./grant-types";
 import type { ForgeGrantRef, ForgeProvider } from "./providers";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -59,8 +59,15 @@ export async function compensateRevoke(
   }
 }
 
-/** `forge-<provider>-<12 chars of the grant id>`: stable per grant, safe as an stk service name. */
-export function serviceNameFor(grant: Pick<Grant, "id" | "provider">): string {
+/** The node broker's governed forge service: every principal's slot on a node broker is under it. */
+export const NODE_BROKER_SERVICE = "forge";
+
+/**
+ * `forge-<provider>-<12 chars of the grant id>`: stable per grant, safe as an stk service name. A
+ * node-broker grant goes to the node broker's own service, `forge`.
+ */
+export function serviceNameFor(grant: Pick<Grant, "id" | "provider"> & { target?: Grant["target"] }): string {
+  if (grant.target === "node-broker") return NODE_BROKER_SERVICE;
   const short = grant.id.replace(/[^a-zA-Z0-9]/g, "").slice(-12).toLowerCase();
   return `forge-${grant.provider}-${short}`;
 }
@@ -72,6 +79,24 @@ export async function loadStation(db: DbExecutor, tenantId: string, stationId: s
     .where(and(eq(stations.tenantId, tenantId), eq(stations.id, stationId)));
   if (!st) throw new ForgeApiGrantError("station-not-found", `station ${stationId} not found.`);
   return st;
+}
+
+/** Does this grant still have somewhere to go? A station grant needs its station; a node-broker grant its node. */
+export const hasTarget = (row: Grant): boolean => (row.target === "node-broker" ? row.nodeId !== null : row.stationId !== null);
+
+/**
+ * Where the grant's frames go: its station, or (node-broker) its node and principal. Call only when
+ * `hasTarget(row)`; a missing station throws `station-not-found` as `loadStation` does.
+ */
+export async function loadTarget(db: DbExecutor, row: Grant): Promise<DeliveryTarget> {
+  if (row.target === "node-broker") {
+    if (!row.nodeId || !row.principalId) {
+      throw new ForgeApiGrantError("grant-not-deliverable", `forge grant ${row.id} names no node or principal.`, row.id);
+    }
+    return { id: row.stationIdSnapshot, nodeId: row.nodeId, stationKey: row.stationIdSnapshot, nodeBroker: { principal: row.principalId } };
+  }
+  if (!row.stationId) throw new ForgeApiGrantError("grant-not-deliverable", `forge grant ${row.id}'s station is gone.`, row.id);
+  return loadStation(db, row.tenantId, row.stationId);
 }
 
 export async function loadGrant(db: DbExecutor, ref: GrantRef): Promise<Grant> {

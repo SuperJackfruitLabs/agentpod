@@ -1,4 +1,5 @@
 /** The grant state graph and `transition`, the one UPDATE every lifecycle step goes through. */
+import type { ForgeApiPreset } from "@agentpod/contract";
 import { and, eq, inArray } from "drizzle-orm";
 
 import type { DbExecutor } from "../../db/drizzle";
@@ -41,6 +42,9 @@ export interface TransitionPatch {
   /** Written as a pair or cleared as a pair (the table CHECKs it); omitted = unchanged. */
   sealed?: { blob: string; expiresAt: Date } | null;
   policyPendingSince?: Date | null;
+  /** What the token reaches: changed only by a rotation that changes it, and by its undo. */
+  repositories?: string[];
+  preset?: ForgeApiPreset;
 }
 
 /**
@@ -73,6 +77,8 @@ export async function transition(
   if (patch.deliveredAt !== undefined) set.deliveredAt = patch.deliveredAt;
   if (patch.verifiedAt !== undefined) set.verifiedAt = patch.verifiedAt;
   if (patch.policyPendingSince !== undefined) set.policyPendingSince = patch.policyPendingSince;
+  if (patch.repositories !== undefined) set.repositories = patch.repositories;
+  if (patch.preset !== undefined) set.preset = patch.preset;
   if (patch.sealed !== undefined) {
     set.sealedBlob = patch.sealed?.blob ?? null;
     set.sealedExpiresAt = patch.sealed?.expiresAt ?? null;

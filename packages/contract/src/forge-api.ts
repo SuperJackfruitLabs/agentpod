@@ -37,10 +37,43 @@ export const STK_HANDOVER_PREFIX = "stk-handover-v1:";
  */
 export const FORGE_API_SEALED_MAX = 16384;
 
+/**
+ * Where a frame's credential lives. Absent or `station`: the station's own stk instance, named by
+ * `stationId`. `node-broker`: the node's single broker, in the slot of `principal`; such a frame
+ * names no station (a node broker is the node's, not a station's) and carries the principal.
+ */
+export const ForgeApiTarget = z.enum(["station", "node-broker"]);
+export type ForgeApiTarget = z.infer<typeof ForgeApiTarget>;
+/** A bare organization-plane principal id. */
+export const ForgeApiPrincipal = z.string().regex(/^prn_[A-Za-z0-9_-]{1,64}$/);
+
+const targetFields = { target: ForgeApiTarget.optional(), principal: ForgeApiPrincipal.optional() };
+
+/**
+ * A station frame names its station (and, where asked, its key) and no principal; a node-broker
+ * frame names a principal (unless `principalOptional`) and no station.
+ */
+function checkTarget(stationKeys: string[], principalOptional = false) {
+  return (v: Record<string, unknown>, ctx: z.RefinementCtx) => {
+    const nodeBroker = v.target === "node-broker";
+    for (const k of stationKeys) {
+      if (nodeBroker && v[k] !== undefined) ctx.addIssue({ code: "custom", path: [k], message: `a node-broker frame names no ${k}` });
+      if (!nodeBroker && v[k] === undefined) ctx.addIssue({ code: "custom", path: [k], message: `${k} is required` });
+    }
+    if (nodeBroker && !principalOptional && v.principal === undefined) {
+      ctx.addIssue({ code: "custom", path: ["principal"], message: "a node-broker frame names its principal" });
+    }
+    if (!nodeBroker && v.principal !== undefined) {
+      ctx.addIssue({ code: "custom", path: ["principal"], message: "only a node-broker frame names a principal" });
+    }
+  };
+}
+
 export const ForgeApiDeliverParams = z
   .object({
-    stationId: z.string().min(1),
-    stationKey: z.string().min(1),
+    stationId: z.string().min(1).optional(),
+    stationKey: z.string().min(1).optional(),
+    ...targetFields,
     grantId: z.string().min(1),
     provider: ForgeApiProvider,
     /** Base URL of the forge instance. */
@@ -59,7 +92,8 @@ export const ForgeApiDeliverParams = z
       }),
     expectLogin: z.string().min(1),
   })
-  .strict();
+  .strict()
+  .superRefine(checkTarget(["stationId", "stationKey"]));
 
 export const ForgeApiPolicyParams = z
   .object({
@@ -72,14 +106,20 @@ export const ForgeApiPolicyParams = z
   .strict();
 
 export const ForgeApiVerifyParams = z
-  .object({ stationId: z.string().min(1), grantId: z.string().min(1), expectLogin: z.string().min(1) })
-  .strict();
+  .object({ stationId: z.string().min(1).optional(), ...targetFields, grantId: z.string().min(1), expectLogin: z.string().min(1) })
+  .strict()
+  .superRefine(checkTarget(["stationId"]));
 
 export const ForgeApiRevokeParams = z
-  .object({ stationId: z.string().min(1), grantId: z.string().min(1) })
-  .strict();
+  .object({ stationId: z.string().min(1).optional(), ...targetFields, grantId: z.string().min(1) })
+  .strict()
+  .superRefine(checkTarget(["stationId"]));
 
-export const ForgeApiStatusParams = z.object({ stationId: z.string().min(1) }).strict();
+/** A node-broker status asks about the node's broker as a whole: no station, no principal. */
+export const ForgeApiStatusParams = z
+  .object({ stationId: z.string().min(1).optional(), target: ForgeApiTarget.optional() })
+  .strict()
+  .superRefine(checkTarget(["stationId"], true));
 
 // Results are deliberately NOT strict: hub and nodes deploy independently, and a newer node adding a
 // field must not make a healthy reply unreadable. Params stay strict (no credential in a frame).
@@ -189,4 +229,11 @@ export const ForgeApiStatusResult = z
     ),
     /** The station's stk handover PUBLIC key; the hub seals deliveries to it. Older nodes omit it. */
     publicKey: z.string().startsWith(STK_HANDOVER_PREFIX).optional(),
+    /**
+     * Answering a node-broker status: `target: "node-broker"`, and `registered: true` only when the
+     * node's broker is registered as its node broker (then `publicKey` is that broker's key). The
+     * hub mints per-principal tokens for a node only on both.
+     */
+    target: ForgeApiTarget.optional(),
+    registered: z.boolean().optional(),
   });

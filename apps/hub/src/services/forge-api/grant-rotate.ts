@@ -3,18 +3,20 @@
  * minted, then mint → hub-side check → seal → deliver → node verify, each pre-ack failure undone.
  * Also the undo of a rotation whose sealed copy expired unacknowledged.
  */
+import type { ForgeApiPreset } from "@agentpod/contract";
+
 import type { ForgeTokenHandle, ForgeTokenRef } from "../../db/schema/forge-api-grants";
 import { ForgeApiGrantError } from "./errors";
 import { tokenName } from "./forgejo";
 import { nextGeneration } from "./generation";
 import { withGrantClaim } from "./grant-claim";
-import { bareHandle, blobIsLive, expectLoginFor, grantRef, loadGrant, loadStation, scrub, untrusted } from "./grant-common";
+import { bareHandle, blobIsLive, expectLoginFor, grantRef, hasTarget, loadGrant, loadTarget, scrub, untrusted } from "./grant-common";
 import { log } from "./grant-log";
 import { stationPublicKey } from "./grant-node";
 import { VERIFY_PENDING } from "./grant-revoke-state";
 import { restorePrevious, rotationOf, sendRotationBlob } from "./grant-rotation-state";
 import { transition } from "./grant-transition";
-import { SEALED_BLOB_TTL_MS, toRef, type ForgeApiDeps, type Grant, type Ref, type StationRow } from "./grant-types";
+import { SEALED_BLOB_TTL_MS, toRef, type ForgeApiDeps, type Grant, type Ref, type DeliveryTarget } from "./grant-types";
 import { askVerify } from "./grant-verify-answer";
 import { settleVerify } from "./grant-verify";
 import { splitRepo, type ForgeProvider } from "./providers";
@@ -30,7 +32,7 @@ import { splitRepo, type ForgeProvider } from "./providers";
  * rotation was taken back (pre-ack) or the new token was definitively the wrong identity. An
  * unreachable node is found before any mint (`station-key-unavailable`), changing nothing.
  */
-export async function rotateGrant(deps: ForgeApiDeps, ref: Ref): Promise<Grant> {
+export async function rotateGrant(deps: ForgeApiDeps, ref: Ref, opts: { scope?: RotationScope } = {}): Promise<Grant> {
   const stale = await loadGrant(deps.db, toRef(ref));
   if (stale.mode !== "minted") {
     throw new ForgeApiGrantError(
@@ -51,16 +53,26 @@ export async function rotateGrant(deps: ForgeApiDeps, ref: Ref): Promise<Grant> 
         row.id,
       );
     }
-    if (!row.stationId) {
-      throw new ForgeApiGrantError("grant-not-rotatable", `forge grant ${row.id}'s station is gone.`, row.id);
+    if (!hasTarget(row)) {
+      throw new ForgeApiGrantError("grant-not-rotatable", `forge grant ${row.id}'s ${row.target === "node-broker" ? "node" : "station"} is gone.`, row.id);
     }
-    const station = await loadStation(deps.db, row.tenantId, row.stationId);
+    const station = await loadTarget(deps.db, row);
     const provider = deps.providers(row.provider);
     if (!provider.mint) throw new ForgeApiGrantError("mode-not-supported", `forge: ${provider.kind} cannot mint tokens.`, row.id);
     // Before any mint: proves the node is reachable and gives the key to seal to.
     const publicKey = await stationPublicKey(deps, station);
-    return rotateClaimed(deps, row, station, provider, publicKey);
+    return rotateClaimed(deps, row, station, provider, publicKey, opts.scope);
   });
+}
+
+/**
+ * A rotation that also changes what the token reaches: the new generation is minted for these
+ * repositories and this preset, which the row takes from the start of the rotation (the previous
+ * ones are kept in `previous` and restored if the rotation is undone).
+ */
+export interface RotationScope {
+  repositories: string[];
+  preset: ForgeApiPreset;
 }
 
 
@@ -70,12 +82,13 @@ type Previous = NonNullable<ForgeTokenHandle["previous"]>;
 async function rotateClaimed(
   deps: ForgeApiDeps,
   before: Grant,
-  station: StationRow,
+  station: DeliveryTarget,
   provider: ForgeProvider,
   publicKey: string,
+  scope: RotationScope | undefined,
 ): Promise<Grant> {
   const priorState = before.state as PriorState;
-  const { row: started, previous } = await startRotation(deps, before, priorState);
+  const { row: started, previous } = await startRotation(deps, before, priorState, scope);
   const minted = await mintNext(deps, started, provider, previous, priorState);
   const sealed = await sealNext(deps, minted.row, provider, publicKey, priorState, minted.newHandle, minted.secret);
   return deliverAndVerify(deps, sealed, station);
@@ -91,7 +104,12 @@ async function abortPreAck(deps: ForgeApiDeps, row: Grant, why: string, current:
  * 1. BEFORE minting: `previous`, the next generation's deterministic name, and delivered_at
  *    cleared (it is set again only by the node's ack of the new token).
  */
-async function startRotation(deps: ForgeApiDeps, before: Grant, priorState: PriorState): Promise<{ row: Grant; previous: Previous }> {
+async function startRotation(
+  deps: ForgeApiDeps,
+  before: Grant,
+  priorState: PriorState,
+  scope: RotationScope | undefined,
+): Promise<{ row: Grant; previous: Previous }> {
   const oldHandle = bareHandle(before.tokenHandle!);
   // Everything needed to put n back, kept in the jsonb so a crash loses none of it.
   const previous: Previous = {
@@ -99,6 +117,7 @@ async function startRotation(deps: ForgeApiDeps, before: Grant, priorState: Prio
     disposition: "live-until-verified" as const,
     generation: before.generation,
     deliveredAt: before.deliveredAt ? before.deliveredAt.toISOString() : null,
+    ...(scope ? { repositories: before.repositories, preset: before.preset } : {}),
   };
   const row = await deps.db.transaction(async (tx) => {
     const generation = await nextGeneration(tx, before.tenantId, before.stationIdSnapshot, before.provider, before.instance);
@@ -108,6 +127,7 @@ async function startRotation(deps: ForgeApiDeps, before: Grant, priorState: Prio
       deliveredAt: null,
       tokenHandle: { name: tokenName({ id: before.id, generation }), previous },
       stateReason: `rotation-pending: minting generation ${generation}`,
+      ...(scope ? { repositories: scope.repositories, preset: scope.preset } : {}),
     });
   });
   return { row, previous };
@@ -207,7 +227,7 @@ async function sealNext(
  * 5. Deliver. Refused → undone (pre-ack); transient/unreadable → ambiguous, left pending.
  * 6. POST-ACK: verify the new token on the node.
  */
-async function deliverAndVerify(deps: ForgeApiDeps, sealed: Grant, station: StationRow): Promise<Grant> {
+async function deliverAndVerify(deps: ForgeApiDeps, sealed: Grant, station: DeliveryTarget): Promise<Grant> {
   const row = await sendRotationBlob(deps, sealed, station);
   if (!row.tokenHandle?.previous) {
     throw new ForgeApiGrantError("rotation-failed", `forge grant ${row.id}: ${row.stateReason}`, row.id);

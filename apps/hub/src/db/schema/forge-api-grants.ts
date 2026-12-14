@@ -38,6 +38,12 @@ export interface ForgeTokenHandle extends ForgeTokenRef {
     /** Set by a rotation: the generation and delivered_at to restore if it is undone. */
     generation?: number;
     deliveredAt?: string | null;
+    /**
+     * Set by a rotation that also changes what the token reaches (a node-broker grant whose access
+     * grants changed): the repositories and preset of `previous`, restored with it on an undo.
+     */
+    repositories?: string[];
+    preset?: ForgeApiPreset;
   };
   orphan?: ForgeTokenRef;
 }

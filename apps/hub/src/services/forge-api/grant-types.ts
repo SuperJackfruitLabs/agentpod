@@ -55,6 +55,12 @@ export interface CreateForgeApiGrantInput {
 
 export type Grant = StationForgeApiGrant;
 export type StationRow = typeof stations.$inferSelect;
+/**
+ * Where a grant's frames go. A station grant's is its station row; a node-broker grant's names the
+ * node and the principal whose slot on the node's broker holds the credential, and no station
+ * (`id`/`stationKey` are then the grant's per-(node, principal) snapshot key, used in logs only).
+ */
+export type DeliveryTarget = Pick<StationRow, "id" | "nodeId" | "stationKey"> & { nodeBroker?: { principal: string } };
 export interface GrantRef {
   tenantId: string;
   id: string;

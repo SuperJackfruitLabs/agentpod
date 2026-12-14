@@ -11,7 +11,7 @@ import {
 
 import { expectLoginFor, isUnknownVerb, scrub, untrusted } from "./grant-common";
 import { FORGE_VERIFY_TIMEOUT_MS, TRANSIENT } from "./grant-node";
-import type { BrokerReply, ForgeApiDeps, Grant } from "./grant-types";
+import type { BrokerReply, DeliveryTarget, ForgeApiDeps, Grant } from "./grant-types";
 
 // ─── verify ───────────────────────────────────────────────────────────────────
 
@@ -94,14 +94,15 @@ export type VerifyAnswer =
   | { kind: "inconclusive"; reason: string; note?: string };
 
 /** Ask the node to make a real read call as the grant's credential. Writes nothing. */
-export async function askVerify(deps: ForgeApiDeps, row: Grant, station: { id: string; nodeId: string }): Promise<VerifyAnswer> {
+export async function askVerify(deps: ForgeApiDeps, row: Grant, station: Pick<DeliveryTarget, "id" | "nodeId" | "nodeBroker">): Promise<VerifyAnswer> {
   let expectLogin: string;
   try {
     expectLogin = expectLoginFor(deps, row);
   } catch (err) {
     return { kind: "failed", code: "verify-failed", reason: `verify-failed: ${scrub(err)}` };
   }
-  const params = VERB_PARAMS["forge.api.verify"].safeParse({ stationId: station.id, grantId: row.id, expectLogin });
+  const where = station.nodeBroker ? { target: "node-broker", principal: station.nodeBroker.principal } : { stationId: station.id };
+  const params = VERB_PARAMS["forge.api.verify"].safeParse({ ...where, grantId: row.id, expectLogin });
   if (!params.success) return { kind: "failed", code: "verify-failed", reason: "verify-failed: invalid verify frame; nothing was sent" };
   let res: BrokerReply;
   try {

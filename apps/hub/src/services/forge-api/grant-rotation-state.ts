@@ -7,7 +7,7 @@ import { bareHandle, compensateRevoke, revokingError } from "./grant-common";
 import { afterAckConflict, relayDeliver } from "./grant-deliver";
 import { log } from "./grant-log";
 import { transition } from "./grant-transition";
-import type { ForgeApiDeps, Grant, StationRow } from "./grant-types";
+import type { DeliveryTarget, ForgeApiDeps, Grant } from "./grant-types";
 
 /** Is this row mid-rotation, and has the node acknowledged the NEW token? */
 export function rotationOf(row: Grant): { rotating: boolean; acked: boolean } {
@@ -40,6 +40,9 @@ export async function restorePrevious(
     deliveredAt: prev.deliveredAt ? new Date(prev.deliveredAt) : null,
     sealed: null,
     stateReason: reason,
+    // A rotation that changed the token's reach puts the previous reach back with the previous token.
+    ...(prev.repositories ? { repositories: prev.repositories } : {}),
+    ...(prev.preset ? { preset: prev.preset } : {}),
   });
   log.warn("forge grant rotation undone before delivery; the previous token stays live", { grantId: row.id, reason });
   return restored;
@@ -50,7 +53,7 @@ export async function restorePrevious(
  * set, unverified). Transient or an unreadable ack → ambiguous: unchanged, blob kept,
  * `rotation-pending`. A definite refusal → `restorePrevious` (reason `rotation-failed`).
  */
-export async function sendRotationBlob(deps: ForgeApiDeps, row: Grant, station: StationRow): Promise<Grant> {
+export async function sendRotationBlob(deps: ForgeApiDeps, row: Grant, station: DeliveryTarget): Promise<Grant> {
   const out = await relayDeliver(deps, row, station, row.sealedBlob!);
   // Revoking: the revoke takes both generations back (current and previous); nothing to undo.
   if (out.kind === "revoking") throw revokingError(row);

@@ -319,21 +319,22 @@ describe("same-user acknowledgement", () => {
   });
 });
 
+const NB_IDX = "station_forge_api_grants_node_broker_live_idx";
+const nb = (n: string, over: Record<string, unknown> = {}) => ({
+  stationId: null,
+  stationIdSnapshot: `station_fga_nb_${n}`,
+  target: "node-broker",
+  nodeId: NODE,
+  principalId: "prn_fga_nb_1",
+  ...over,
+});
+
 describe("node-broker target (per-principal grants on a node's own broker)", () => {
-  const NB_IDX = "station_forge_api_grants_node_broker_live_idx";
-  const nb = (n: string, over: Record<string, unknown> = {}) => ({
-    stationId: null,
-    stationIdSnapshot: `station_fga_nb_${n}`,
-    target: "node-broker",
-    nodeId: NODE,
-    principalId: "prn_fga_nb_1",
-    ...over,
-  });
 
   test("an existing station grant reads as target station with no node (the migration keeps it)", async () => {
     const id = await grant({ stationId: ST_B, stationIdSnapshot: ST_B, instance: "https://nb-char.test" });
-    const [row] = (await rawSql`SELECT target, node_id FROM station_forge_api_grants WHERE id = ${id}`) as any[];
-    expect(row).toEqual({ target: "station", node_id: null });
+    const rows = await rawSql`SELECT target, node_id FROM station_forge_api_grants WHERE id = ${id}`;
+    expect(rows.map((r) => ({ ...r }))).toEqual([{ target: "station", node_id: null }]);
   });
 
   test("one live node-broker grant per (node, principal, provider, instance)", async () => {
@@ -345,8 +346,8 @@ describe("node-broker target (per-principal grants on a node's own broker)", () 
   });
 
   test("a revoked node-broker grant frees its slot", async () => {
-    const [first] = (await rawSql`SELECT id FROM station_forge_api_grants WHERE station_id_snapshot = 'station_fga_nb_a'`) as any[];
-    await setState(first.id, "revoked");
+    const [first] = await rawSql`SELECT id FROM station_forge_api_grants WHERE station_id_snapshot = 'station_fga_nb_a'`;
+    await setState(String(first?.id), "revoked");
     await grant(nb("e"));
   });
 
