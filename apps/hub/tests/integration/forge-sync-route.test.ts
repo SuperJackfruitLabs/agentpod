@@ -10,6 +10,7 @@ process.env.NODE_ENV = "test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Hono } from "hono";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { db } from "../../src/db/drizzle";
 import { stationAudit } from "../../src/db/schema/audit";
@@ -19,7 +20,19 @@ import { createForgeSyncRoutes, forgeSyncSettings } from "../../src/routes/forge
 import { ensurePgMigrations } from "../helpers/pg-migrations";
 import { createTestUser, deleteTestUser } from "../helpers/database";
 
-type SyncPlanView = { teams: { name: string; addMembers: string[] }[]; legacy: unknown[]; secretsReadableByPRs: unknown[] };
+const PlanAnswer = z.object({
+  hash: z.string(),
+  plan: z.object({ teams: z.array(z.object({ name: z.string(), addMembers: z.array(z.string()) })), legacy: z.array(z.unknown()), secretsReadableByPRs: z.array(z.unknown()) }),
+});
+const ApplyFailure = z.object({ applied: z.array(z.string()), failed: z.string() });
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
+/** The `error` code of a refusal. */
+const errorOf = async (r: Response): Promise<unknown> => {
+  const body: unknown = await r.json();
+  return isObject(body) ? body.error : undefined;
+};
+/** The hash of the plan GET answers now. */
+const hashOf = async (a: Hono): Promise<string> => PlanAnswer.parse(await (await a.request("/api/forge/sync")).json()).hash;
 const RUN = crypto.randomUUID().slice(0, 8);
 const ADMIN = `prn_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
 const TOKEN = "admin-token-not-a-secret-xyz";
@@ -71,7 +84,7 @@ const fetchImpl = async (input: string, init?: RequestInit): Promise<Response> =
     return json(404, {});
   }
   if (method === "POST" && path === "/orgs/acme/teams") {
-    const b = JSON.parse(String(init?.body));
+    const b = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
     expect(b.includes_all_repositories).toBe(false);
     teams.push({ id: nextId++, name: b.name, permission: b.permission, includes_all_repositories: false, members: [], repos: [] });
     return json(201, { id: nextId - 1 });
@@ -159,14 +172,15 @@ describe("GET /api/forge/sync", () => {
   test("returns the plan and its hash, and writes nothing", async () => {
     const res = await app().request("/api/forge/sync");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { plan: SyncPlanView; hash: string };
+    const raw: unknown = await res.json();
+    const body = PlanAnswer.parse(raw);
     expect(body.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(body.plan.teams.map((t: { name: string }) => t.name)).toEqual(["agents", "agents-read"]);
     expect(body.plan.teams[0]?.addMembers).toEqual(["coder-1", "suite-bot"]);
     expect(body.plan.legacy).toEqual([{ team: "legacy", permission: "write", repos: ["acme/a"], agentMembers: ["coder-1"], otherMembers: [], action: "delete" }]);
     expect(body.plan.secretsReadableByPRs).toEqual([{ repo: "acme/a", names: ["DEPLOY_KEY"] }]);
     expect(mutations()).toEqual([]);
-    expect(JSON.stringify(body)).not.toContain(TOKEN);
+    expect(JSON.stringify(raw)).not.toContain(TOKEN);
   });
 
   test("a forge failure mid-read answers 503, nothing applied, no token", async () => {
@@ -189,10 +203,10 @@ describe("GET /api/forge/sync", () => {
     const a = app({ plane: planeStub([]) });
     const g = await a.request("/api/forge/sync");
     expect(g.status).toBe(503);
-    expect(((await g.json()) as { error: string }).error).toBe("forge-sync-no-principals");
+    expect(await errorOf(g)).toBe("forge-sync-no-principals");
     const p = await post(a, { confirm: "a".repeat(64) });
     expect(p.status).toBe(503);
-    expect(((await p.json()) as { error: string }).error).toBe("forge-sync-no-principals");
+    expect(await errorOf(p)).toBe("forge-sync-no-principals");
     expect(mutations()).toEqual([]);
   });
 
@@ -208,7 +222,7 @@ describe("GET /api/forge/sync", () => {
     expect((await app({ settings: null }).request("/api/forge/sync")).status).toBe(503);
     const r = await app({ forge: null }).request("/api/forge/sync");
     expect(r.status).toBe(503);
-    expect(((await r.json()) as { error: string }).error).toBe("forge-sync-not-configured");
+    expect(await errorOf(r)).toBe("forge-sync-not-configured");
     expect((await app({ user: { authType: "org_plane", workspaceRole: "member" } }).request("/api/forge/sync")).status).toBe(403);
     expect(forgeSyncSettings({ FORGE_SYNC_ORG: "acme" })).toBeNull();
   });
@@ -225,17 +239,17 @@ describe("POST /api/forge/sync", () => {
   test("a stale hash is 409 plan-changed and calls nothing", async () => {
     const res = await post(app(), { confirm: "0".repeat(64) });
     expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: string }).error).toBe("plan-changed");
+    expect(await errorOf(res)).toBe("plan-changed");
     expect(mutations()).toEqual([]);
   });
 
   test("a plan with conflicts is 409 conflicts and calls nothing", async () => {
     teams.push({ id: 5, name: "agents", permission: "write", includes_all_repositories: false, members: ["boss"], repos: [] });
     const a = app();
-    const { hash } = (await (await a.request("/api/forge/sync")).json()) as { hash: string };
+    const hash = await hashOf(a);
     const res = await post(a, { confirm: hash });
     expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: string }).error).toBe("conflicts");
+    expect(await errorOf(res)).toBe("conflicts");
     expect(mutations()).toEqual([]);
   });
 
@@ -243,7 +257,7 @@ describe("POST /api/forge/sync", () => {
     // an existing agents team with a stale member and repo gives removals something to do
     teams.push({ id: 5, name: "agents", permission: "write", includes_all_repositories: false, members: ["old-bot"], repos: ["acme/zzz"] });
     const a = app();
-    const { hash } = (await (await a.request("/api/forge/sync")).json()) as { hash: string };
+    const hash = await hashOf(a);
     calls = [];
     const res = await post(a, { confirm: hash });
     const text = await res.text();
@@ -263,29 +277,30 @@ describe("POST /api/forge/sync", () => {
     expect(rows.every((r) => r.result === "ok" && (r.paramsSummary as { system?: string }).system === "forge-sync")).toBe(true);
     expect(JSON.stringify(rows)).not.toContain(TOKEN);
     // the forge now matches: the plan is empty
-    const again = (await (await a.request("/api/forge/sync")).json()) as { plan: { teams: unknown[]; legacy: unknown[] } };
+    const again = PlanAnswer.parse(await (await a.request("/api/forge/sync")).json());
     expect(again.plan.teams).toEqual([]);
     expect(again.plan.legacy).toEqual([]);
   });
 
   test("stops at the first failed call and reports what was applied", async () => {
     const a = app();
-    const { hash } = (await (await a.request("/api/forge/sync")).json()) as { hash: string };
+    const hash = await hashOf(a);
     calls = [];
     failOn = (m, p) => (m === "PUT" && p.includes("/members/") ? 500 : null);
     const res = await post(a, { confirm: hash });
     expect(res.status).toBe(502);
-    const body = (await res.json()) as { applied: string[]; failed: string };
+    const raw: unknown = await res.json();
+    const body = ApplyFailure.parse(raw);
     expect(body.applied.every((x) => x.startsWith("create team"))).toBe(true);
     expect(body.failed).toMatch(/^add member/);
-    expect(JSON.stringify(body)).not.toContain(TOKEN);
+    expect(JSON.stringify(raw)).not.toContain(TOKEN);
     expect(logged.join("\n")).not.toContain(TOKEN);
     expect(mutations().filter((c) => c.startsWith("DELETE"))).toEqual([]);
   });
 
   test("a forge failure on the re-read answers 503 with nothing applied", async () => {
     const a = app();
-    const { hash } = (await (await a.request("/api/forge/sync")).json()) as { hash: string };
+    const hash = await hashOf(a);
     calls = [];
     failOn = (_m, p) => (p === "/orgs/acme/teams" ? 500 : null);
     const res = await post(a, { confirm: hash });

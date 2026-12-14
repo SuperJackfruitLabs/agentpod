@@ -6,9 +6,11 @@ import { VERB_PARAMS, VERB_RESULTS } from "./protocol";
 
 // The same file the node agent's Go gateway test decodes: both sides read one set of frames.
 const fx = JSON.parse(readFileSync(join(import.meta.dir, "../fixtures/forge-api/frames.json"), "utf8")) as {
-  params: Record<string, unknown>;
+  params: Record<string, Record<string, unknown>>;
   results: Record<string, unknown>;
   resultsWithBypass: Record<string, unknown>;
+  nodeBrokerParams: Record<string, Record<string, unknown>>;
+  nodeBrokerResults: Record<string, unknown>;
 };
 
 const verbs = ["deliver", "policy", "verify", "revoke", "status"].map((v) => `forge.api.${v}` as const);
@@ -62,22 +64,24 @@ test("measured is complete|partial only, and brokered is a required boolean", ()
 });
 
 describe("the node-broker target", () => {
-  const nb = (fx as unknown as { nodeBrokerParams: Record<string, Record<string, unknown>> }).nodeBrokerParams;
-  const nbResults = (fx as unknown as { nodeBrokerResults: Record<string, unknown> }).nodeBrokerResults;
+  const nb = fx.nodeBrokerParams;
+  const nbResults = fx.nodeBrokerResults;
   const nbVerbs = ["deliver", "verify", "revoke", "status"].map((v) => `forge.api.${v}` as const);
 
   test("every node-broker params fixture parses, and keeps its target and principal", () => {
     for (const v of nbVerbs) {
       const r = VERB_PARAMS[v].safeParse(nb[v]);
       expect(r.success, `${v}: ${JSON.stringify(r.error?.issues)}`).toBe(true);
-      expect(r.data).toEqual(nb[v] as never);
+      const parsed: unknown = r.data;
+      expect(parsed).toEqual(nb[v]);
     }
   });
 
   test("a node-broker verify answer needs no login", () => {
     const r = VERB_RESULTS["forge.api.verify"].safeParse(nbResults["forge.api.verify"]);
     expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
-    expect(r.data).toEqual(nbResults["forge.api.verify"] as never);
+    const parsed: unknown = r.data;
+    expect(parsed).toEqual(nbResults["forge.api.verify"]);
   });
 
   test("a node-broker status answer carries target and registered", () => {
@@ -101,12 +105,12 @@ describe("the node-broker target", () => {
 
   test("a station frame still needs its station and never names a principal", () => {
     for (const v of ["forge.api.deliver", "forge.api.verify", "forge.api.revoke", "forge.api.status"] as const) {
-      const { stationId: _s, ...noStation } = fx.params[v] as Record<string, unknown>;
+      const { stationId: _s, ...noStation } = fx.params[v] ?? {};
       expect(VERB_PARAMS[v].safeParse(noStation).success, `${v} without a station`).toBe(false);
-      expect(VERB_PARAMS[v].safeParse({ ...(fx.params[v] as object), target: "station" }).success, `${v} target station`).toBe(true);
+      expect(VERB_PARAMS[v].safeParse({ ...fx.params[v], target: "station" }).success, `${v} target station`).toBe(true);
     }
-    expect(VERB_PARAMS["forge.api.verify"].safeParse({ ...(fx.params["forge.api.verify"] as object), principal: "prn_1" }).success).toBe(false);
-    const { stationKey: _k, ...noKey } = fx.params["forge.api.deliver"] as Record<string, unknown>;
+    expect(VERB_PARAMS["forge.api.verify"].safeParse({ ...fx.params["forge.api.verify"], principal: "prn_1" }).success).toBe(false);
+    const { stationKey: _k, ...noKey } = fx.params["forge.api.deliver"] ?? {};
     expect(VERB_PARAMS["forge.api.deliver"].safeParse(noKey).success).toBe(false);
   });
 });

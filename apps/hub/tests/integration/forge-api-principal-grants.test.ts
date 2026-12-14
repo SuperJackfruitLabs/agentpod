@@ -16,7 +16,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { db, rawSql } from "../../src/db/drizzle";
 import { stationForgeApiGrants as g } from "../../src/db/schema/forge-api-grants";
 import { BOOTSTRAP_TENANT_ID } from "../../src/db/schema/tenants";
-import type { AccessGrants, PrincipalAccess } from "../../src/auth/org-plane/access-grants";
+import type { AccessGrants, AccessVerb, PrincipalAccess } from "../../src/auth/org-plane/access-grants";
 import { createForgeApiGrant } from "../../src/services/forge-api/station-forge-api";
 import { createFailureTracker, runForgeApiReconcile } from "../../src/services/forge-api/reconcile";
 import {
@@ -56,12 +56,12 @@ const newPrn = () => `prn_${RUN}${String(prnSeq++).padStart(4, "0")}`;
 
 type Plane = { principals: PrincipalAccess[]; fail?: "list" | "grants" };
 
-function access(principal: string, forge: string | null, grants: { resource: string; verbs: string[] }[], status: PrincipalAccess["status"] = "active"): PrincipalAccess {
+function access(principal: string, forge: string | null, grants: { resource: string; verbs: AccessVerb[] }[], status: PrincipalAccess["status"] = "active"): PrincipalAccess {
   return {
     principal,
     status,
     accounts: forge ? { forge } : {},
-    grants: grants.map((x) => ({ system: "forge", resource: x.resource, verbs: x.verbs as never, expiresAt: null, source: "test" })),
+    grants: grants.map((x) => ({ system: "forge", resource: x.resource, verbs: x.verbs, expiresAt: null, source: "test" })),
   };
 }
 
@@ -98,7 +98,7 @@ function source(plane: Plane, opts: { repos?: () => Promise<{ name: string; clos
 function nodeBroker(h: Harness, opts: { registered?: boolean } = {}) {
   const station = must(h.replies["forge.api.status"]);
   h.replies["forge.api.status"] = (params, nodeId) =>
-    (params as { target?: string }).target === "node-broker"
+    field(params, "target") === "node-broker"
       ? { ok: true, data: { grants: [], publicKey: PUBLIC_KEY, target: "node-broker", registered: opts.registered ?? true } }
       : station(params, nodeId);
   // As the node answers: the slot was accepted and access is loaded; no login (it makes no read).
@@ -114,8 +114,8 @@ function recordProvider(h: Harness) {
     order.push(verb);
     return request(nodeId, verb, params, o);
   };
-  const mint = must(h.provider.mint).bind(h.provider);
-  const revoke = must(h.provider.revoke).bind(h.provider);
+  const mint = must(h.provider.mint?.bind(h.provider));
+  const revoke = must(h.provider.revoke?.bind(h.provider));
   h.provider.mint = async (account, spec) => {
     order.push("mint");
     log.push({ op: "mint", account, name: spec.name, repositories: spec.repositories.map((r) => `${r.owner}/${r.name}`), scopes: spec.scopes });
@@ -133,6 +133,10 @@ const sweep = (h: Harness, nodeId: string, src: PrincipalGrantSource | null, ext
   runForgeApiReconcile({ ...h.deps, nodeId, isNodeOnline: () => true, failures: createFailureTracker(), principalGrants: src, ...extra });
 
 /** The value, or a failed test: no non-null assertions. */
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
+/** One field of a frame's params, or undefined. */
+const field = (v: unknown, key: string): unknown => (isObject(v) ? v[key] : undefined);
+
 function must<T>(v: T | undefined | null, what = "value"): T {
   if (v === undefined || v === null) throw new Error(`expected a ${what}`);
   return v;
@@ -218,7 +222,7 @@ describe("desired grants", () => {
     expect(two.repositories).toEqual(["acme/docs"]);
     expect(two.scopes).toEqual(["read:repository"]);
 
-    const delivers = h.callsOf("forge.api.deliver").map((c) => c.params as Record<string, unknown>);
+    const delivers = h.callsOf("forge.api.deliver").map((c) => (isObject(c.params) ? c.params : {}));
     expect(delivers.map((d) => String(d.principal)).toSorted((a, b) => a.localeCompare(b))).toEqual([p1, p2].toSorted((a, b) => a.localeCompare(b)));
     for (const d of delivers) {
       expect(d.target).toBe("node-broker");
@@ -227,7 +231,7 @@ describe("desired grants", () => {
       expect(d.stationKey).toBeUndefined();
       expect(String(d.sealed)).toStartWith("stk-handover-v1:");
     }
-    for (const c of h.callsOf("forge.api.verify")) expect((c.params as { target?: string }).target).toBe("node-broker");
+    for (const c of h.callsOf("forge.api.verify")) expect(field(c.params, "target")).toBe("node-broker");
     expect(h.calls.every((c) => c.nodeId === node)).toBe(true);
     expect(report.principalGrants?.outcome).toBe("applied");
 
@@ -309,7 +313,7 @@ describe("changes", () => {
     expect(must(provider[0]).scopes).toEqual(["read:repository"]);
     // The node verified the new token BEFORE the old one was revoked.
     expect(provider.order.filter((v) => v !== "forge.api.status")).toEqual(["mint", "forge.api.deliver", "forge.api.verify", "revoke"]);
-    expect((must(h.callsOf("forge.api.deliver")[0]).params as { repositories: string[] }).repositories).toEqual(["acme/docs"]);
+    expect(field(must(h.callsOf("forge.api.deliver")[0]).params, "repositories")).toEqual(["acme/docs"]);
     expect(report.principalGrants?.rotated).toEqual([before.id]);
     await assertNoLeak(h, node, [report]);
   });

@@ -14,7 +14,7 @@ type Cases = { valid: Record<string, unknown>; invalid: Array<{ why: string; bod
 const planeCases: { operations: { listAccessGrants: { responses: Record<string, Cases> } } } = JSON.parse(
   readFileSync(join(installedDataDir(), "fixtures/http/accounts/plane.v1.cases.json"), "utf8"),
 );
-const okCases = planeCases.operations.listAccessGrants.responses["200"] as Cases;
+const okCases: Cases = planeCases.operations.listAccessGrants.responses["200"] ?? { valid: {}, invalid: [] };
 
 type Seen = { url: string; auth: string | null };
 function fake(respond: (principals: string[], s: Seen) => Response | Promise<Response>) {
@@ -29,7 +29,12 @@ function fake(respond: (principals: string[], s: Seen) => Response | Promise<Res
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const prn = (n: number) => `prn_${n.toString(16).padStart(20, "0")}`;
-const principalsOf = (body: unknown): string[] => (body as { principals: Array<{ principal: string }> }).principals.map((p) => p.principal);
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
+/** The principal names a body lists, skipping anything that is not one. */
+const principalsOf = (body: unknown): string[] => {
+  const list: unknown[] = isObject(body) && Array.isArray(body.principals) ? body.principals : [];
+  return list.flatMap((p) => (isObject(p) && typeof p.principal === "string" ? [p.principal] : []));
+};
 const entry = (principal: string) => ({ principal, status: "active", accounts: {}, grants: [] });
 const answer = (principals: string[], policyVersion: number | null = 7, generatedAt = "2026-12-13T09:30:00Z") => ({
   policyVersion,
@@ -47,14 +52,20 @@ describe("accessGrants", () => {
     expect(got.principals.map((p) => p.principal)).toEqual([prn(1), prn(2)]);
   });
 
+  test("treaty carries valid and invalid 200 cases", () => {
+    expect(Object.keys(okCases.valid).length).toBeGreaterThan(0);
+    expect(okCases.invalid.length).toBeGreaterThan(0);
+  });
+
   test.each(Object.entries(okCases.valid))("treaty's valid case parses: %s", async (_name, body) => {
     const asked = principalsOf(body);
     const { client } = fake(() => json(200, body));
-    expect(await client.accessGrants(asked)).toEqual(body as never);
+    const got: unknown = await client.accessGrants(asked);
+    expect(got).toEqual(body);
   });
 
   test.each(okCases.invalid.map((c) => [c.why, c.body] as const))("treaty's invalid case is refused: %s", async (_why, body) => {
-    const asked = Array.isArray((body as { principals?: unknown }).principals) ? principalsOf(body).filter((p) => /^prn_[0-9a-f]{20}$/.test(p)) : [];
+    const asked = principalsOf(body).filter((p) => /^prn_[0-9a-f]{20}$/.test(p));
     const { client } = fake(() => json(200, body));
     const err = await client.accessGrants(asked.length ? asked : [prn(1)]).catch((e) => e);
     expect(err).toBeInstanceOf(OrgPlaneError);
