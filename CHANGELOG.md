@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.144 — 2026-12-15
+
 ### Fixed
 
 - The forge sync keeps closed repositories visible to the shared identity. A third derived team,
