@@ -81,7 +81,10 @@ From then on every claim on the board uses the occupant's grant.
   the agent the card's bench and its lease are for, when SuperBench advertises `agent_principal`.
   `stage add` and `stage set` write it; a `--repin` also writes it for every other stage the node
   serves that lacks it. After the station is re-staffed, `doctor` lists `principal` among the stale
-  pins, and `stage set NAME --refresh` writes the new occupant.
+  pins, and `stage set NAME --refresh` writes the new occupant. A stage still served from the legacy
+  profile file gets no `principal_id` (and its agent no forge token on the bench node) until it is
+  adopted into the hub's table, which any `fleet bench stage set` on it does. Once written, a
+  principal is not cleared by leaving it out of a later write; only another principal replaces it.
 - **The `agentpod-live` plugin, 0.3.1 or later, in the station's Hermes profile.** An attach
   refuses with `plugin_missing` without it. Hermes builds an edit's approval diff from a file on
   its own machine, so while a station is attached the plugin does two things. It rewrites

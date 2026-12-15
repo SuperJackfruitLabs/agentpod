@@ -827,11 +827,15 @@ describe("a remote stage", () => {
   });
 });
 
+/** The profile changes the node was sent since the last reset. */
+const changes = () => node.requests.filter((r) => r.verb === "bench.registry.set")
+  .map((r) => must(SetParams.parse(r.params).profile, "profile change"));
+/** The doctor's "stage: hub pins" line for the `named` stage. */
+const namedPins = async () => must((await doctorChecks("named")).find((c) => c.check === "stage: hub pins"), "pins line");
+
 describe("a stage names its agent principal", () => {
   const BOARD5 = "brd_" + hex(16), BOARD6 = "brd_" + hex(16);
   const caps = ["posture", "frames.large", "bench.registry.manage"];
-  const changes = () => node.requests.filter((r) => r.verb === "bench.registry.set")
-    .map((r) => must(SetParams.parse(r.params).profile, "profile change"));
   afterAll(async () => {
     node.takesPrincipals = false;
     await setNodeCapabilities(nodeId, caps);
@@ -867,6 +871,10 @@ describe("a stage names its agent principal", () => {
     expect(legacy).toEqual({ id: "legacy", tenant_id: tenantId, board_id: LEGACY_BOARD, agent_id: "agt_legacy01", station_id: stationId,
       principal_id: occupant });
     for (const p of node.profiles.values()) expect(p.principal_id).toBe(occupant);
+    // One write for the legacy stage, audited under its own tenant and station.
+    const audits = (await db.select().from(stationAudit).where(and(eq(stationAudit.tenantId, tenantId), eq(stationAudit.verb, "bench.registry.set"))))
+      .filter((r) => (r.paramsSummary as { action?: string }).action === "principal");
+    expect(audits.map((r) => [r.stationKey, r.nodeId])).toEqual([["bench:" + suffix, nodeId]]);
     // Every stage on the node is pinned to the node's last digest.
     expect(installedFor("named")?.target.registry_sha256).toBe(node.digest());
     expect(installedFor("legacy")?.target.registry_sha256).toBe(node.digest());
@@ -877,12 +885,11 @@ describe("a stage names its agent principal", () => {
   });
 
   test("doctor reports principal drift after the station is re-staffed", async () => {
-    const pins = async () => must((await doctorChecks("named")).find((c) => c.check === "stage: hub pins"), "pins line");
-    expect((await pins()).detail).not.toContain("principal");
+    expect((await namedPins()).detail).not.toContain("principal");
     const next = "prn_" + hex(20);
     await db.update(stations).set({ principalId: next }).where(eq(stations.id, stationId));
     try {
-      const line = await pins();
+      const line = await namedPins();
       expect(line.ok).toBe(false);
       expect(line.detail).toContain("principal");
       expect(line.next).toBe("fleet bench stage set named --refresh");

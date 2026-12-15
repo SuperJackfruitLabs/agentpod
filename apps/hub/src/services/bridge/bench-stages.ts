@@ -324,9 +324,10 @@ async function repinNode(tenantId: string, nodeId: string, status: BenchRegistry
 /**
  * On a repin of a node that names principals: every other stage the node serves whose profile does not name its
  * pinned occupant is written once more with only its selector and `principal_id`, so stages added before the node
- * took principals get theirs. Returns the node's last answer, whose digest the caller pins.
+ * took principals get theirs. Each write is audited under that stage's own tenant and station. Returns the node's
+ * last answer, whose digest the caller pins.
  */
-async function namePrincipals(userId: string, tenantId: string, station: StationFacts, nodeId: string,
+async function namePrincipals(userId: string, tenantId: string, nodeId: string,
   status: BenchRegistryStatus, except: string): Promise<BenchRegistryStatus> {
   if (!(await capabilitiesOf(tenantId, nodeId) ?? []).includes(BENCH_REGISTRY_PRINCIPAL)) return status;
   const served = new Map(status.profiles.map((p) => [p.id, p]));
@@ -338,7 +339,11 @@ async function namePrincipals(userId: string, tenantId: string, station: Station
     if (!p || p.principal_id === s.profile.occupantPrincipalId) continue;
     const change: NodeProfileChange = { id: name, tenant_id: t.tenant_id, board_id: t.board_id, agent_id: t.agent_id,
       station_id: t.station_id, principal_id: s.profile.occupantPrincipalId };
-    status = expectAnswer(await audited(userId, tenantId, { ...station, nodeId }, "bench.registry.set",
+    const [own] = await db.select({ stationKey: stations.stationKey, harness: stations.harness }).from(stations)
+      .where(tenantScope(stations, s.row.tenantId, eq(stations.id, t.station_id)));
+    const station: StationFacts = { id: t.station_id, nodeId, stationKey: own?.stationKey ?? "", principalId: s.profile.occupantPrincipalId,
+      ownerPrincipalId: s.profile.ownerPrincipalId, occupancyEpoch: s.profile.occupancyEpoch, harness: own?.harness ?? "" };
+    status = expectAnswer(await audited(userId, s.row.tenantId, station, "bench.registry.set",
       { stage: name, boardId: t.board_id, action: "principal" }, () => nodeRegistrySet(nodeId, change, false)));
   }
   return status;
@@ -500,7 +505,7 @@ export function addBenchStage(userId: string, tenantId: string, req: BenchStageA
       ...nodeWorker(req.worker, placement), ...await principalChange(tenantId, placement.registryNode, station.principalId) };
     let status = expectAnswer(await audited(userId, tenantId, { ...station, nodeId: placement.registryNode }, "bench.registry.set",
       { stage: req.name, boardId: req.boardId, action: "add" }, () => nodeRegistrySet(placement.registryNode, change, req.repin ?? false)));
-    if (req.repin) status = await namePrincipals(userId, tenantId, station, placement.registryNode, status, req.name);
+    if (req.repin) status = await namePrincipals(userId, tenantId, placement.registryNode, status, req.name);
     const served = status.profiles.find((p) => p.id === req.name) ?? refuse(502, "the node did not serve the stage it was given");
     const profile = buildProfile({ name: req.name, tenantId, organizationId, sourceTenantId, audience: at, reporter: reporterId, station,
       agentKey: plan.key, profileKey: plan.profileKey, served, repositories: req.repositories, checkpointRepository: req.checkpointRepository,
@@ -581,7 +586,7 @@ export function setBenchStage(userId: string, tenantId: string, name: string, re
       ...await principalChange(tenantId, placement.registryNode, station.principalId) };
     let status = expectAnswer(await audited(userId, tenantId, { ...station, nodeId: placement.registryNode }, "bench.registry.set",
       { stage: name, boardId, action: "set" }, () => nodeRegistrySet(placement.registryNode, change, req.repin ?? false)));
-    if (req.repin) status = await namePrincipals(userId, tenantId, station, placement.registryNode, status, name);
+    if (req.repin) status = await namePrincipals(userId, tenantId, placement.registryNode, status, name);
     if (moved) {
       // The new node serves it; the old one stops. A failure here leaves a profile the hub no
       // longer pins, which `stage list` on that node shows and nothing selects.
