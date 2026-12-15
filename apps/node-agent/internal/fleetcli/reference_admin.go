@@ -479,7 +479,7 @@ var adminCommands = []clidoc.Command{
 		Summary:  "The forge's access fence, planned from the organization plane's grants.",
 		Synopsis: "fleet forge sync [--apply --confirm HASH] [--json]",
 		Help:     ForgeUsage,
-		Detail: "The hub reads which repositories each agent may read or propose on, plans the `agents` and `agents-read` " +
+		Detail: "The hub reads which repositories each agent may read or propose on, plans the `agents`, `agents-read` and `agents-closed` " +
 			"teams on the forge, and applies a plan only when its hash is confirmed. Configure the hub with " +
 			"`FORGE_SYNC_ORG`, `FORGE_SYNC_SHARED_IDENTITY` and `FORGE_SYNC_PROTECTED`; protected accounts should " +
 			"include every human or bot account in the organization other than `Owners` members.",

@@ -3423,7 +3423,7 @@ The forge's access fence, planned from the organization plane's grants.
 fleet forge sync [--apply --confirm HASH] [--json]
 ```
 
-The hub reads which repositories each agent may read or propose on, plans the `agents` and `agents-read` teams on the forge, and applies a plan only when its hash is confirmed. Configure the hub with `FORGE_SYNC_ORG`, `FORGE_SYNC_SHARED_IDENTITY` and `FORGE_SYNC_PROTECTED`; protected accounts should include every human or bot account in the organization other than `Owners` members.
+The hub reads which repositories each agent may read or propose on, plans the `agents`, `agents-read` and `agents-closed` teams on the forge, and applies a plan only when its hash is confirmed. Configure the hub with `FORGE_SYNC_ORG`, `FORGE_SYNC_SHARED_IDENTITY` and `FORGE_SYNC_PROTECTED`; protected accounts should include every human or bot account in the organization other than `Owners` members.
 
 Subcommands: [`sync`](#fleet-forge-sync).
 
@@ -3434,10 +3434,11 @@ usage:
   fleet forge sync [--json]
   fleet forge sync --apply --confirm HASH [--json]
 
-sync plans the forge's coarse fence (the agents and agents-read teams) from the
-organization plane's access grants. With no flags it only checks: it prints the
-change and a plan hash. --apply --confirm HASH applies the plan with that hash;
-the hub refuses if the forge or the grants changed since the check.
+sync plans the forge's coarse fence (the agents, agents-read and agents-closed
+teams) from the organization plane's access grants. With no flags it only
+checks: it prints the change and a plan hash. --apply --confirm HASH applies the
+plan with that hash; the hub refuses if the forge or the grants changed since
+the check.
 ```
 
 **Needs:** A workspace admin's token. Anyone else is refused with 403.
