@@ -10,6 +10,16 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Added
+
+- The forge sync keeps card branches protected on agent repositories. Every repository in the
+  `agents` team (one some agent may propose on) gets a branch protection rule named `card/**`, so the
+  forge refuses a force-push or a deletion of a shared card branch, which the broker forwarding a push
+  cannot tell apart. Push stays open to everyone with write. The plan lists each repository lacking
+  the rule, its hash covers them, `fleet forge sync` prints `protect card/** on <repo>`, and apply
+  creates the rules first, audited one by one. The sync never edits or removes a protection, and
+  leaves repositories outside `agents` alone (`docs/OPERATING.md` §12b).
+
 ## v0.1.144 — 2026-12-15
 
 ### Fixed

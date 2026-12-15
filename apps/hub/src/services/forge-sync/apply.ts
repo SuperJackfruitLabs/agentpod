@@ -1,8 +1,10 @@
 /**
- * Applies a `SyncPlan` to the forge, in a fixed order: create or update the derived teams, add
- * members, add repos; then remove repos, remove members; then the legacy-team actions. Granting
- * precedes revoking so a run that stops half way has never narrowed access before widening it, and
- * it stops at the first failed call, reporting what was applied and what failed.
+ * Applies a `SyncPlan` to the forge, in a fixed order: create the `card/**` protections; then create
+ * or update the derived teams, add members, add repos; then remove repos, remove members; then the
+ * legacy-team actions. Protection comes first so no agent holds write on a repo whose card branches
+ * the forge would still let it force-push or delete; granting precedes revoking so a run that stops
+ * half way has never narrowed access before widening it. It stops at the first failed call,
+ * reporting what was applied and what failed.
  *
  * Each change is reported to `onChange` once it has run (ok or error) so the caller can audit it.
  * Messages carry a change label and an HTTP status, never a body or a credential.
@@ -82,6 +84,16 @@ export async function applyForgeSync(
     return { status: r.status };
   };
 
+  const protect: Step[] = plan.protections.map((p) => ({
+    label: `protect ${p.rule} on ${p.repo}`,
+    // Push stays open to everyone with write (no allowlist): the rule is there for what a protected
+    // branch refuses by default, a force-push and a deletion.
+    run: call("POST", `/repos/${p.repo.split("/").map(enc).join("/")}/branch_protections`, {
+      rule_name: p.rule,
+      enable_push: true,
+      enable_push_whitelist: false,
+    }),
+  }));
   const grant: Step[] = [];
   const revoke: Step[] = [];
   const legacy: Step[] = [];
@@ -134,7 +146,7 @@ export async function applyForgeSync(
   }
 
   const applied: string[] = [];
-  for (const step of [...grant, ...revoke, ...legacy]) {
+  for (const step of [...protect, ...grant, ...revoke, ...legacy]) {
     let status: number;
     try {
       status = (await step.run()).status;

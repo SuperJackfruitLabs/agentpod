@@ -1,6 +1,7 @@
 /**
  * The forge sync route against a scripted forge: GET plans and writes nothing; POST applies only the
- * plan whose hash the caller confirms, grants before removals before legacy actions; a read failure
+ * plan whose hash the caller confirms, card protection before grants before removals before legacy
+ * actions; a read failure
  * answers 503 with nothing applied; the admin token appears nowhere.
  */
 process.env.DATABASE_URL =
@@ -22,7 +23,12 @@ import { createTestUser, deleteTestUser } from "../helpers/database";
 
 const PlanAnswer = z.object({
   hash: z.string(),
-  plan: z.object({ teams: z.array(z.object({ name: z.string(), addMembers: z.array(z.string()) })), legacy: z.array(z.unknown()), secretsReadableByPRs: z.array(z.unknown()) }),
+  plan: z.object({
+    teams: z.array(z.object({ name: z.string(), addMembers: z.array(z.string()) })),
+    legacy: z.array(z.unknown()),
+    secretsReadableByPRs: z.array(z.unknown()),
+    protections: z.array(z.object({ repo: z.string(), rule: z.string() })),
+  }),
 });
 const ApplyFailure = z.object({ applied: z.array(z.string()), failed: z.string() });
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
@@ -41,6 +47,9 @@ const SETTINGS = forgeSyncSettings({ FORGE_SYNC_ORG: "acme", FORGE_SYNC_SHARED_I
 
 type Team = { id: number; name: string; permission: string; includes_all_repositories: boolean; members: string[]; repos: string[] };
 let teams: Team[];
+/** Branch protection rule names per repository; `bodies` keeps what each create sent. */
+let protections: Record<string, string[]>;
+let protectionBodies: unknown[];
 let calls: string[];
 let failOn: ((method: string, path: string) => number | null) | null;
 let nextId: number;
@@ -50,6 +59,8 @@ function resetForge() {
     { id: 1, name: "Owners", permission: "owner", includes_all_repositories: true, members: ["boss"], repos: [] },
     { id: 2, name: "legacy", permission: "write", includes_all_repositories: false, members: ["coder-1"], repos: ["acme/a"] },
   ];
+  protections = { "acme/a": ["main"], "acme/b": [] };
+  protectionBodies = [];
   calls = [];
   failOn = null;
   nextId = 10;
@@ -80,6 +91,8 @@ const fetchImpl = async (input: string, init?: RequestInit): Promise<Response> =
       const t = teamById(m[1]);
       return page(url, m[2] === "members" ? t.members.map((login) => ({ login })) : t.repos.map((full_name) => ({ full_name })));
     }
+    const bp = path.match(/^\/repos\/(acme\/[^/]+)\/branch_protections$/);
+    if (bp) return json(200, (protections[bp[1] ?? ""] ?? []).map((rule_name) => ({ rule_name, branch_name: rule_name })));
     if (path.endsWith("/actions/secrets")) return path.includes("acme/a") ? page(url, [{ name: "DEPLOY_KEY" }]) : json(404, {});
     return json(404, {});
   }
@@ -88,6 +101,13 @@ const fetchImpl = async (input: string, init?: RequestInit): Promise<Response> =
     expect(b.includes_all_repositories).toBe(false);
     teams.push({ id: nextId++, name: b.name, permission: b.permission, includes_all_repositories: false, members: [], repos: [] });
     return json(201, { id: nextId - 1 });
+  }
+  const bpCreate = path.match(/^\/repos\/(acme\/[^/]+)\/branch_protections$/);
+  if (method === "POST" && bpCreate) {
+    const b: unknown = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+    protectionBodies.push(b);
+    if (isObject(b) && typeof b.rule_name === "string") (protections[bpCreate[1] ?? ""] ??= []).push(b.rule_name);
+    return json(201, b);
   }
   const link = path.match(/^\/teams\/(\d+)\/(members|repos)\/(.+)$/);
   if (link) {
@@ -141,6 +161,11 @@ function app(over: { user?: Partial<AuthUser>; settings?: typeof SETTINGS; forge
   );
   return a;
 }
+/** The audit rows for the card rule created on acme/a. */
+const protectRows = async () =>
+  (await db.select().from(stationAudit).where(and(eq(stationAudit.userId, ADMIN), eq(stationAudit.stationKey, "forge-sync")))).filter(
+    (r) => (r.paramsSummary as { action?: string }).action === "protect card/** on acme/a",
+  );
 const mutations = () => calls.filter((c) => !c.startsWith("GET "));
 const post = (a: Hono, body: unknown) =>
   a.request("/api/forge/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -255,7 +280,7 @@ describe("POST /api/forge/sync", () => {
     expect(mutations()).toEqual([]);
   });
 
-  test("applies grants, then removals, then legacy actions, and audits each change", async () => {
+  test("applies card protection, then grants, then removals, then legacy actions, and audits each change", async () => {
     // an existing agents team with a stale member and repo gives removals something to do
     teams.push({ id: 5, name: "agents", permission: "write", includes_all_repositories: false, members: ["old-bot"], repos: ["acme/zzz"] });
     const a = app();
@@ -269,7 +294,8 @@ describe("POST /api/forge/sync", () => {
     const m = mutations();
     const idx = (re: RegExp) => m.findIndex((c) => re.test(c));
     const last = (re: RegExp) => m.map((c) => re.test(c)).lastIndexOf(true);
-    expect(m[0]).toBe("POST /orgs/acme/teams"); // agents-read is created first
+    expect(m[0]).toBe("POST /repos/acme/a/branch_protections"); // protected before any agent may write
+    expect(m[1]).toBe("POST /orgs/acme/teams"); // then agents-read is created
     expect(last(/^(POST|PUT)/)).toBeLessThan(idx(/^DELETE \/teams\/5\/repos/));
     expect(idx(/^DELETE \/teams\/5\/repos/)).toBeLessThan(idx(/^DELETE \/teams\/5\/members/));
     expect(last(/^DELETE \/teams\/5\//)).toBeLessThan(idx(/^DELETE \/teams\/2$/));
@@ -284,6 +310,25 @@ describe("POST /api/forge/sync", () => {
     expect(again.plan.legacy).toEqual([]);
   });
 
+  test("creates the card rule once per planned repo and audits it; the next plan has none", async () => {
+    const a = app();
+    const planned = PlanAnswer.parse(await (await a.request("/api/forge/sync")).json());
+    // acme/a is the only repo an agent may propose on; its other rule does not count, closed acme/b is never planned
+    expect(planned.plan.protections).toEqual([{ repo: "acme/a", rule: "card/**" }]);
+    const before = (await protectRows()).length;
+    calls = [];
+    const res = await post(a, { confirm: planned.hash });
+    expect(res.status).toBe(200);
+    expect(mutations().filter((c) => c.includes("branch_protections"))).toEqual(["POST /repos/acme/a/branch_protections"]);
+    expect(protectionBodies).toEqual([{ rule_name: "card/**", enable_push: true, enable_push_whitelist: false }]);
+    expect(protections).toEqual({ "acme/a": ["main", "card/**"], "acme/b": [] });
+    const after = await protectRows();
+    expect(after.length).toBe(before + 1);
+    expect(after.every((r) => r.result === "ok")).toBe(true);
+    const again = PlanAnswer.parse(await (await a.request("/api/forge/sync")).json());
+    expect(again.plan.protections).toEqual([]);
+  });
+
   test("stops at the first failed call and reports what was applied", async () => {
     const a = app();
     const hash = await hashOf(a);
@@ -293,7 +338,8 @@ describe("POST /api/forge/sync", () => {
     expect(res.status).toBe(502);
     const raw: unknown = await res.json();
     const body = ApplyFailure.parse(raw);
-    expect(body.applied.every((x) => x.startsWith("create team"))).toBe(true);
+    expect(body.applied[0]).toBe("protect card/** on acme/a");
+    expect(body.applied.slice(1).every((x) => x.startsWith("create team"))).toBe(true);
     expect(body.failed).toMatch(/^add member/);
     expect(JSON.stringify(raw)).not.toContain(TOKEN);
     expect(logged.join("\n")).not.toContain(TOKEN);

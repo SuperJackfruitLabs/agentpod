@@ -7,11 +7,15 @@ const NOW = new Date("2026-12-14T00:00:00Z");
 const OPTS = { system: "forge" as const, sharedIdentity: "suite-bot", protectedAccounts: ["rakeshgangwar", "renovate-bot"], now: NOW };
 
 const open = Array.from({ length: 31 }, (_, i) => `acme/app-${String(i + 1).padStart(2, "0")}`);
+/** Every repo already carries the card rule, so the team tests see no protection to plan. */
+const CARD = ["card/**"];
 const REPOS = [
-  ...open.map((name) => ({ name, closed: false })),
-  { name: "acme/workspace", closed: true },
-  { name: "acme/estate", closed: true },
+  ...open.map((name) => ({ name, closed: false, protections: CARD })),
+  { name: "acme/workspace", closed: true, protections: CARD },
+  { name: "acme/estate", closed: true, protections: CARD },
 ];
+/** REPOS with no branch protection anywhere. */
+const BARE = REPOS.map((r) => ({ ...r, protections: [] }));
 
 const person = (principal: string, grants: PrincipalAccess["grants"], over: Partial<PrincipalAccess> = {}): PrincipalAccess => ({
   principal,
@@ -228,13 +232,13 @@ describe("planForgeSync", () => {
       repos: t.addRepos,
     }));
     const second = planForgeSync(g, state({ teams }), OPTS);
-    expect(second).toEqual({ teams: [], legacy: [], secretsReadableByPRs: [], unmapped: [], conflicts: [] });
+    expect(second).toEqual({ teams: [], legacy: [], secretsReadableByPRs: [], unmapped: [], conflicts: [], protections: [] });
   });
 
   test("the forge's spelling is kept and compared case-insensitively", () => {
     const g = grants(person("Coder-1", [grant("acme/app-01", ["propose"])]));
     const st = state({
-      repos: [{ name: "Acme/App-01", closed: false }],
+      repos: [{ name: "Acme/App-01", closed: false, protections: CARD }],
       teams: [
         { id: 1, name: "agents", permission: "write", includesAll: false, members: ["coder-1", "suite-bot"], repos: ["acme/app-01"] },
         { id: 2, name: "agents-read", permission: "read", includesAll: false, members: ["coder-1", "suite-bot"], repos: ["acme/app-01", "Acme/Old"] },
@@ -378,13 +382,58 @@ describe("planForgeSync", () => {
     test("a second plan against the applied state is empty", () => {
       const first = planForgeSync(grants(coder), state(), OPTS);
       const teams = first.teams.map((t, i) => ({ id: i + 10, name: t.name, permission: t.permission, includesAll: false, members: t.addMembers, repos: t.addRepos }));
-      expect(planForgeSync(grants(coder), state({ teams }), OPTS)).toEqual({ teams: [], legacy: [], secretsReadableByPRs: [], unmapped: [], conflicts: [] });
+      expect(planForgeSync(grants(coder), state({ teams }), OPTS)).toEqual({ teams: [], legacy: [], secretsReadableByPRs: [], unmapped: [], conflicts: [], protections: [] });
     });
 
     test("the plan hash covers it", () => {
       const settled = state({ teams: [CLOSED_TEAM] });
       const unsettled = state({ teams: [{ ...CLOSED_TEAM, repos: ["acme/estate"] }] });
       expect(planHash(planForgeSync(grants(coder), settled, OPTS))).not.toBe(planHash(planForgeSync(grants(coder), unsettled, OPTS)));
+    });
+  });
+  describe("card branch protection", () => {
+    test("plans card protection for agent repos without one", () => {
+      const repos = BARE.map((r) => (r.name === "acme/app-02" ? { ...r, name: "Acme/App-02" } : r));
+      const plan = planForgeSync(grants(reader, coder), state({ repos }), OPTS);
+      expect(plan.protections).toEqual([
+        { repo: "acme/app-01", rule: "card/**" },
+        { repo: "Acme/App-02", rule: "card/**" },
+        { repo: "acme/app-03", rule: "card/**" },
+        { repo: "acme/app-04", rule: "card/**" },
+        { repo: "acme/app-05", rule: "card/**" },
+        { repo: "acme/app-06", rule: "card/**" },
+        { repo: "acme/workspace", rule: "card/**" },
+      ]);
+    });
+
+    test("plans nothing for a repo that already has card/**", () => {
+      const repos = BARE.map((r) =>
+        r.name === "acme/app-01" ? { ...r, protections: ["main", "card/**"] } : r.name === "acme/app-02" ? { ...r, protections: ["card/*", "Card/**"] } : r,
+      );
+      const plan = planForgeSync(grants(person("coder-1", [grant("acme/app-01", ["propose"]), grant("acme/app-02", ["propose"])])), state({ repos }), OPTS);
+      // another rule, even a near miss, is not the card rule; the planner never edits or removes one
+      expect(plan.protections).toEqual([{ repo: "acme/app-02", rule: "card/**" }]);
+    });
+
+    test("never plans protection for a repo outside the agents team", () => {
+      // reader-1 reads every open repo and acme/workspace (closed); no one may propose anywhere
+      const readOnly = planForgeSync(grants(reader), state({ repos: BARE }), OPTS);
+      expect(readOnly.protections).toEqual([]);
+      // a coder on two repos: the closed acme/estate and the other open repos stay unprotected
+      const plan = planForgeSync(grants(reader, person("coder-1", [grant("acme/*", ["read"]), grant("acme/app-09", ["propose"])])), state({ repos: BARE }), OPTS);
+      expect(plan.protections).toEqual([{ repo: "acme/app-09", rule: "card/**" }]);
+      // an owner/* propose grant never reaches a closed repo, so neither does protection
+      const wild = planForgeSync(grants(person("coder-1", [grant("acme/*", ["propose"])])), state({ repos: BARE }), OPTS);
+      expect(wild.protections.map((p) => p.repo)).not.toContain("acme/workspace");
+      expect(wild.protections.map((p) => p.repo)).not.toContain("acme/estate");
+      expect(wild.protections).toHaveLength(31);
+    });
+
+    test("protections change the plan hash", () => {
+      const protectedAll = planForgeSync(grants(coder), state(), OPTS);
+      const oneMissing = planForgeSync(grants(coder), state({ repos: REPOS.map((r) => (r.name === "acme/app-03" ? { ...r, protections: [] } : r)) }), OPTS);
+      expect(oneMissing.teams).toEqual(protectedAll.teams);
+      expect(planHash(oneMissing)).not.toBe(planHash(protectedAll));
     });
   });
 });

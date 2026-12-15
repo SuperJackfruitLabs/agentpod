@@ -37,6 +37,10 @@ type ForgeSyncPlan struct {
 		Account string `json:"account"`
 		Reason  string `json:"reason"`
 	} `json:"conflicts"`
+	Protections []struct {
+		Repo string `json:"repo"`
+		Rule string `json:"rule"`
+	} `json:"protections"`
 }
 
 func list(w io.Writer, label string, items []string, sign string) {
@@ -59,7 +63,7 @@ func reach(permission string, repos []string) string {
 // PrintForgeSyncPlan prints the plan readably, then the hash and how to apply it.
 func PrintForgeSyncPlan(w io.Writer, p ForgeSyncPlan, hash string) {
 	// Conflicts alone are not a match: the hub refuses to apply until they are resolved.
-	empty := len(p.Teams) == 0 && len(p.Legacy) == 0 && len(p.Conflicts) == 0
+	empty := len(p.Teams) == 0 && len(p.Legacy) == 0 && len(p.Conflicts) == 0 && len(p.Protections) == 0
 	if empty {
 		fmt.Fprintln(w, "Derived teams: the forge already matches the access grants.")
 	} else {
@@ -81,6 +85,12 @@ func PrintForgeSyncPlan(w io.Writer, p ForgeSyncPlan, hash string) {
 		list(w, "repos", t.AddRepos, "+")
 		list(w, "members", t.RemoveMembers, "-")
 		list(w, "repos", t.RemoveRepos, "-")
+	}
+	if len(p.Protections) > 0 {
+		fmt.Fprintln(w, "Card branch protection (the forge refuses force-push and deletion):")
+		for _, pr := range p.Protections {
+			fmt.Fprintf(w, "  protect %s on %s\n", pr.Rule, pr.Repo)
+		}
 	}
 	if len(p.Legacy) > 0 {
 		fmt.Fprintln(w, "Legacy teams:")

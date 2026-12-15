@@ -11,6 +11,12 @@
  * never touches `Owners`, a protected account or a team with no agent in it, and a state that
  * already matches yields an empty plan.
  *
+ * Every repo in `agents` (the repos some principal may propose on) also carries a branch protection
+ * rule named exactly `card/**`, so the forge itself refuses a force-push or a deletion of a shared
+ * card branch: the broker that forwards an agent's push cannot tell a force-push apart. The plan
+ * lists a repo lacking that rule; it never removes or edits a protection, and leaves any other rule,
+ * and every repo outside `agents`, alone.
+ *
  * Matching follows the plane contract: `owner/repo` matches exactly (case-insensitive) even when
  * the repo is closed; `owner/*` matches every repo of that owner except a closed one. Verbs nest
  * (propose includes comment includes read); publish and admin include nothing. A grant that has
@@ -18,10 +24,16 @@
  */
 import type { AccessVerb, PrincipalAccess, AccessGrants } from "../../auth/org-plane/access-grants";
 
+/** The branch protection rule every repo in `agents` carries. */
+export const CARD_RULE = "card/**";
+
+/** A repository of the organization: `owner/name` as the forge reports it; closed = topic `agents-closed` exactly. */
+export type ForgeRepo = { name: string; closed: boolean };
+
 export type ForgeState = {
   org: string;
-  /** `owner/name` as the forge reports it; closed = topic `agents-closed` exactly. */
-  repos: { name: string; closed: boolean }[];
+  /** Each repo with the names of its branch protection rules. */
+  repos: (ForgeRepo & { protections: string[] })[];
   teams: {
     id: number;
     name: string;
@@ -64,6 +76,8 @@ export type SyncPlan = {
    * team's repos changes what they can reach, so the applier must refuse while this is non-empty.
    */
   conflicts: { team: string; account: string; reason: "protected-account-in-derived-team" }[];
+  /** Repos in `agents` without a `card/**` rule: the rule to create on each. */
+  protections: { repo: string; rule: typeof CARD_RULE }[];
 };
 
 export type DerivedTeam = "agents" | "agents-read" | "agents-closed";
@@ -80,7 +94,7 @@ const counts = (g: PrincipalAccess["grants"][number], system: string, now: Date)
 /** The repos (`owner/name`, lowercased, sorted) the principal may read and may propose on. */
 export function expandForgeAccess(
   p: PrincipalAccess,
-  repos: { name: string; closed: boolean }[],
+  repos: ForgeRepo[],
   system: "forge",
   now: Date,
 ): { read: string[]; propose: string[] } {
@@ -217,5 +231,11 @@ export function planForgeSync(
   }
   conflicts.sort((a, b) => byLower(a.team, b.team) || byLower(a.account, b.account));
 
-  return { teams, legacy, secretsReadableByPRs, unmapped: sorted(unmapped), conflicts };
+  // Matched exactly: `card/*` or `Card/**` is another rule, not this one.
+  const rulesOf = new Map(state.repos.map((r) => [lc(r.name), r.protections]));
+  const protections: SyncPlan["protections"] = sorted([...proposeRepos].map((r) => repoSpelling.get(r) ?? r))
+    .filter((r) => !rulesOf.get(lc(r))?.includes(CARD_RULE))
+    .map((repo) => ({ repo, rule: CARD_RULE }));
+
+  return { teams, legacy, secretsReadableByPRs, unmapped: sorted(unmapped), conflicts, protections };
 }

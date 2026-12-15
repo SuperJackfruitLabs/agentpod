@@ -52,3 +52,21 @@ func TestPrintForgeSyncPlanWithOnlyConflictsIsNotAMatch(t *testing.T) {
 		t.Errorf("a conflicts-only plan must not read as a match, and offers no apply:\n%s", b.String())
 	}
 }
+
+func TestPrintForgeSyncPlanListsCardProtection(t *testing.T) {
+	var p ForgeSyncPlan
+	if err := json.Unmarshal([]byte(`{"teams":[],"legacy":[],"secretsReadableByPRs":[],"unmapped":[],"conflicts":[],"protections":[{"repo":"acme/a","rule":"card/**"},{"repo":"acme/b","rule":"card/**"}]}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	hash := strings.Repeat("cd", 32)
+	var b strings.Builder
+	PrintForgeSyncPlan(&b, p, hash)
+	for _, want := range []string{"protect card/** on acme/a\n", "protect card/** on acme/b\n", "fleet forge sync --apply --confirm " + hash} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, b.String())
+		}
+	}
+	if strings.Contains(b.String(), "already matches") {
+		t.Errorf("a plan with protections to create is not a match:\n%s", b.String())
+	}
+}

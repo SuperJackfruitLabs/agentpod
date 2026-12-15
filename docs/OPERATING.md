@@ -2686,6 +2686,17 @@ refused. No agent is ever a member: one found there is removed, and a protected 
 is a conflict, as in the other derived teams. With no closed repository the team is not created, and
 an existing one is emptied.
 
+**Card branches are protected on agent repositories.** Several agents push to one card branch, and
+the broker that forwards a push cannot tell a force-push from an ordinary one, so the forge itself
+must refuse it. The sync keeps a branch protection rule named exactly `card/**` on every repository
+in `agents` (each repository some agent may propose on): push stays open to everyone with write, and
+the forge refuses a force-push or a deletion of any `card/...` branch. A repository lacking the rule
+is listed in the plan (`protect card/** on <repo>` in `fleet forge sync`) and the rule is created
+first when the plan is applied, before any team change, audited like the rest. The sync never edits
+or removes a protection: a rule with another name (even `card/*`) is left alone and does not count,
+and repositories outside `agents`, closed ones included, are not touched. Removing a repository from
+`agents` leaves its rule in place.
+
 **Per-agent tokens.** With `FORGE_PRINCIPAL_GRANTS=1`, the forge admin settings and `FORGE_SYNC_ORG`,
 each sweep (every 5 minutes, and when a node reconnects) mints a token for each agent seated on a node
 whose broker is registered (`apn forge-api node-broker register`), scoped to the repositories its

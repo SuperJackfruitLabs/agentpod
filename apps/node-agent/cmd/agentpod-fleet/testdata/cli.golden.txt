@@ -2899,10 +2899,11 @@ usage:
   fleet forge sync --apply --confirm HASH [--json]
 
 sync plans the forge's coarse fence (the agents, agents-read and agents-closed
-teams) from the organization plane's access grants. With no flags it only
-checks: it prints the change and a plan hash. --apply --confirm HASH applies the
-plan with that hash; the hub refuses if the forge or the grants changed since
-the check.
+teams) from the organization plane's access grants, and a card/** branch
+protection on every repository in agents, so the forge refuses force-push and
+deletion of card branches. With no flags it only checks: it prints the change
+and a plan hash. --apply --confirm HASH applies the plan with that hash; the hub
+refuses if the forge or the grants changed since the check.
 --- stderr
 
 $ fleet forge sync -h
