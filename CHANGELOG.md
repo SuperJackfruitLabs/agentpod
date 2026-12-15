@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.143 — 2026-12-15
+
 ### Added
 
 - The forge's coarse fence is planned from the organization plane's access grants: `GET /api/forge/sync`
