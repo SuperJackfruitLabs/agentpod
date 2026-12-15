@@ -151,7 +151,11 @@ func parseRegistry(raw []byte, nodeID string) (Registry, string, error) {
 		if _, err = benchcoordinatorwire.ParseRequest(encoded); err != nil || p.ID == "" || seen[p.ID] || (len(p.Arguments) == 0) != remote || len(p.Arguments) > 128 || p.Environment == nil {
 			return Registry{}, "", ErrRegistry
 		}
-		if p.Launch != "" && p.Launch != benchlaunch.Mode && !remote || p.PrincipalID != "" && !benchworkspace.PrincipalPattern.MatchString(p.PrincipalID) {
+		if p.Launch != "" && p.Launch != benchlaunch.Mode && !remote {
+			return Registry{}, "", ErrRegistry
+		}
+		// The stage's agent principal, when named, is an agent principal exactly.
+		if p.PrincipalID != "" && !benchworkspace.PrincipalPattern.MatchString(p.PrincipalID) {
 			return Registry{}, "", ErrRegistry
 		}
 		seen[p.ID] = true
