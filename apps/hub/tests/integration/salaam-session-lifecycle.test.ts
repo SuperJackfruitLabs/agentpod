@@ -18,6 +18,7 @@ import { gatewayRoutes } from "../../src/routes/gateway";
 import { stationAcpRoutes, createSessionFailure } from "../../src/routes/station-acp";
 import { websocket } from "../../src/ws";
 import * as acp from "../../src/services/acp/sessions";
+import { refreshAdoptedCapabilities } from "../../src/services/stations";
 import { connectFakeAcpNode, type FakeAcpNode } from "../helpers/acp-fake-node";
 import { fakePlane } from "../helpers/fake-plane";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
@@ -84,8 +85,15 @@ beforeAll(async () => {
   });
   fake = await connectFakeAcpNode(server.port!, nodeId, nodeSecret, {
     stationKey: "salaam:c52ddf65534b7b46",
+    workspacePath: "/workspace",
     salaam: {},
   });
+  // The gateway re-reads a connecting node's stations two seconds after it connects. Done here
+  // instead, before any test: a node that reported another workspace would move the station's
+  // occupancy epoch under a session opening at that moment.
+  expect(await refreshAdoptedCapabilities(nodeId)).toBe(1);
+  const [station] = await db.select({ epoch: stations.occupancyEpoch }).from(stations).where(eq(stations.id, stationId));
+  expect(station?.epoch).toBe(1);
 });
 afterEach(async () => {
   for (const r of await db.select().from(acpSessions).where(eq(acpSessions.tenantId, tenantId)))
