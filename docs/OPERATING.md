@@ -2662,7 +2662,7 @@ per-agent tokens. Both read the organization plane's access grants.
 | Setting | What it does |
 |---|---|
 | `FORGE_SYNC_ORG` | The forge organization whose repositories the grants expand over and whose teams the sync plans. Needed by both features. |
-| `FORGE_SYNC_SHARED_IDENTITY` | The shared forge account (the suite's bot) the sync puts in `agents` and in `agents-read`, each while that team has repositories. |
+| `FORGE_SYNC_SHARED_IDENTITY` | The shared forge account (the suite's bot) the sync puts in `agents`, in `agents-read` and in `agents-closed`, each while that team has repositories. |
 | `FORGE_SYNC_PROTECTED` | Comma-separated forge accounts the sync never adds, removes or deletes (the operator, `renovate-bot`, other humans and bots). One found inside a derived team is a conflict, and apply is refused until it is moved by hand. |
 | `FORGE_PRINCIPAL_GRANTS` | Exactly `1`: each reconcile sweep also keeps one minted token per agent on its node's registered broker. Anything else turns it off. |
 
@@ -2671,9 +2671,20 @@ The sync (`GET /api/forge/sync`, `fleet forge sync`) answers 503 `forge-sync-not
 set. A check changes nothing. To apply, `fleet forge sync --apply --confirm <hash>` sends
 `POST /api/forge/sync` with `{"confirm": "<hash>"}`, which applies exactly the plan that hash names
 (409 `plan-changed` if the forge or the grants moved since, 409 `conflicts` while a protected account
-sits in a derived team), audited change by change. Each legacy team (outside `Owners`, `agents` and
-`agents-read`) holding agents is listed with its permission and repositories: agents are removed from
-it, or a team of agents only is deleted. A team with no agent in it is left alone.
+sits in a derived team), audited change by change. Each legacy team (outside `Owners`, `agents`,
+`agents-read` and `agents-closed`) holding agents is listed with its permission and repositories:
+agents are removed from it, or a team of agents only is deleted. A team with no agent in it is left alone.
+
+**Closed repositories stay visible to the shared identity.** A repository with the topic
+`agents-closed` is left out of `agents-read` (an `owner/*` grant never reaches it), but SuperToolkit's
+broker builds its list of closed repositories from what the shared credential can see, and an
+`access:` request is refused only for a repository on that list. So the sync keeps a third derived
+team, `agents-closed` (read, not all repositories), whose repositories are exactly the organization's
+closed ones and whose only member is the shared identity. Without it a private closed repository
+would drop off the broker's list after a sync, and an `owner/*` grant would be forwarded instead of
+refused. No agent is ever a member: one found there is removed, and a protected account found there
+is a conflict, as in the other derived teams. With no closed repository the team is not created, and
+an existing one is emptied.
 
 **Per-agent tokens.** With `FORGE_PRINCIPAL_GRANTS=1`, the forge admin settings and `FORGE_SYNC_ORG`,
 each sweep (every 5 minutes, and when a node reconnects) mints a token for each agent seated on a node
