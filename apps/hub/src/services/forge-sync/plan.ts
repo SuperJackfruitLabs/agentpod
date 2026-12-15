@@ -2,10 +2,14 @@
  * The forge's coarse fence, planned from what the organization plane grants (pure, no I/O).
  *
  * Two derived teams carry it: `agents` (write on every repo some principal may propose on) and
- * `agents-read` (read on every repo some principal may read). The shared identity is a member of
- * each while that team has repos. Given the grants and the forge's current state, `planForgeSync`
- * says what to change; it never touches `Owners`, a protected account or a team with no agent in
- * it, and a state that already matches yields an empty plan.
+ * `agents-read` (read on every repo some principal may read). A third, `agents-closed` (read on
+ * every repo carrying the closed topic), has the shared identity as its only member: the agents'
+ * teams leave closed repos out, but the broker that refuses them builds its closed list from what
+ * the shared credential can see, so that credential must still see every closed repo. No agent is
+ * ever a member of it. The shared identity is a member of each derived team while that team has
+ * repos. Given the grants and the forge's current state, `planForgeSync` says what to change; it
+ * never touches `Owners`, a protected account or a team with no agent in it, and a state that
+ * already matches yields an empty plan.
  *
  * Matching follows the plane contract: `owner/repo` matches exactly (case-insensitive) even when
  * the repo is closed; `owner/*` matches every repo of that owner except a closed one. Verbs nest
@@ -32,7 +36,7 @@ export type ForgeState = {
 
 export type SyncPlan = {
   teams: {
-    name: "agents" | "agents-read";
+    name: DerivedTeam;
     permission: "write" | "read";
     create: boolean;
     addMembers: string[];
@@ -61,6 +65,9 @@ export type SyncPlan = {
    */
   conflicts: { team: string; account: string; reason: "protected-account-in-derived-team" }[];
 };
+
+export type DerivedTeam = "agents" | "agents-read" | "agents-closed";
+const DERIVED_TEAMS: DerivedTeam[] = ["agents", "agents-read", "agents-closed"];
 
 const READ_VERBS: AccessVerb[] = ["read", "comment", "propose"];
 const lc = (s: string): string => s.toLowerCase();
@@ -102,7 +109,7 @@ type Team = ForgeState["teams"][number];
 
 /** The difference between a derived team's wanted shape and what exists (nothing, if no team). */
 function teamPlan(
-  name: "agents" | "agents-read",
+  name: DerivedTeam,
   permission: "write" | "read",
   wantMembers: string[],
   wantRepos: string[],
@@ -173,15 +180,22 @@ export function planForgeSync(
   // The shared identity reaches every repo of a team that has any, for write and for read alike.
   const withShared = (members: string[], repos: Set<string>): string[] => (repos.size ? [...members, opts.sharedIdentity] : members);
 
+  // The closed team follows the forge alone: every closed repo, for the shared identity only. With no
+  // closed repo it is not created, and an existing one is emptied.
+  const closedRepos = new Set(state.repos.filter((r) => r.closed).map((r) => lc(r.name)));
+  const closedTeam = find("agents-closed");
   const teams = [
     teamPlan("agents", "write", withShared(proposeMembers, proposeRepos), [...proposeRepos], find("agents"), protectedSet, repoSpelling),
     teamPlan("agents-read", "read", withShared(readMembers, readRepos), [...readRepos], find("agents-read"), protectedSet, repoSpelling),
+    closedRepos.size || closedTeam
+      ? teamPlan("agents-closed", "read", withShared([], closedRepos), [...closedRepos], closedTeam, protectedSet, repoSpelling)
+      : null,
   ].filter((t): t is SyncPlan["teams"][number] => t !== null);
 
   const isAgent = (m: string): boolean => !protectedSet.has(lc(m)) && (agentAccounts.has(lc(m)) || lc(m) === lc(opts.sharedIdentity));
   const legacy: SyncPlan["legacy"] = [];
   for (const t of state.teams.toSorted((a, b) => byLower(a.name, b.name))) {
-    if (["owners", "agents", "agents-read"].includes(lc(t.name))) continue;
+    if (lc(t.name) === "owners" || DERIVED_TEAMS.some((d) => d === lc(t.name))) continue;
     const agentMembers = sorted(t.members.filter(isAgent));
     const otherMembers = sorted(t.members.filter((m) => !isAgent(m)));
     // A team with no agent in it is not ours to touch, empty or not.
@@ -196,7 +210,7 @@ export function planForgeSync(
     .toSorted((a, b) => byLower(a.repo, b.repo));
 
   const conflicts: SyncPlan["conflicts"] = [];
-  for (const name of ["agents", "agents-read"]) {
+  for (const name of DERIVED_TEAMS) {
     for (const m of find(name)?.members ?? []) {
       if (protectedSet.has(lc(m))) conflicts.push({ team: name, account: m, reason: "protected-account-in-derived-team" });
     }

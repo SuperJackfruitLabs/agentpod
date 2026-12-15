@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AccessGrants, PrincipalAccess } from "../../auth/org-plane/access-grants";
+import { planHash } from "./hash";
 import { expandForgeAccess, planForgeSync, type ForgeState } from "./plan";
 
 const NOW = new Date("2026-12-14T00:00:00Z");
@@ -35,6 +36,16 @@ const coder = person("coder-1", [
   grant("acme/workspace", ["propose"]),
 ]);
 const reader = person("reader-1", [grant("acme/*", ["read"]), grant("acme/workspace", ["read"])]);
+
+/** The closed team as it should stand for REPOS: the shared identity alone, on the two closed repos. */
+const CLOSED_TEAM: ForgeState["teams"][number] = {
+  id: 9,
+  name: "agents-closed",
+  permission: "read",
+  includesAll: false,
+  members: ["suite-bot"],
+  repos: ["acme/estate", "acme/workspace"],
+};
 
 const team = (plan: ReturnType<typeof planForgeSync>, name: string) => {
   const t = plan.teams.find((x) => x.name === name);
@@ -248,6 +259,7 @@ describe("planForgeSync", () => {
     const st = state({
       teams: [
         { id: 1, name: "agents", permission: "write", includesAll: false, members: [], repos: [] },
+        CLOSED_TEAM,
         {
           id: 2,
           name: "agents-read",
@@ -298,5 +310,81 @@ describe("planForgeSync", () => {
       OPTS,
     );
     expect(plan.secretsReadableByPRs).toEqual([{ repo: "acme/app-01", names: ["TOKEN_A", "TOKEN_B"] }]);
+  });
+
+  describe("agents-closed", () => {
+    test("closed repos: the team is planned with the shared identity alone, even for an agent granted a closed repo exactly", () => {
+      const plan = planForgeSync(grants(reader, coder), state(), OPTS);
+      expect(team(plan, "agents-closed")).toEqual({
+        name: "agents-closed",
+        permission: "read",
+        create: true,
+        addMembers: ["suite-bot"],
+        removeMembers: [],
+        addRepos: ["acme/estate", "acme/workspace"],
+        removeRepos: [],
+      });
+      expect(plan.teams.map((t) => t.name)).toEqual(["agents", "agents-read", "agents-closed"]);
+    });
+
+    test("it is planned from the forge alone: no principals still keeps the shared identity on the closed repos", () => {
+      expect(team(planForgeSync(grants(), state(), OPTS), "agents-closed").addMembers).toEqual(["suite-bot"]);
+    });
+
+    test("an agent found in it is removed, and it is not a legacy team", () => {
+      const st = state({ teams: [{ ...CLOSED_TEAM, members: ["coder-1", "suite-bot", "stranger"] }] });
+      const plan = planForgeSync(grants(coder), st, OPTS);
+      expect(team(plan, "agents-closed")).toEqual({
+        name: "agents-closed",
+        permission: "read",
+        create: false,
+        addMembers: [],
+        removeMembers: ["coder-1", "stranger"],
+        addRepos: [],
+        removeRepos: [],
+      });
+      expect(plan.legacy).toEqual([]);
+    });
+
+    test("a protected account found in it is a conflict and is never moved", () => {
+      const st = state({ teams: [{ ...CLOSED_TEAM, members: ["renovate-bot", "suite-bot"] }] });
+      const plan = planForgeSync(grants(coder), st, OPTS);
+      expect(plan.conflicts).toEqual([{ team: "agents-closed", account: "renovate-bot", reason: "protected-account-in-derived-team" }]);
+      expect(plan.teams.find((t) => t.name === "agents-closed")).toBeUndefined();
+    });
+
+    test("an open repo in it is removed, a newly closed repo is added, drift is set back", () => {
+      const st = state({ teams: [{ ...CLOSED_TEAM, permission: "write", includesAll: true, repos: ["acme/estate", "Acme/App-01"] }] });
+      expect(team(planForgeSync(grants(coder), st, OPTS), "agents-closed")).toEqual({
+        name: "agents-closed",
+        permission: "read",
+        create: false,
+        addMembers: [],
+        removeMembers: [],
+        addRepos: ["acme/workspace"],
+        removeRepos: ["Acme/App-01"],
+        setIncludesAll: false,
+        setPermission: "read",
+      });
+    });
+
+    test("no closed repos: the team is not created; an existing one is emptied of repos and of the shared identity", () => {
+      const openOnly = REPOS.filter((r) => !r.closed);
+      expect(planForgeSync(grants(coder), state({ repos: openOnly }), OPTS).teams.map((t) => t.name)).toEqual(["agents", "agents-read"]);
+      const plan = planForgeSync(grants(coder), state({ repos: openOnly, teams: [CLOSED_TEAM] }), OPTS);
+      expect(team(plan, "agents-closed")).toMatchObject({ create: false, addMembers: [], removeMembers: ["suite-bot"], removeRepos: ["acme/estate", "acme/workspace"] });
+    });
+
+    test("a second plan against the applied state is empty", () => {
+      const first = planForgeSync(grants(coder), state(), OPTS);
+      const teams = first.teams.map((t, i) => ({ id: i + 10, name: t.name, permission: t.permission, includesAll: false, members: t.addMembers, repos: t.addRepos }));
+      expect(planForgeSync(grants(coder), state({ teams }), OPTS)).toEqual({ teams: [], legacy: [], secretsReadableByPRs: [], unmapped: [], conflicts: [] });
+    });
+
+    test("the plan hash covers it", () => {
+      const settled = state({ teams: [CLOSED_TEAM] });
+      const unsettled = state({ teams: [{ ...CLOSED_TEAM, repos: ["acme/estate"] }] });
+      expect(planHash(planForgeSync(grants(coder), settled, OPTS))).not.toBe(planHash(planForgeSync(grants(coder), unsettled, OPTS)));
+    });
   });
 });

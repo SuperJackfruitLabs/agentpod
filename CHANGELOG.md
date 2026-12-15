@@ -10,6 +10,17 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Fixed
+
+- The forge sync keeps closed repositories visible to the shared identity. A third derived team,
+  `agents-closed` (read, not all repositories), holds exactly the organization's repositories with the
+  `agents-closed` topic, and its only member is the shared identity: SuperToolkit's broker builds its
+  closed list from what that credential can see, so after a sync a private closed repository had
+  dropped off the list and an `owner/*` grant was forwarded (the forge answered 404) instead of
+  refused. No agent is ever a member (one found there is removed; a protected account there is a
+  conflict). With no closed repository the team is not created, and an existing one is emptied. The
+  plan, its hash and `fleet forge sync` show it like the other derived teams (`docs/OPERATING.md` §12b).
+
 ## v0.1.143 — 2026-12-15
 
 ### Added

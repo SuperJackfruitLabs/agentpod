@@ -175,7 +175,9 @@ describe("GET /api/forge/sync", () => {
     const raw: unknown = await res.json();
     const body = PlanAnswer.parse(raw);
     expect(body.hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(body.plan.teams.map((t: { name: string }) => t.name)).toEqual(["agents", "agents-read"]);
+    expect(body.plan.teams.map((t: { name: string }) => t.name)).toEqual(["agents", "agents-read", "agents-closed"]);
+    // the closed repository stays visible to the shared identity alone
+    expect(body.plan.teams[2]?.addMembers).toEqual(["suite-bot"]);
     expect(body.plan.teams[0]?.addMembers).toEqual(["coder-1", "suite-bot"]);
     expect(body.plan.legacy).toEqual([{ team: "legacy", permission: "write", repos: ["acme/a"], agentMembers: ["coder-1"], otherMembers: [], action: "delete" }]);
     expect(body.plan.secretsReadableByPRs).toEqual([{ repo: "acme/a", names: ["DEPLOY_KEY"] }]);
