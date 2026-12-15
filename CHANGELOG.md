@@ -22,6 +22,11 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   node that advertises `bench.registry.principal`), a `--repin` writes it for every other stage the
   node serves that lacks it, and `fleet bench doctor` lists `principal` among a stage's stale pins
   when the served profile names another agent than the station's occupant (fix: `--refresh`).
+- An agent's forge token also goes to the bench host that serves its stage. With
+  `FORGE_PRINCIPAL_GRANTS=1`, an agent occupying a remote bench stage is seated on the stage's bench
+  node as well as on its station's node: the bench node's registered broker gets its own grant (same
+  repositories and preset, its own token), and removing the stage revokes only that grant
+  (`docs/OPERATING.md` §12b).
 - The forge sync keeps card branches protected on agent repositories. Every repository in the
   `agents` team (one some agent may propose on) gets a branch protection rule named `card/**`, so the
   forge refuses a force-push or a deletion of a shared card branch, which the broker forwarding a push

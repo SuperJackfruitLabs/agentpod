@@ -2704,7 +2704,11 @@ grants reach, seals it to that broker's key and delivers it into the agent's own
 rotates the token only once the node's broker answers: a narrowed scope waits for the node, and the
 wider token stays live until the rotation finishes (a narrowing rotation that fails revokes the grant
 and the old token with it). Access that is gone entirely (the agent's grants, its seat or its forge
-account changed) is revoked whether the node answers or not. **Unsetting `FORGE_PRINCIPAL_GRANTS` or
+account changed) is revoked whether the node answers or not. An agent that occupies a remote bench
+stage is also seated on that stage's bench node: SuperBench pushes the stage's cards as that agent
+through the bench host's broker, so the bench node's registered broker gets its own grant for the
+agent (same repositories and preset, its own token). Removing the stage, or making it one-shot,
+revokes only the bench node's grant. **Unsetting `FORGE_PRINCIPAL_GRANTS` or
 `FORGE_SYNC_ORG` revokes every node-broker token** at the next sweep; it does not leave them in place.
 
 The node's registration file is trusted only when root owns it and neither group nor others can write

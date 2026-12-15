@@ -6,8 +6,13 @@
  * grants (`target: "node-broker"`, keyed by node and principal) equal to what is wanted:
  *
  *   wanted = active principals with a forge account (`accounts.forge`) and a non-empty
- *            `expandForgeAccess(...).read`, whose station is on a node that answers
+ *            `expandForgeAccess(...).read`, on each node that seats them and answers
  *            `forge.api.status` (target node-broker) with `registered: true` and a key.
+ *   seats  = the node of the principal's station, and the bench host's node of every remote bench
+ *            stage the principal occupies (`bench_stages.execution = 'remote'`, its profile's
+ *            `occupantPrincipalId`, node `bench_node_id`): SuperBench pushes the stage's cards as that
+ *            agent through the bench host's broker. Each seat is its own grant, with the same
+ *            repositories and preset; removing the stage revokes only the bench host's.
  *   repositories = the read set (read ∪ propose), sorted; preset = `pull-requests` if the agent
  *   may propose anywhere, else `read` (Forgejo scopes are per token, not per repository; the
  *   broker's grants and the forge's team fence still bound each repository).
@@ -31,9 +36,11 @@
  */
 import type { ForgeApiPreset } from "@agentpod/contract";
 import { and, eq, inArray, ne } from "drizzle-orm";
+import { z } from "zod";
 
 import type { OrgPlaneClient } from "../../auth/org-plane/client";
 import type { AccessGrants } from "../../auth/org-plane/access-grants";
+import { benchStages } from "../../db/schema/bench-stages";
 import { stationForgeApiGrants as g } from "../../db/schema/forge-api-grants";
 import { stations } from "../../db/schema/stations";
 import { createLogger } from "../../utils/logger";
@@ -199,11 +206,13 @@ export async function reconcilePrincipalGrants(deps: Deps, src: PrincipalGrantSo
         .where(inArray(stations.principalId, [...wanted.keys()]))
     : [];
   const seated = new Map<string, Seat>();
-  for (const s of seats) {
-    const want = s.principalId ? wanted.get(s.principalId) : undefined;
-    if (!s.principalId || !want || (deps.nodeId && s.nodeId !== deps.nodeId)) continue;
-    seated.set(pairKey(s.nodeId, s.principalId), { nodeId: s.nodeId, tenantId: s.tenantId, principal: s.principalId, ...want });
-  }
+  const seatAt = (nodeId: string, tenantId: string, principal: string | null) => {
+    const want = principal ? wanted.get(principal) : undefined;
+    if (!principal || !want || (deps.nodeId && nodeId !== deps.nodeId)) return;
+    seated.set(pairKey(nodeId, principal), { nodeId, tenantId, principal, ...want });
+  };
+  for (const s of seats) seatAt(s.nodeId, s.tenantId, s.principalId);
+  if (wanted.size) for (const b of await remoteBenchSeats(deps)) seatAt(b.nodeId, b.tenantId, b.principal);
 
   // Ask each node holding a wanted principal about its broker, once.
   const statuses = new Map<string, NodeBrokerStatus>();
@@ -257,6 +266,31 @@ export async function reconcilePrincipalGrants(deps: Deps, src: PrincipalGrantSo
     }
   }
   return report;
+}
+
+/** A remote bench stage's profile, as far as a seat needs it. */
+const OccupiedProfile = z.object({ occupantPrincipalId: z.string() });
+
+/**
+ * The bench host seats: each remote bench stage's occupant on its bench node. A stage row whose
+ * profile does not parse seats no one (the bench stage store skips it too).
+ */
+async function remoteBenchSeats(deps: Deps): Promise<{ nodeId: string; tenantId: string; principal: string }[]> {
+  const rows = await deps.db
+    .select({ tenantId: benchStages.tenantId, nodeId: benchStages.benchNodeId, profile: benchStages.profile })
+    .from(benchStages)
+    .where(eq(benchStages.execution, "remote"));
+  const out: { nodeId: string; tenantId: string; principal: string }[] = [];
+  for (const row of rows) {
+    let parsed: z.infer<typeof OccupiedProfile> | undefined;
+    try {
+      parsed = OccupiedProfile.parse(JSON.parse(row.profile));
+    } catch {
+      continue;
+    }
+    if (row.nodeId) out.push({ nodeId: row.nodeId, tenantId: row.tenantId, principal: parsed.occupantPrincipalId });
+  }
+  return out;
 }
 
 async function guarded(report: PrincipalGrantsReport, row: Grant, fn: () => Promise<void>): Promise<void> {

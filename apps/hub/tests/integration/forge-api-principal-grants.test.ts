@@ -161,6 +161,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await rawSql`DELETE FROM bench_stages WHERE name LIKE ${`${RUN}-%`}`;
   await rawSql`DELETE FROM station_forge_api_grants WHERE node_id LIKE ${`node_${RUN}_%`} OR station_id_snapshot LIKE ${`station_${RUN}_%`}`;
   await rawSql`DELETE FROM station_audit WHERE node_id LIKE ${`node_${RUN}_%`} OR user_id = ${OWNER}`;
   await rawSql`DELETE FROM stations WHERE user_id = ${OWNER}`;
@@ -637,5 +638,89 @@ describe("failed grants", () => {
     const audit = await rawSql`SELECT user_id FROM station_audit WHERE node_id = ${node} AND verb = 'forge.api.reconcile.failing'`;
     expect(audit.map((a) => a.user_id)).toEqual(["system:forge-reconcile"]);
     expect(con.lines.join("\n")).toContain("held revoked");
+  });
+});
+
+describe("bench host seats", () => {
+  let stageSeq = 0;
+  /** A bench stage row as `fleet bench stage add` writes it, with only what a seat reads in its profile. */
+  async function insertBenchStage(stationId: string, occupant: string, execution: "remote" | "one-shot", benchNode: string | null) {
+    const name = `${RUN}-stage-${stageSeq++}`;
+    const board = `brd_${RUN}${String(stageSeq).padStart(4, "0")}`;
+    const profile = JSON.stringify({ occupantPrincipalId: occupant, target: { node_id: benchNode ?? "elsewhere" },
+      ...(execution === "remote" ? { executor: { execution, stationId, nodeId: "station-node" } } : {}) });
+    await rawSql`
+      INSERT INTO bench_stages (tenant_id, name, board_id, station_id, origin, execution, bench_node_id, profile)
+      VALUES (${f.tenant}, ${name}, ${board}, ${stationId}, 'fleet', ${execution}, ${benchNode}, ${profile})`;
+    return name;
+  }
+
+  test("a remote stage's agent gets a grant on the bench node too", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const [home, bench] = [await freshNode(), await freshNode()];
+    const p = newPrn();
+    const st = await insertStation(f, home, { principalId: p });
+    await insertBenchStage(st.id, p, "remote", bench);
+    const { src } = source({ principals: [access(p, `${RUN}-bench`, [{ resource: "acme/*", verbs: ["read"] }, { resource: "acme/widgets", verbs: ["propose"] }])] });
+    await sweep(h, home, src);
+    await sweep(h, bench, src);
+    const [atHome, atBench] = [must((await nodeGrants(home))[0]), must((await nodeGrants(bench))[0])];
+    expect(atBench).toMatchObject({ principalId: p, account: `${RUN}-bench`, target: "node-broker", state: "verified",
+      repositories: atHome.repositories, preset: atHome.preset, stationIdSnapshot: `node-broker:${bench}:${p}` });
+    expect(atHome.stationIdSnapshot).toBe(`node-broker:${home}:${p}`);
+    expect(atBench.id).not.toBe(atHome.id);
+    const delivered = h.callsOf("forge.api.deliver").filter((c) => c.nodeId === bench);
+    expect(delivered.map((c) => field(c.params, "principal"))).toEqual([p]);
+    await assertNoLeak(h, bench);
+  });
+
+  test("removing the stage revokes only the bench node's grant", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const [home, bench] = [await freshNode(), await freshNode()];
+    const p = newPrn();
+    const st = await insertStation(f, home, { principalId: p });
+    const stage = await insertBenchStage(st.id, p, "remote", bench);
+    const { src } = source({ principals: [access(p, `${RUN}-rm`, [{ resource: "acme/docs", verbs: ["read"] }])] });
+    await sweep(h, home, src);
+    await sweep(h, bench, src);
+    const [atHome, atBench] = [must((await nodeGrants(home))[0]), must((await nodeGrants(bench))[0])];
+    await rawSql`DELETE FROM bench_stages WHERE name = ${stage}`;
+    h.reset();
+    await sweep(h, bench, src);
+    await sweep(h, home, src);
+    expect((await loadGrant(atBench.id)).state).toBe("revoked");
+    expect((await loadGrant(atHome.id)).state).toBe("verified");
+    expect(h.minted).toEqual([]);
+    expect(h.calls.filter((c) => c.verb === "forge.api.wipe" || c.verb === "forge.api.deliver").every((c) => c.nodeId === bench)).toBe(true);
+  });
+
+  test("a one-shot stage adds no second seat", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const [home, bench] = [await freshNode(), await freshNode()];
+    const p = newPrn();
+    const st = await insertStation(f, home, { principalId: p });
+    await insertBenchStage(st.id, p, "one-shot", null);
+    const { src } = source({ principals: [access(p, `${RUN}-one-shot`, [{ resource: "acme/docs", verbs: ["read"] }])] });
+    await sweep(h, home, src);
+    await sweep(h, bench, src);
+    expect((await nodeGrants(home)).length).toBe(1);
+    expect(await nodeGrants(bench)).toEqual([]);
+  });
+
+  test("an unregistered bench node broker gets nothing", async () => {
+    const h = harness();
+    nodeBroker(h, { registered: false });
+    const [home, bench] = [await freshNode(), await freshNode()];
+    const p = newPrn();
+    const st = await insertStation(f, home, { principalId: p });
+    await insertBenchStage(st.id, p, "remote", bench);
+    const { src } = source({ principals: [access(p, `${RUN}-unreg`, [{ resource: "acme/docs", verbs: ["read"] }])] });
+    await sweep(h, bench, src);
+    expect(await nodeGrants(bench)).toEqual([]);
+    expect(h.minted).toEqual([]);
+    expect(h.callsOf("forge.api.deliver")).toEqual([]);
   });
 });
