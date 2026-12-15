@@ -18,6 +18,7 @@ import { gatewayRoutes } from "../../src/routes/gateway";
 import { stationAcpRoutes, createSessionFailure } from "../../src/routes/station-acp";
 import { websocket } from "../../src/ws";
 import * as acp from "../../src/services/acp/sessions";
+import { makeSalaamExecution, revokeSalaamExecution } from "../../src/services/salaam";
 import { refreshAdoptedCapabilities } from "../../src/services/stations";
 import { connectFakeAcpNode, type FakeAcpNode } from "../helpers/acp-fake-node";
 import { fakePlane } from "../helpers/fake-plane";
@@ -271,6 +272,20 @@ test("an older Salaam that cannot continue a conversation fails the resume inste
   await acp.endSession(asha, first.id, "done");
   fake.opts.salaam = { oldDaemon: true };
   await expect(acp.resumeSession({ sessionId: first.id, tenantId, userId: asha })).rejects.toThrow(/Upgrade Salaam/);
+});
+
+test("a stop that overtakes admission is confirmed, so an open that failed before admission leaves the station free", async () => {
+  // An open whose authority failed its check before the node admitted it: the row holds an
+  // execution the node has never seen. Salaam answers that stop with a revoked tombstone.
+  const id = `acps_${crypto.randomUUID()}`;
+  const execution = await makeSalaamExecution(stationId, asha, id);
+  const now = new Date();
+  await db.insert(acpSessions).values({
+    id, tenantId, stationId, userId: asha, mode: "ask", status: "ended", executionAuthority: execution, createdAt: now, lastEventAt: now,
+  });
+  expect((await revokeSalaamExecution(id, "open failed"))?.state).toBe("revoked");
+  const next = await open(bilal);
+  expect(next.status).toBe("idle");
 });
 
 test("a workspace admin ends another person's session through the confirmed stop, audited; a member cannot", async () => {

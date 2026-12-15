@@ -127,7 +127,8 @@ export interface FakeAcpNodeOpts {
    * Speak as a Salaam station: `initialize` declares Salaam's ACP and execution features, the
    * agent answers `session/load`, and the node answers the `salaam.*` authority verbs with
    * receipts for the binding it was sent (one admission per hub session id). Every authority
-   * request is recorded in `salaamRequests`. `salaam.oldDaemon` leaves `continued_from` off the
+   * request is recorded in `salaamRequests`. A revoke for a binding never admitted is confirmed
+   * with a revoked tombstone, as Salaam answers a stop that overtakes admission. `salaam.oldDaemon` leaves `continued_from` off the
    * receipts, as a Salaam from before resume does.
    */
   salaam?: { oldDaemon?: boolean };
@@ -518,6 +519,16 @@ export async function connectFakeAcpNode(
             lease: 0,
             revoked: false,
             continued_from: params.continue_from ?? null,
+          });
+        // As Salaam does, a stop that overtakes admission leaves a revoked tombstone and is
+        // confirmed: the execution never started, so it is stopped, and a late admit cannot start it.
+        if (msg.verb === "salaam.revoke" && !admissions.has(key))
+          admissions.set(key, {
+            admission_id: crypto.randomUUID(),
+            session_id: crypto.randomUUID(),
+            lease: 0,
+            revoked: true,
+            continued_from: null,
           });
         if (!admissions.has(key)) {
           ws.send(JSON.stringify({ type: "res", id, ok: false, error: "admission not found" }));
