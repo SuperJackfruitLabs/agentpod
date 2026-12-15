@@ -171,7 +171,7 @@ func (c Coordinator) Prepare(ctx context.Context, spec benchdispatch.SourceSpec,
 	if err := c.pin(ctx, spec, created); err != nil {
 		return zero, err
 	}
-	leaseRequest := benchworkspace.Request{Version: benchworkspace.Version, Operation: "lease", Key: spec.BenchKey, Holder: spec.Holder, RequestID: spec.LeaseRequestID}
+	leaseRequest := benchdispatch.LeaseRequest(spec)
 	reply, err := c.ordinary(ctx, spec, "lease", leaseRequest, false)
 	if err != nil {
 		return zero, err
@@ -348,7 +348,7 @@ func (c Coordinator) bind(ctx context.Context, spec benchdispatch.SourceSpec, ta
 	if err != nil {
 		return zero, c.terminate(ctx, spec, "verification_failed", true)
 	}
-	run := benchworkspace.Request{Version: benchworkspace.Version, Operation: "run", Key: spec.BenchKey, Holder: spec.Holder, RequestID: spec.RunRequestID, LeaseToken: token, Arguments: []string{spec.WorkerPath, Mode, capsuleSHA}}
+	run := benchworkspace.Request{Version: benchworkspace.Version, Operation: "run", Key: spec.BenchKey, Holder: spec.Holder, RequestID: spec.RunRequestID, LeaseToken: token, Arguments: []string{spec.WorkerPath, Mode, capsuleSHA}, AgentPrincipal: spec.AgentPrincipal}
 	finite, err := benchworkspace.NewFiniteRun(run, frame, StdoutLimit)
 	if err != nil {
 		return zero, c.terminate(ctx, spec, "verification_failed", true)

@@ -25,6 +25,9 @@ const (
 	VerbRegistryRemove = "bench.registry.remove"
 	// ManageCapability says a node answers the three verbs above.
 	ManageCapability = "bench.registry.manage"
+	// PrincipalCapability says a node's registry profiles take principal_id. A node that predates
+	// it refuses a change that names one, so the hub sends it only to a node that says so.
+	PrincipalCapability = "bench.registry.principal"
 )
 
 // Registry problems, a closed set. Each names the one thing an operator fixes.
@@ -61,6 +64,8 @@ type ProfileChange struct {
 	Arguments            []string          `json:"arguments,omitempty"`
 	Environment          map[string]string `json:"environment,omitempty"`
 	Launch               *string           `json:"launch,omitempty"`
+	// PrincipalID is the stage's agent principal. Omitted, a profile keeps the one it has.
+	PrincipalID string `json:"principal_id,omitempty"`
 }
 
 // SetRequest is `bench.registry.set`. Repin re-pins worker_sha256 and
@@ -89,6 +94,7 @@ type ProfileView struct {
 	CheckpointRepository string                      `json:"checkpoint_repository"`
 	Repositories         []RepositoryView            `json:"repositories"`
 	Launch               string                      `json:"launch,omitempty"`
+	PrincipalID          string                      `json:"principal_id,omitempty"`
 	Target               benchcoordinatorwire.Target `json:"target"`
 }
 
@@ -199,7 +205,7 @@ func (m *RegistryManager) status(ctx context.Context) RegistryStatus {
 	}
 	out.Valid, out.RegistrySHA256 = true, digest
 	for _, p := range parsed.Profiles {
-		view := ProfileView{ID: p.ID, CheckpointRepository: p.CheckpointRepository, Launch: p.Launch, Target: parsed.target(p, digest),
+		view := ProfileView{ID: p.ID, CheckpointRepository: p.CheckpointRepository, Launch: p.Launch, PrincipalID: p.PrincipalID, Target: parsed.target(p, digest),
 			Repositories: make([]RepositoryView, 0, len(p.Repositories))}
 		for _, repo := range p.Repositories {
 			view.Repositories = append(view.Repositories, RepositoryView{Name: repo.Name, RepositorySHA256: rawSHA([]byte(repo.Repository)),
@@ -312,6 +318,9 @@ func applyChange(r *Registry, c ProfileChange) error {
 	if c.ID == "" || c.TenantID == "" || c.BoardID == "" || c.AgentID == "" || c.StationID == "" {
 		return &Refusal{Code: "invalid_request", Message: "a profile change names its id, tenant, board, agent and station"}
 	}
+	if c.PrincipalID != "" && !benchworkspace.PrincipalPattern.MatchString(c.PrincipalID) {
+		return &Refusal{Code: "invalid_request", Message: "a profile's principal is an agent principal (prn_ and 20 hex digits)"}
+	}
 	index := -1
 	for i, p := range r.Profiles {
 		if p.ID == c.ID {
@@ -350,6 +359,9 @@ func applyChange(r *Registry, c ProfileChange) error {
 	}
 	if c.Launch != nil {
 		p.Launch = *c.Launch
+	}
+	if c.PrincipalID != "" {
+		p.PrincipalID = c.PrincipalID
 	}
 	if p.Launch == benchremote.Mode {
 		// A remote stage runs no worker here. A stage switched from one-shot

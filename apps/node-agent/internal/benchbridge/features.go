@@ -53,6 +53,13 @@ func (h *Handler) labelsSupported(ctx context.Context) bool {
 	return err == nil && slices.Contains(list, "labels")
 }
 
+// principalSupported says benchd takes agent_principal on create, recover, lease, run and setup.
+// Any failure to tell is "no": the requests go out exactly as before, naming no agent.
+func (h *Handler) principalSupported(ctx context.Context) bool {
+	list, err := h.features.read(ctx, h.client, h.clock(), false)
+	return err == nil && slices.Contains(list, "agent_principal")
+}
+
 // cardLabels are the labels a card's bench is created with, when benchd takes them: its board and
 // card. nil when benchd does not advertise labels, or when the IDs are not label values.
 func (h *Handler) cardLabels(ctx context.Context, boardID, cardID string) map[string]string {

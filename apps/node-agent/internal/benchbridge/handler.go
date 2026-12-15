@@ -232,6 +232,11 @@ func (h *Handler) choose(ctx context.Context, r benchcoordinatorwire.Request, p 
 		// Decided once, here, as the spec is first journaled: a replay sends the journaled spec.
 		spec.Labels = h.cardLabels(ctx, identity.BoardID, identity.CardID)
 	}
+	// Also decided once, as the spec is first journaled: the stage's agent, when the profile names
+	// one and benchd takes it. Otherwise every request is the bytes it was.
+	if p.PrincipalID != "" && h.principalSupported(ctx) {
+		spec.AgentPrincipal = p.PrincipalID
+	}
 	for _, repo := range p.Repositories {
 		spec.Repositories = append(spec.Repositories, benchdispatch.SourceRepository{Name: repo.Name,
 			RepositorySHA256: rawSHA([]byte(repo.Repository)), TaskRef: "refs/heads/card/" + identity.CardID, Base: repo.Base, ObjectFormat: repo.ObjectFormat})

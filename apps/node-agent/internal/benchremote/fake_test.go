@@ -33,7 +33,14 @@ const (
 // corpus's own reply bytes. A certificate request is admitted only with the
 // lease's own token, and opens (or keeps) the lease's remote execution, as
 // benchd's grant does. A checkpoint, stop or release fences it.
+// sentRequest is one operation request benchd parsed, with its exact bytes.
+type sentRequest struct {
+	request benchworkspace.Request
+	raw     []byte
+}
+
 type fakeBenchd struct {
+	requests         []sentRequest
 	mu               sync.Mutex
 	t                *testing.T
 	key              string
@@ -234,6 +241,7 @@ func (f *fakeBenchd) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, 400, envelope("", "", false, nil, "invalid_request", "invalid"))
 		return
 	}
+	f.requests = append(f.requests, sentRequest{request, append([]byte(nil), raw...)})
 	op := request.Operation
 	if f.copyKey != "" && request.Key == f.copyKey {
 		f.serveCopy(w, request)

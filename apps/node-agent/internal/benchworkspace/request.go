@@ -48,18 +48,23 @@ type Request struct {
 	RepositoryName       string            `json:"repository_name,omitempty"`
 	QuotaBytes           *uint64           `json:"quota_bytes,omitempty"`
 	Labels               map[string]string `json:"labels,omitempty"`
+	// AgentPrincipal names the agent a bench (on create and recover) or its lease (on lease, run
+	// and setup) is for: the stage's agent principal. Sent only when benchd's remote status lists
+	// "agent_principal"; absent, a request is the bytes it always was.
+	AgentPrincipal string `json:"agent_principal,omitempty"`
 }
 
 type shape struct{ required, optional []string }
 
 var shapes = map[string]shape{
 	// labels are immutable workspace labels, sent only when benchd's remote status lists "labels".
-	"create":  {[]string{"key", "repositories", "checkpoint_repository", "initialize", "request_id"}, []string{"quota_bytes", "labels"}},
-	"recover": {[]string{"key", "repositories", "source", "initialize", "request_id"}, []string{"quota_bytes", "labels"}},
+	// agent_principal is sent only when benchd's remote status lists "agent_principal".
+	"create":  {[]string{"key", "repositories", "checkpoint_repository", "initialize", "request_id"}, []string{"quota_bytes", "labels", "agent_principal"}},
+	"recover": {[]string{"key", "repositories", "source", "initialize", "request_id"}, []string{"quota_bytes", "labels", "agent_principal"}},
 	"status":  {nil, []string{"key"}}, "host_status": {},
-	"lease":      {[]string{"key", "holder", "request_id"}, nil},
-	"run":        {[]string{"key", "holder", "arguments", "request_id"}, []string{"checkpoint", "repository_name", "lease_token"}},
-	"setup":      {[]string{"key", "holder", "request_id"}, []string{"offline", "repository_name", "lease_token"}},
+	"lease":      {[]string{"key", "holder", "request_id"}, []string{"agent_principal"}},
+	"run":        {[]string{"key", "holder", "arguments", "request_id"}, []string{"checkpoint", "repository_name", "lease_token", "agent_principal"}},
+	"setup":      {[]string{"key", "holder", "request_id"}, []string{"offline", "repository_name", "lease_token", "agent_principal"}},
 	"checkpoint": {[]string{"key", "lease_token"}, nil}, "release": {[]string{"key", "lease_token"}, nil},
 	"stop": {[]string{"key", "lease_token"}, nil}, "stop_admin": {[]string{"key"}, nil}, "archive": {[]string{"key"}, nil},
 	// reclaim deletes a released, idle bench's tree and retires its quota. An operator operation:

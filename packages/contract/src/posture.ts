@@ -81,11 +81,13 @@ export type PostureReport = z.infer<typeof PostureReport>;
 // retries, SuperBench returns the workspace to its last confirmed checkpoint and keeps what it removed.
 // "bench.remote.checks-only": the node prepares a checks-only stage's own copy of the card's bench (SuperBench
 // `recover` from the writer's last confirmed checkpoint) and settles the writer's checkpoint unchanged.
+// "bench.registry.principal": a registry profile written through `bench.registry.set` may name its stage's agent
+// principal (`principal_id`); the node passes it to benchd as `agent_principal` when benchd advertises that.
 // "bench.remote.preflight": the station's node checks its Hermes for `fleet bench doctor` before a remote stage.
 // "bench.watch": the node relays bench.watch|unwatch, a person's read-only watcher certificate for a card's bench (only with a bench registry pinned).
 export const NodeCapability = z.enum(["posture", "frames.large", "turn.errors", "fleet.reports", "mcp.proxy", "mcp.proxy.manage",
   "bench.registry.manage", "bench.reclaim", "bench.remote.credential", "bench.remote.attach", "bench.remote.preflight", "bench.watch",
-  "bench.remote.discard", "bench.remote.checks-only"]);
+  "bench.remote.discard", "bench.remote.checks-only", "bench.registry.principal"]);
 export type NodeCapability = z.infer<typeof NodeCapability>;
 
 /**

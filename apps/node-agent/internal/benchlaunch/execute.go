@@ -270,7 +270,7 @@ func (c Coordinator) cleanup(ctx context.Context, spec benchdispatch.SourceSpec)
 	if s := r.step("lease"); s == nil || !s.Sent {
 		return done()
 	}
-	lease, err := c.ordinary(ctx, spec, "lease", benchworkspace.Request{Version: benchworkspace.Version, Operation: "lease", Key: spec.BenchKey, Holder: spec.Holder, RequestID: spec.LeaseRequestID}, true)
+	lease, err := c.ordinary(ctx, spec, "lease", benchdispatch.LeaseRequest(spec), true)
 	if err != nil {
 		// An unresolved lease reply normally parks. The generation the lease
 		// was requested on, once reclaiming or reclaimed, proves no lease is

@@ -165,7 +165,7 @@ func (c Coordinator) RemoteUpdate(ctx context.Context, spec benchdispatch.Source
 // LeaseToken is the token of the lease grant this record journaled. It reads
 // the journal only; nothing is sent.
 func (c Coordinator) LeaseToken(ctx context.Context, spec benchdispatch.SourceSpec) (string, error) {
-	request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "lease", Key: spec.BenchKey, Holder: spec.Holder, RequestID: spec.LeaseRequestID}
+	request := benchdispatch.LeaseRequest(spec)
 	token, _, err := c.Granted(ctx, spec, "lease", request)
 	return token, err
 }

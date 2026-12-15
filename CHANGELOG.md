@@ -12,6 +12,12 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ### Added
 
+- The node tells SuperBench which agent a bench and its lease are for. A bench stage's registry
+  profile may name its agent principal (`principal_id`, a `prn_`), and the node advertises
+  `bench.registry.principal` so the hub knows it may write one. When benchd's remote status lists
+  `agent_principal`, the node sends the profile's principal as `agent_principal` on the card's
+  create and on every lease and run, and on a checks-only copy's recover and lease. Without the
+  feature, or without a principal, every request is byte for byte what it was.
 - The forge sync keeps card branches protected on agent repositories. Every repository in the
   `agents` team (one some agent may propose on) gets a branch protection rule named `card/**`, so the
   forge refuses a force-push or a deletion of a shared card branch, which the broker forwarding a push

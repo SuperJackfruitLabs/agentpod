@@ -18,7 +18,14 @@ import (
 
 // fakeBench is a scripted SuperBench producer speaking the real wire bytes.
 // It keeps exact receipts so a repeated request ID replays instead of acting.
+// sentRequest is one operation request the producer parsed, with its exact bytes.
+type sentRequest struct {
+	request benchworkspace.Request
+	raw     []byte
+}
+
 type fakeBench struct {
+	requests         []sentRequest
 	mu               sync.Mutex
 	t                *testing.T
 	benchID          string
@@ -205,6 +212,7 @@ func (f *fakeBench) Post(ctx context.Context, path, contentType string, raw []by
 		typed, _ = parsed.Digest()
 	}
 	op := request.Operation
+	f.requests = append(f.requests, sentRequest{request, append([]byte(nil), raw...)})
 	f.posts[op]++
 	if f.loseBefore[op] {
 		delete(f.loseBefore, op)

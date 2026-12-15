@@ -22,11 +22,17 @@ type SourceTask struct {
 }
 
 // CreateRequest is the one create every launch sends for spec: initialized, with the spec's
-// labels when it has them. With none its bytes are M2's.
+// labels and agent principal when it has them. With neither its bytes are M2's.
 func CreateRequest(spec SourceSpec, repositories []benchworkspace.Repository) benchworkspace.Request {
 	yes := true
 	return benchworkspace.Request{Version: benchworkspace.Version, Operation: "create", Key: spec.BenchKey, Repositories: repositories,
-		CheckpointRepository: spec.CheckpointRepository, Initialize: &yes, RequestID: spec.CreateRequestID, Labels: spec.Labels}
+		CheckpointRepository: spec.CheckpointRepository, Initialize: &yes, RequestID: spec.CreateRequestID, Labels: spec.Labels, AgentPrincipal: spec.AgentPrincipal}
+}
+
+// LeaseRequest is the one lease every launch sends for spec's bench, naming the spec's agent
+// principal when it has one. Without one its bytes are what they always were.
+func LeaseRequest(spec SourceSpec) benchworkspace.Request {
+	return benchworkspace.Request{Version: benchworkspace.Version, Operation: "lease", Key: spec.BenchKey, Holder: spec.Holder, RequestID: spec.LeaseRequestID, AgentPrincipal: spec.AgentPrincipal}
 }
 
 func SourceTaskSHA256(task SourceTask) string { raw, _ := json.Marshal(task); return digest(raw) }
@@ -117,7 +123,7 @@ func (c SourceCoordinator) Prepare(ctx context.Context, spec SourceSpec, task So
 			return zero, ErrVerify
 		}
 	}
-	lease, err := c.operation(ctx, spec, "lease", benchworkspace.Request{Version: benchworkspace.Version, Operation: "lease", Key: spec.BenchKey, Holder: spec.Holder, RequestID: spec.LeaseRequestID})
+	lease, err := c.operation(ctx, spec, "lease", LeaseRequest(spec))
 	if err != nil {
 		return zero, err
 	}
@@ -137,7 +143,7 @@ func (c SourceCoordinator) Prepare(ctx context.Context, spec SourceSpec, task So
 	if err != nil {
 		return zero, ErrInvalid
 	}
-	request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "run", Key: spec.BenchKey, Holder: spec.Holder, LeaseToken: owned.Grant.LeaseToken, RequestID: spec.RunRequestID, Arguments: []string{spec.WorkerPath, dir, hash}}
+	request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "run", Key: spec.BenchKey, Holder: spec.Holder, LeaseToken: owned.Grant.LeaseToken, RequestID: spec.RunRequestID, Arguments: []string{spec.WorkerPath, dir, hash}, AgentPrincipal: spec.AgentPrincipal}
 	raw, err := json.Marshal(request)
 	if err != nil {
 		return zero, ErrInvalid

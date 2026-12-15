@@ -16,6 +16,9 @@ var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var labelKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,31}$`)
 var labelValuePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
 
+// PrincipalPattern is an agent principal as the workspace's plane writes it.
+var PrincipalPattern = regexp.MustCompile(`^prn_[0-9a-f]{20}$`)
+
 // maxLabels bounds a workspace's labels.
 const maxLabels = 8
 
@@ -64,7 +67,7 @@ func validRequest(r Request, fields map[string]json.RawMessage) bool {
 	}{
 		{"key", r.Key, keyPattern}, {"request_id", r.RequestID, keyPattern}, {"holder", r.Holder, holderPattern},
 		{"lease_token", r.LeaseToken, tokenPattern}, {"repository_name", r.RepositoryName, namePattern},
-		{"checkpoint_repository", r.CheckpointRepository, namePattern},
+		{"checkpoint_repository", r.CheckpointRepository, namePattern}, {"agent_principal", r.AgentPrincipal, PrincipalPattern},
 	} {
 		if _, present := fields[item.field]; present && !item.pattern.MatchString(item.value) {
 			return false

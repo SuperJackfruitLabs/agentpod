@@ -54,6 +54,9 @@ func ValidSpec(s SourceSpec) bool {
 	if s.Labels != nil && (!s.Create || len(s.Labels) != 2 || s.Labels["board"] != s.Identity.BoardID || s.Labels["card"] != s.Identity.CardID) {
 		return false
 	}
+	if s.AgentPrincipal != "" && !benchworkspace.PrincipalPattern.MatchString(s.AgentPrincipal) {
+		return false
+	}
 	// A checks-only spec checks a bench the card already has: it never creates one.
 	if !found || s.ChecksOnly && s.Create || s.LeaseRequestID == s.RunRequestID || s.Create && (s.CreateRequestID == s.LeaseRequestID || s.CreateRequestID == s.RunRequestID) || !s.Create && s.CreateRequestID != "" {
 		return false
@@ -117,7 +120,7 @@ func PlanMatches(s SourceSpec, p Plan) bool {
 	return true
 }
 func RequestMatches(s SourceSpec, step string, r benchworkspace.Request) bool {
-	if r.Version != benchworkspace.Version || r.Operation != step || r.Key != s.BenchKey {
+	if r.Version != benchworkspace.Version || r.Operation != step || r.Key != s.BenchKey || (step == "create" || step == "lease") && r.AgentPrincipal != s.AgentPrincipal {
 		return false
 	}
 	switch step {

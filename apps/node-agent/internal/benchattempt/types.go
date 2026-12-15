@@ -109,6 +109,10 @@ type SourceSpec struct {
 	// and the card's bench is checkpointed unchanged. Absent on every other spec,
 	// whose bytes (and so its record id) are what they always were.
 	ChecksOnly bool `json:"checks_only,omitempty"`
+	// AgentPrincipal is the stage's agent principal, decided as the spec is first journaled:
+	// set when the profile names one and benchd advertised "agent_principal". It goes on the
+	// create, every lease and the run. Absent, the spec and its requests are the bytes they were.
+	AgentPrincipal string `json:"agent_principal,omitempty"`
 }
 
 type SourceRepository struct {

@@ -368,6 +368,9 @@ func runCmd() {
 	// checkpoint and keeps what it removed; a SuperBench without it answers unsupported, and the hub keeps
 	// its earlier path). bench.remote.checks-only: a checks-only stage's own copy of the card's bench.
 	extras.Capabilities = append(extras.Capabilities, benchremote.DiscardCapability, benchremote.CopyCapability)
+	// bench.registry.principal: a registry profile names its stage's agent principal, which the node passes
+	// to benchd as agent_principal when benchd advertises it.
+	extras.Capabilities = append(extras.Capabilities, benchbridge.PrincipalCapability)
 	// bench.watch: bench.watch|unwatch relay a person's watcher certificate for a card's bench.
 	// Only a node with a bench registry pinned serves benches, so only it says so.
 	if cfg.ProposedCheckpointRegistry != "" {

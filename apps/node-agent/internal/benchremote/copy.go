@@ -52,7 +52,7 @@ func CopyBranch(cardID, attemptID string) string {
 
 func copyLeaseRequest(spec benchdispatch.SourceSpec) benchworkspace.Request {
 	return benchworkspace.Request{Version: benchworkspace.Version, Operation: "lease", Key: copyKey(spec), Holder: spec.Holder,
-		RequestID: "cl_" + digest([]byte(spec.Holder))}
+		RequestID: "cl_" + digest([]byte(spec.Holder)), AgentPrincipal: spec.AgentPrincipal}
 }
 
 // copyRecoverRequest recovers the bench's checkpoint b into the copy: every
@@ -61,7 +61,7 @@ func copyLeaseRequest(spec benchdispatch.SourceSpec) benchworkspace.Request {
 func (c Coordinator) copyRecoverRequest(spec benchdispatch.SourceSpec, b benchdispatch.SourceBinding) (benchworkspace.Request, error) {
 	yes := true
 	request := benchworkspace.Request{Version: benchworkspace.Version, Operation: "recover", Key: copyKey(spec), Initialize: &yes,
-		RequestID: "cr_" + digest([]byte(spec.Holder))}
+		RequestID: "cr_" + digest([]byte(spec.Holder)), AgentPrincipal: spec.AgentPrincipal}
 	for _, r := range c.Repositories {
 		request.Repositories = append(request.Repositories, benchworkspace.Repository{Name: r.Name, Repository: r.Repository, Branch: copyBranch(spec)})
 		if r.Name == spec.CheckpointRepository {

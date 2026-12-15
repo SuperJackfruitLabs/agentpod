@@ -49,6 +49,9 @@ type LocalProfile struct {
 	// "remote-v1" runs no worker here: the station's agent works in the bench
 	// from its own node, and the profile has no worker arguments.
 	Launch string `json:"launch,omitempty"`
+	// PrincipalID is the stage's agent principal (the station's occupant), which the node names to
+	// benchd as agent_principal when benchd takes it. Empty sends none.
+	PrincipalID string `json:"principal_id,omitempty"`
 }
 type LocalRepository struct {
 	Name         string `json:"name"`
@@ -148,7 +151,7 @@ func parseRegistry(raw []byte, nodeID string) (Registry, string, error) {
 		if _, err = benchcoordinatorwire.ParseRequest(encoded); err != nil || p.ID == "" || seen[p.ID] || (len(p.Arguments) == 0) != remote || len(p.Arguments) > 128 || p.Environment == nil {
 			return Registry{}, "", ErrRegistry
 		}
-		if p.Launch != "" && p.Launch != benchlaunch.Mode && !remote {
+		if p.Launch != "" && p.Launch != benchlaunch.Mode && !remote || p.PrincipalID != "" && !benchworkspace.PrincipalPattern.MatchString(p.PrincipalID) {
 			return Registry{}, "", ErrRegistry
 		}
 		seen[p.ID] = true
