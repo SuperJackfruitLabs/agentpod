@@ -11,11 +11,12 @@
  * never touches `Owners`, a protected account or a team with no agent in it, and a state that
  * already matches yields an empty plan.
  *
- * Every repo in `agents` (the repos some principal may propose on) also carries a branch protection
- * rule named exactly `card/**`, so the forge itself refuses a force-push or a deletion of a shared
- * card branch: the broker that forwards an agent's push cannot tell a force-push apart. The plan
- * lists a repo lacking that rule; it never removes or edits a protection, and leaves any other rule,
- * and every repo outside `agents`, alone.
+ * Every repo in `agents` (the repos some principal may propose on) also carries two branch protection
+ * rules named exactly `card/**` and `superbench/checkpoints/**`, so the forge itself refuses a
+ * force-push or a deletion of a shared card branch or of a SuperBench checkpoint branch: the broker
+ * that forwards an agent's push cannot tell a force-push apart. The plan lists each rule a repo
+ * lacks; it never removes or edits a protection, and leaves any other rule, and every repo outside
+ * `agents`, alone.
  *
  * Matching follows the plane contract: `owner/repo` matches exactly (case-insensitive) even when
  * the repo is closed; `owner/*` matches every repo of that owner except a closed one. Verbs nest
@@ -24,8 +25,12 @@
  */
 import type { AccessVerb, PrincipalAccess, AccessGrants } from "../../auth/org-plane/access-grants";
 
-/** The branch protection rule every repo in `agents` carries. */
+/** The branch protection rule for card branches every repo in `agents` carries. */
 export const CARD_RULE = "card/**";
+/** The branch protection rule for SuperBench's checkpoint branches every repo in `agents` carries. */
+export const CHECKPOINT_RULE = "superbench/checkpoints/**";
+/** Every rule a repo in `agents` carries, in the order the plan lists them. */
+const AGENT_RULES = [CARD_RULE, CHECKPOINT_RULE] as const;
 
 /** A repository of the organization: `owner/name` as the forge reports it; closed = topic `agents-closed` exactly. */
 export type ForgeRepo = { name: string; closed: boolean };
@@ -76,8 +81,8 @@ export type SyncPlan = {
    * team's repos changes what they can reach, so the applier must refuse while this is non-empty.
    */
   conflicts: { team: string; account: string; reason: "protected-account-in-derived-team" }[];
-  /** Repos in `agents` without a `card/**` rule: the rule to create on each. */
-  protections: { repo: string; rule: typeof CARD_RULE }[];
+  /** Each rule (`card/**`, `superbench/checkpoints/**`) a repo in `agents` lacks: the rule to create on it. */
+  protections: { repo: string; rule: typeof CARD_RULE | typeof CHECKPOINT_RULE }[];
 };
 
 export type DerivedTeam = "agents" | "agents-read" | "agents-closed";
@@ -234,8 +239,7 @@ export function planForgeSync(
   // Matched exactly: `card/*` or `Card/**` is another rule, not this one.
   const rulesOf = new Map(state.repos.map((r) => [lc(r.name), r.protections]));
   const protections: SyncPlan["protections"] = sorted([...proposeRepos].map((r) => repoSpelling.get(r) ?? r))
-    .filter((r) => !rulesOf.get(lc(r))?.includes(CARD_RULE))
-    .map((repo) => ({ repo, rule: CARD_RULE }));
+    .flatMap((repo) => AGENT_RULES.filter((rule) => !rulesOf.get(lc(repo))?.includes(rule)).map((rule) => ({ repo, rule })));
 
   return { teams, legacy, secretsReadableByPRs, unmapped: sorted(unmapped), conflicts, protections };
 }

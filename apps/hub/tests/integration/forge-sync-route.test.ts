@@ -161,10 +161,10 @@ function app(over: { user?: Partial<AuthUser>; settings?: typeof SETTINGS; forge
   );
   return a;
 }
-/** The audit rows for the card rule created on acme/a. */
+/** The audit rows for the card and checkpoint rules created on acme/a. */
 const protectRows = async () =>
   (await db.select().from(stationAudit).where(and(eq(stationAudit.userId, ADMIN), eq(stationAudit.stationKey, "forge-sync")))).filter(
-    (r) => (r.paramsSummary as { action?: string }).action === "protect card/** on acme/a",
+    (r) => ["protect card/** on acme/a", "protect superbench/checkpoints/** on acme/a"].includes((r.paramsSummary as { action?: string }).action ?? ""),
   );
 const mutations = () => calls.filter((c) => !c.startsWith("GET "));
 const post = (a: Hono, body: unknown) =>
@@ -294,8 +294,9 @@ describe("POST /api/forge/sync", () => {
     const m = mutations();
     const idx = (re: RegExp) => m.findIndex((c) => re.test(c));
     const last = (re: RegExp) => m.map((c) => re.test(c)).lastIndexOf(true);
-    expect(m[0]).toBe("POST /repos/acme/a/branch_protections"); // protected before any agent may write
-    expect(m[1]).toBe("POST /orgs/acme/teams"); // then agents-read is created
+    // card and checkpoint branches protected before any agent may write
+    expect(m.slice(0, 2)).toEqual(["POST /repos/acme/a/branch_protections", "POST /repos/acme/a/branch_protections"]);
+    expect(m[2]).toBe("POST /orgs/acme/teams"); // then agents-read is created
     expect(last(/^(POST|PUT)/)).toBeLessThan(idx(/^DELETE \/teams\/5\/repos/));
     expect(idx(/^DELETE \/teams\/5\/repos/)).toBeLessThan(idx(/^DELETE \/teams\/5\/members/));
     expect(last(/^DELETE \/teams\/5\//)).toBeLessThan(idx(/^DELETE \/teams\/2$/));
@@ -310,20 +311,22 @@ describe("POST /api/forge/sync", () => {
     expect(again.plan.legacy).toEqual([]);
   });
 
-  test("creates the card rule once per planned repo and audits it; the next plan has none", async () => {
+  test("creates the card and checkpoint rules once per planned repo and audits them; the next plan has none", async () => {
     const a = app();
     const planned = PlanAnswer.parse(await (await a.request("/api/forge/sync")).json());
     // acme/a is the only repo an agent may propose on; its other rule does not count, closed acme/b is never planned
-    expect(planned.plan.protections).toEqual([{ repo: "acme/a", rule: "card/**" }]);
+    expect(planned.plan.protections).toEqual([{ repo: "acme/a", rule: "card/**" }, { repo: "acme/a", rule: "superbench/checkpoints/**" }]);
     const before = (await protectRows()).length;
     calls = [];
     const res = await post(a, { confirm: planned.hash });
     expect(res.status).toBe(200);
-    expect(mutations().filter((c) => c.includes("branch_protections"))).toEqual(["POST /repos/acme/a/branch_protections"]);
-    expect(protectionBodies).toEqual([{ rule_name: "card/**", enable_push: true, enable_push_whitelist: false }]);
-    expect(protections).toEqual({ "acme/a": ["main", "card/**"], "acme/b": [] });
+    expect(mutations().filter((c) => c.includes("branch_protections")))
+      .toEqual(["POST /repos/acme/a/branch_protections", "POST /repos/acme/a/branch_protections"]);
+    expect(protectionBodies).toEqual([{ rule_name: "card/**", enable_push: true, enable_push_whitelist: false },
+      { rule_name: "superbench/checkpoints/**", enable_push: true, enable_push_whitelist: false }]);
+    expect(protections).toEqual({ "acme/a": ["main", "card/**", "superbench/checkpoints/**"], "acme/b": [] });
     const after = await protectRows();
-    expect(after.length).toBe(before + 1);
+    expect(after.length).toBe(before + 2);
     expect(after.every((r) => r.result === "ok")).toBe(true);
     const again = PlanAnswer.parse(await (await a.request("/api/forge/sync")).json());
     expect(again.plan.protections).toEqual([]);
@@ -338,8 +341,8 @@ describe("POST /api/forge/sync", () => {
     expect(res.status).toBe(502);
     const raw: unknown = await res.json();
     const body = ApplyFailure.parse(raw);
-    expect(body.applied[0]).toBe("protect card/** on acme/a");
-    expect(body.applied.slice(1).every((x) => x.startsWith("create team"))).toBe(true);
+    expect(body.applied.slice(0, 2)).toEqual(["protect card/** on acme/a", "protect superbench/checkpoints/** on acme/a"]);
+    expect(body.applied.slice(2).every((x) => x.startsWith("create team"))).toBe(true);
     expect(body.failed).toMatch(/^add member/);
     expect(JSON.stringify(raw)).not.toContain(TOKEN);
     expect(logged.join("\n")).not.toContain(TOKEN);

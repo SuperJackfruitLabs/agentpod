@@ -34,6 +34,11 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   the rule, its hash covers them, `fleet forge sync` prints `protect card/** on <repo>`, and apply
   creates the rules first, audited one by one. The sync never edits or removes a protection, and
   leaves repositories outside `agents` alone (`docs/OPERATING.md` §12b).
+- The forge sync keeps SuperBench's checkpoint branches protected too. Every repository in `agents`
+  also gets a rule named exactly `superbench/checkpoints/**`, with the same body (push open to
+  everyone with write, so no force-push and no deletion of a checkpoint branch). Each missing rule is
+  its own plan line (`protect superbench/checkpoints/** on <repo>`), created first on apply like the
+  card rule; a repository with both rules plans none.
 
 ## v0.1.144 — 2026-12-15
 

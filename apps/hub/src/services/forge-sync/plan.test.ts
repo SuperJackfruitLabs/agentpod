@@ -7,8 +7,10 @@ const NOW = new Date("2026-12-14T00:00:00Z");
 const OPTS = { system: "forge" as const, sharedIdentity: "suite-bot", protectedAccounts: ["rakeshgangwar", "renovate-bot"], now: NOW };
 
 const open = Array.from({ length: 31 }, (_, i) => `acme/app-${String(i + 1).padStart(2, "0")}`);
-/** Every repo already carries the card rule, so the team tests see no protection to plan. */
-const CARD = ["card/**"];
+/** Every repo already carries the card and checkpoint rules, so the team tests see no protection to plan. */
+const CARD = ["card/**", "superbench/checkpoints/**"];
+/** Only the card rule's entries of a plan's protections. */
+const cardOnly = (p: { protections: { repo: string; rule: string }[] }) => p.protections.filter((x) => x.rule === "card/**");
 const REPOS = [
   ...open.map((name) => ({ name, closed: false, protections: CARD })),
   { name: "acme/workspace", closed: true, protections: CARD },
@@ -395,7 +397,7 @@ describe("planForgeSync", () => {
     test("plans card protection for agent repos without one", () => {
       const repos = BARE.map((r) => (r.name === "acme/app-02" ? { ...r, name: "Acme/App-02" } : r));
       const plan = planForgeSync(grants(reader, coder), state({ repos }), OPTS);
-      expect(plan.protections).toEqual([
+      expect(cardOnly(plan)).toEqual([
         { repo: "acme/app-01", rule: "card/**" },
         { repo: "Acme/App-02", rule: "card/**" },
         { repo: "acme/app-03", rule: "card/**" },
@@ -412,7 +414,7 @@ describe("planForgeSync", () => {
       );
       const plan = planForgeSync(grants(person("coder-1", [grant("acme/app-01", ["propose"]), grant("acme/app-02", ["propose"])])), state({ repos }), OPTS);
       // another rule, even a near miss, is not the card rule; the planner never edits or removes one
-      expect(plan.protections).toEqual([{ repo: "acme/app-02", rule: "card/**" }]);
+      expect(cardOnly(plan)).toEqual([{ repo: "acme/app-02", rule: "card/**" }]);
     });
 
     test("never plans protection for a repo outside the agents team", () => {
@@ -421,12 +423,46 @@ describe("planForgeSync", () => {
       expect(readOnly.protections).toEqual([]);
       // a coder on two repos: the closed acme/estate and the other open repos stay unprotected
       const plan = planForgeSync(grants(reader, person("coder-1", [grant("acme/*", ["read"]), grant("acme/app-09", ["propose"])])), state({ repos: BARE }), OPTS);
-      expect(plan.protections).toEqual([{ repo: "acme/app-09", rule: "card/**" }]);
+      expect(cardOnly(plan)).toEqual([{ repo: "acme/app-09", rule: "card/**" }]);
       // an owner/* propose grant never reaches a closed repo, so neither does protection
       const wild = planForgeSync(grants(person("coder-1", [grant("acme/*", ["propose"])])), state({ repos: BARE }), OPTS);
       expect(wild.protections.map((p) => p.repo)).not.toContain("acme/workspace");
       expect(wild.protections.map((p) => p.repo)).not.toContain("acme/estate");
-      expect(wild.protections).toHaveLength(31);
+      expect(cardOnly(wild)).toHaveLength(31);
+    });
+
+    test("plans checkpoint protection beside card protection", () => {
+      const plan = planForgeSync(grants(person("coder-1", [grant("acme/app-01", ["propose"]), grant("acme/app-02", ["propose"])])), state({ repos: BARE }), OPTS);
+      expect(plan.protections).toEqual([
+        { repo: "acme/app-01", rule: "card/**" },
+        { repo: "acme/app-01", rule: "superbench/checkpoints/**" },
+        { repo: "acme/app-02", rule: "card/**" },
+        { repo: "acme/app-02", rule: "superbench/checkpoints/**" },
+      ]);
+      // A repo with only the card rule gets only the checkpoint rule; a near miss is another rule.
+      const repos = BARE.map((r) =>
+        r.name === "acme/app-01" ? { ...r, protections: ["card/**"] } : r.name === "acme/app-02" ? { ...r, protections: ["card/**", "superbench/checkpoints/*"] } : r,
+      );
+      const partial = planForgeSync(grants(person("coder-1", [grant("acme/app-01", ["propose"]), grant("acme/app-02", ["propose"])])), state({ repos }), OPTS);
+      expect(partial.protections).toEqual([
+        { repo: "acme/app-01", rule: "superbench/checkpoints/**" },
+        { repo: "acme/app-02", rule: "superbench/checkpoints/**" },
+      ]);
+    });
+
+    test("plans nothing for a repo that has both", () => {
+      const repos = BARE.map((r) => (r.name === "acme/app-01" ? { ...r, protections: ["main", "superbench/checkpoints/**", "card/**"] } : r));
+      const plan = planForgeSync(grants(person("coder-1", [grant("acme/app-01", ["propose"])])), state({ repos }), OPTS);
+      expect(plan.protections).toEqual([]);
+    });
+
+    test("never plans checkpoint protection for a repo outside agents", () => {
+      expect(planForgeSync(grants(reader), state({ repos: BARE }), OPTS).protections).toEqual([]);
+      const wild = planForgeSync(grants(person("coder-1", [grant("acme/*", ["propose"])])), state({ repos: BARE }), OPTS);
+      const checkpointed = wild.protections.filter((p) => p.rule === "superbench/checkpoints/**").map((p) => p.repo);
+      expect(checkpointed).toEqual(cardOnly(wild).map((p) => p.repo));
+      expect(checkpointed).not.toContain("acme/workspace");
+      expect(checkpointed).not.toContain("acme/estate");
     });
 
     test("protections change the plan hash", () => {

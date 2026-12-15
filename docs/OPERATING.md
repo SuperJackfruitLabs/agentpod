@@ -2697,6 +2697,11 @@ or removes a protection: a rule with another name (even `card/*`) is left alone 
 and repositories outside `agents`, closed ones included, are not touched. Removing a repository from
 `agents` leaves its rule in place.
 
+SuperBench's checkpoint branches (`superbench/checkpoints/<bench id>`) get the same: every repository
+in `agents` also carries a rule named exactly `superbench/checkpoints/**`, with the same body (push
+open to everyone with write, so no force-push and no deletion). Each missing rule is its own plan
+line (`protect superbench/checkpoints/** on <repo>`); a repository that has both rules plans none.
+
 **Per-agent tokens.** With `FORGE_PRINCIPAL_GRANTS=1`, the forge admin settings and `FORGE_SYNC_ORG`,
 each sweep (every 5 minutes, and when a node reconnects) mints a token for each agent seated on a node
 whose broker is registered (`apn forge-api node-broker register`), scoped to the repositories its

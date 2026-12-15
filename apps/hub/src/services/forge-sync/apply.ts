@@ -1,8 +1,9 @@
 /**
- * Applies a `SyncPlan` to the forge, in a fixed order: create the `card/**` protections; then create
- * or update the derived teams, add members, add repos; then remove repos, remove members; then the
- * legacy-team actions. Protection comes first so no agent holds write on a repo whose card branches
- * the forge would still let it force-push or delete; granting precedes revoking so a run that stops
+ * Applies a `SyncPlan` to the forge, in a fixed order: create the `card/**` and
+ * `superbench/checkpoints/**` protections; then create or update the derived teams, add members, add
+ * repos; then remove repos, remove members; then the legacy-team actions. Protection comes first so no
+ * agent holds write on a repo whose card or checkpoint branches the forge would still let it
+ * force-push or delete; granting precedes revoking so a run that stops
  * half way has never narrowed access before widening it. It stops at the first failed call,
  * reporting what was applied and what failed.
  *
