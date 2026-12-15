@@ -10,9 +10,10 @@
  *            `forge.api.status` (target node-broker) with `registered: true` and a key.
  *   seats  = the node of the principal's station, and the bench host's node of every remote bench
  *            stage the principal occupies (`bench_stages.execution = 'remote'`, its profile's
- *            `occupantPrincipalId`, node `bench_node_id`): SuperBench pushes the stage's cards as that
- *            agent through the bench host's broker. Each seat is its own grant, with the same
- *            repositories and preset; removing the stage revokes only the bench host's.
+ *            `occupantPrincipalId`, node `bench_node_id`) while its station still has that occupant at
+ *            the profile's occupancy epoch: SuperBench pushes the stage's cards as that agent through
+ *            the bench host's broker. Each seat is its own grant, with the same repositories and
+ *            preset; removing the stage, or re-staffing its station, revokes only the bench host's.
  *   repositories = the read set (read ∪ propose), sorted; preset = `pull-requests` if the agent
  *   may propose anywhere, else `read` (Forgejo scopes are per token, not per repository; the
  *   broker's grants and the forge's team fence still bound each repository).
@@ -268,17 +269,22 @@ export async function reconcilePrincipalGrants(deps: Deps, src: PrincipalGrantSo
   return report;
 }
 
-/** A remote bench stage's profile, as far as a seat needs it. */
-const OccupiedProfile = z.object({ occupantPrincipalId: z.string() });
+/** A remote bench stage's profile, as far as a seat needs it: its pinned occupant and occupancy epoch. */
+const OccupiedProfile = z.object({ occupantPrincipalId: z.string().regex(/^prn_[0-9a-f]{20}$/), occupancyEpoch: z.number().int() });
 
 /**
- * The bench host seats: each remote bench stage's occupant on its bench node. A stage row whose
- * profile does not parse seats no one (the bench stage store skips it too).
+ * The bench host seats: each remote bench stage's occupant on its bench node, while the stage's
+ * station is still occupied as its profile pins it (same principal, same occupancy epoch, as the
+ * checkpoint claim checks). A re-staffed or deleted station seats no one there until the stage is
+ * refreshed, so the old agent's bench grant is revoked on the next sweep. A stage row whose profile
+ * does not parse seats no one (the bench stage store skips it too).
  */
 async function remoteBenchSeats(deps: Deps): Promise<{ nodeId: string; tenantId: string; principal: string }[]> {
   const rows = await deps.db
-    .select({ tenantId: benchStages.tenantId, nodeId: benchStages.benchNodeId, profile: benchStages.profile })
+    .select({ tenantId: benchStages.tenantId, nodeId: benchStages.benchNodeId, profile: benchStages.profile,
+      occupant: stations.principalId, epoch: stations.occupancyEpoch })
     .from(benchStages)
+    .innerJoin(stations, and(eq(stations.tenantId, benchStages.tenantId), eq(stations.id, benchStages.stationId)))
     .where(eq(benchStages.execution, "remote"));
   const out: { nodeId: string; tenantId: string; principal: string }[] = [];
   for (const row of rows) {
@@ -288,7 +294,8 @@ async function remoteBenchSeats(deps: Deps): Promise<{ nodeId: string; tenantId:
     } catch {
       continue;
     }
-    if (row.nodeId) out.push({ nodeId: row.nodeId, tenantId: row.tenantId, principal: parsed.occupantPrincipalId });
+    if (!row.nodeId || row.occupant !== parsed.occupantPrincipalId || row.epoch !== parsed.occupancyEpoch) continue;
+    out.push({ nodeId: row.nodeId, tenantId: row.tenantId, principal: parsed.occupantPrincipalId });
   }
   return out;
 }

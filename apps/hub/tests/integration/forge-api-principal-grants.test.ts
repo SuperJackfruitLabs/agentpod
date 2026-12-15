@@ -641,14 +641,20 @@ describe("failed grants", () => {
   });
 });
 
+/** A plane principal id (`prn_` and 20 hex), as a stage profile pins it. */
+const hexPrn = () => `prn_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+/** A bench stage's stored profile, with only what a seat reads. */
+const profileOf = (stationId: string, occupant: string, epoch: number, execution: string, benchNode: string | null) =>
+  JSON.stringify({ occupantPrincipalId: occupant, occupancyEpoch: epoch, target: { node_id: benchNode ?? "elsewhere" },
+    ...(execution === "remote" ? { executor: { execution, stationId, nodeId: "station-node" } } : {}) });
+
 describe("bench host seats", () => {
   let stageSeq = 0;
-  /** A bench stage row as `fleet bench stage add` writes it, with only what a seat reads in its profile. */
+  /** A bench stage row as `fleet bench stage add` writes it, with only what a seat reads in its profile (epoch 1, as a new station). */
   async function insertBenchStage(stationId: string, occupant: string, execution: "remote" | "one-shot", benchNode: string | null) {
     const name = `${RUN}-stage-${stageSeq++}`;
     const board = `brd_${RUN}${String(stageSeq).padStart(4, "0")}`;
-    const profile = JSON.stringify({ occupantPrincipalId: occupant, target: { node_id: benchNode ?? "elsewhere" },
-      ...(execution === "remote" ? { executor: { execution, stationId, nodeId: "station-node" } } : {}) });
+    const profile = profileOf(stationId, occupant, 1, execution, benchNode);
     await rawSql`
       INSERT INTO bench_stages (tenant_id, name, board_id, station_id, origin, execution, bench_node_id, profile)
       VALUES (${f.tenant}, ${name}, ${board}, ${stationId}, 'fleet', ${execution}, ${benchNode}, ${profile})`;
@@ -659,7 +665,7 @@ describe("bench host seats", () => {
     const h = harness();
     nodeBroker(h);
     const [home, bench] = [await freshNode(), await freshNode()];
-    const p = newPrn();
+    const p = hexPrn();
     const st = await insertStation(f, home, { principalId: p });
     await insertBenchStage(st.id, p, "remote", bench);
     const { src } = source({ principals: [access(p, `${RUN}-bench`, [{ resource: "acme/*", verbs: ["read"] }, { resource: "acme/widgets", verbs: ["propose"] }])] });
@@ -679,7 +685,7 @@ describe("bench host seats", () => {
     const h = harness();
     nodeBroker(h);
     const [home, bench] = [await freshNode(), await freshNode()];
-    const p = newPrn();
+    const p = hexPrn();
     const st = await insertStation(f, home, { principalId: p });
     const stage = await insertBenchStage(st.id, p, "remote", bench);
     const { src } = source({ principals: [access(p, `${RUN}-rm`, [{ resource: "acme/docs", verbs: ["read"] }])] });
@@ -696,11 +702,55 @@ describe("bench host seats", () => {
     expect(h.calls.filter((c) => c.verb === "forge.api.wipe" || c.verb === "forge.api.deliver").every((c) => c.nodeId === bench)).toBe(true);
   });
 
+  test("re-staffing the station revokes the old agent's bench grant; the new one is seated once the stage is refreshed", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const [home, bench] = [await freshNode(), await freshNode()];
+    const [p, q] = [hexPrn(), hexPrn()];
+    const st = await insertStation(f, home, { principalId: p });
+    const stage = await insertBenchStage(st.id, p, "remote", bench);
+    const reads = [{ resource: "acme/docs", verbs: ["read"] as AccessVerb[] }];
+    const { src } = source({ principals: [access(p, `${RUN}-old`, reads), access(q, `${RUN}-new`, reads)] });
+    await sweep(h, bench, src);
+    const old = must((await nodeGrants(bench))[0]);
+    expect(old.principalId).toBe(p);
+    // Re-staffed: a new occupant (the station's occupancy epoch moves with it). The profile still pins the old one.
+    await rawSql`UPDATE stations SET principal_id = ${q} WHERE id = ${st.id}`;
+    await sweep(h, bench, src);
+    expect((await loadGrant(old.id)).state).toBe("revoked");
+    expect(await nodeGrants(bench)).toEqual([]);
+    // The pinned occupant at another occupancy epoch is not the pinned occupancy either.
+    await rawSql`UPDATE stations SET principal_id = ${p}, occupancy_epoch = 7 WHERE id = ${st.id}`;
+    await sweep(h, bench, src);
+    expect(await nodeGrants(bench)).toEqual([]);
+    // Refreshed to the station's occupant and epoch: the new agent is seated on the bench node.
+    await rawSql`UPDATE stations SET principal_id = ${q} WHERE id = ${st.id}`;
+    const [now] = await rawSql`SELECT occupancy_epoch FROM stations WHERE id = ${st.id}`;
+    await rawSql`UPDATE bench_stages SET profile = ${profileOf(st.id, q, Number(now?.occupancy_epoch), "remote", bench)} WHERE name = ${stage}`;
+    await sweep(h, bench, src);
+    expect((await nodeGrants(bench)).map((r) => r.principalId)).toEqual([q]);
+  });
+
+  test("a deleted station seats no one on the bench node", async () => {
+    const h = harness();
+    nodeBroker(h);
+    const [home, bench] = [await freshNode(), await freshNode()];
+    const p = hexPrn();
+    const st = await insertStation(f, home, { principalId: p });
+    await insertBenchStage(st.id, p, "remote", bench);
+    const { src } = source({ principals: [access(p, `${RUN}-gone`, [{ resource: "acme/docs", verbs: ["read"] }])] });
+    await sweep(h, bench, src);
+    const row = must((await nodeGrants(bench))[0]);
+    await rawSql`DELETE FROM stations WHERE id = ${st.id}`;
+    await sweep(h, bench, src);
+    expect((await loadGrant(row.id)).state).toBe("revoked");
+  });
+
   test("a one-shot stage adds no second seat", async () => {
     const h = harness();
     nodeBroker(h);
     const [home, bench] = [await freshNode(), await freshNode()];
-    const p = newPrn();
+    const p = hexPrn();
     const st = await insertStation(f, home, { principalId: p });
     await insertBenchStage(st.id, p, "one-shot", null);
     const { src } = source({ principals: [access(p, `${RUN}-one-shot`, [{ resource: "acme/docs", verbs: ["read"] }])] });
@@ -714,7 +764,7 @@ describe("bench host seats", () => {
     const h = harness();
     nodeBroker(h, { registered: false });
     const [home, bench] = [await freshNode(), await freshNode()];
-    const p = newPrn();
+    const p = hexPrn();
     const st = await insertStation(f, home, { principalId: p });
     await insertBenchStage(st.id, p, "remote", bench);
     const { src } = source({ principals: [access(p, `${RUN}-unreg`, [{ resource: "acme/docs", verbs: ["read"] }])] });
