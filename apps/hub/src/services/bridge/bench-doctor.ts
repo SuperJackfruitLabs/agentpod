@@ -26,7 +26,7 @@ import { checkBridgeDispatchGrant } from "./dispatch-grant";
 import { checkStationPlaneSwitch, trialAgentGrant } from "./roster";
 import { nodeRegistryStatus } from "./bench-node";
 import { CHECKPOINT_SERVICE_SCOPES, serviceGrant } from "./bench-service-grant";
-import { stageProfile, targetDifference } from "./bench-stages";
+import { BENCH_REGISTRY_PRINCIPAL, stageProfile, targetDifference } from "./bench-stages";
 import { boardPolicyDifference, printedPolicy, readBoardStage, type StageCheckpointPolicy } from "./bench-stage-policy";
 
 const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -255,6 +255,10 @@ export async function benchDoctor(tenantId: string, q: { name?: string; stationI
     if (s.occupancyEpoch !== profile.occupancyEpoch) pins.push("occupancy epoch");
     if (row && normalizeRosterProfileKey(row.profileKey) !== profile.profileKey) pins.push("roster profile");
     const name = profile.coordinatorProfileId ?? profile.profileKey;
+    // A node that names principals serves the stage's agent in its registry profile; benchd pushes as that agent.
+    const namesPrincipals = Array.isArray(n?.capabilities) && n.capabilities.includes(BENCH_REGISTRY_PRINCIPAL);
+    const servedStage = registry?.valid ? registry.profiles.find((p) => p.id === name) : undefined;
+    if (namesPrincipals && servedStage && servedStage.principal_id !== (s.principalId ?? undefined)) pins.push("principal");
     add("stage: hub pins", pins.length === 0, pins.length ? `stale: ${pins.join(", ")}` : `${stage?.origin} profile matches the station, roster and grants`,
       `fleet bench stage set ${name} --refresh`);
     if (registry) {

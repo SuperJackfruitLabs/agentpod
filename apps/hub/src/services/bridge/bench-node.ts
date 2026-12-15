@@ -38,6 +38,8 @@ export interface NodeProfileChange {
   arguments?: string[];
   environment?: Record<string, string>;
   launch?: string;
+  /** The stage's agent principal; sent only to a node that advertises `bench.registry.principal`. */
+  principal_id?: string;
 }
 
 export const NODE_TOO_OLD =

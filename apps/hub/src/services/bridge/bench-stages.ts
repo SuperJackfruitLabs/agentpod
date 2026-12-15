@@ -101,6 +101,11 @@ const BENCH_REMOTE_CREDENTIAL = NodeCapability.enum["bench.remote.credential"];
 const BENCH_REMOTE_ATTACH: NodeCapability = "bench.remote.attach";
 /** Advertised by a bench host's node that gives a checks-only stage its own copy of the card's bench. */
 const BENCH_REMOTE_CHECKS_ONLY: NodeCapability = "bench.remote.checks-only";
+/**
+ * Advertised by a node whose registry profiles name their stage's agent principal (`principal_id`), which it
+ * passes to benchd. A node without it refuses a change that names one, so it is sent only to a node that says so.
+ */
+export const BENCH_REGISTRY_PRINCIPAL: NodeCapability = "bench.registry.principal";
 
 interface Placement {
   /** The node that serves the stage's registry profile: the station's own, or a remote stage's bench node. */
@@ -127,6 +132,11 @@ async function placementFor(tenantId: string, station: StationFacts, benchNodeId
   if (station.harness !== "hermes")
     refuse(409, `a remote stage needs a Hermes station; this station runs ${station.harness}`, "REMOTE_HARNESS_UNSUPPORTED");
   return { registryNode: benchNodeId, executor: { execution: "remote", stationId: station.id, nodeId: station.nodeId } };
+}
+
+/** The `principal_id` part of a stage's node change: the station's occupant, when the node takes it. */
+async function principalChange(tenantId: string, nodeId: string, principalId: string): Promise<Pick<NodeProfileChange, "principal_id">> {
+  return (await capabilitiesOf(tenantId, nodeId) ?? []).includes(BENCH_REGISTRY_PRINCIPAL) ? { principal_id: principalId } : {};
 }
 
 /**
@@ -311,6 +321,29 @@ async function repinNode(tenantId: string, nodeId: string, status: BenchRegistry
   return repinned;
 }
 
+/**
+ * On a repin of a node that names principals: every other stage the node serves whose profile does not name its
+ * pinned occupant is written once more with only its selector and `principal_id`, so stages added before the node
+ * took principals get theirs. Returns the node's last answer, whose digest the caller pins.
+ */
+async function namePrincipals(userId: string, tenantId: string, station: StationFacts, nodeId: string,
+  status: BenchRegistryStatus, except: string): Promise<BenchRegistryStatus> {
+  if (!(await capabilitiesOf(tenantId, nodeId) ?? []).includes(BENCH_REGISTRY_PRINCIPAL)) return status;
+  const served = new Map(status.profiles.map((p) => [p.id, p]));
+  for (const s of await readStages()) {
+    const t = s.profile.target;
+    const name = s.profile.coordinatorProfileId ?? s.profile.profileKey;
+    if (t.node_id !== nodeId || (s.row.tenantId === tenantId && name === except)) continue;
+    const p = served.get(name);
+    if (!p || p.principal_id === s.profile.occupantPrincipalId) continue;
+    const change: NodeProfileChange = { id: name, tenant_id: t.tenant_id, board_id: t.board_id, agent_id: t.agent_id,
+      station_id: t.station_id, principal_id: s.profile.occupantPrincipalId };
+    status = expectAnswer(await audited(userId, tenantId, { ...station, nodeId }, "bench.registry.set",
+      { stage: name, boardId: t.board_id, action: "principal" }, () => nodeRegistrySet(nodeId, change, false)));
+  }
+  return status;
+}
+
 // ─── views ───────────────────────────────────────────────────────────────────
 
 const TARGET_FIELDS = ["tenant_id", "board_id", "agent_id", "station_id", "node_id", "host_id", "registry_sha256",
@@ -464,9 +497,10 @@ export function addBenchStage(userId: string, tenantId: string, req: BenchStageA
     const plan = await rosterPlan(tenantId, req.name, req.stationId, req.boardId, req.bridgeKey);
     const change: NodeProfileChange = { id: req.name, tenant_id: tenantId, board_id: req.boardId, agent_id: req.agentId,
       station_id: req.stationId, checkpoint_repository: req.checkpointRepository, repositories: nodeRepositories(req.repositories),
-      ...nodeWorker(req.worker, placement) };
-    const status = expectAnswer(await audited(userId, tenantId, { ...station, nodeId: placement.registryNode }, "bench.registry.set",
+      ...nodeWorker(req.worker, placement), ...await principalChange(tenantId, placement.registryNode, station.principalId) };
+    let status = expectAnswer(await audited(userId, tenantId, { ...station, nodeId: placement.registryNode }, "bench.registry.set",
       { stage: req.name, boardId: req.boardId, action: "add" }, () => nodeRegistrySet(placement.registryNode, change, req.repin ?? false)));
+    if (req.repin) status = await namePrincipals(userId, tenantId, station, placement.registryNode, status, req.name);
     const served = status.profiles.find((p) => p.id === req.name) ?? refuse(502, "the node did not serve the stage it was given");
     const profile = buildProfile({ name: req.name, tenantId, organizationId, sourceTenantId, audience: at, reporter: reporterId, station,
       agentKey: plan.key, profileKey: plan.profileKey, served, repositories: req.repositories, checkpointRepository: req.checkpointRepository,
@@ -543,9 +577,11 @@ export function setBenchStage(userId: string, tenantId: string, name: string, re
     if (!roster) return refuse(409, `the stage's roster row ${before.agentKey} is gone; add it again with fleet bridge add`);
     const change: NodeProfileChange = { id: name, tenant_id: tenantId, board_id: boardId, agent_id: req.agentId ?? before.target.agent_id,
       station_id: stationId, ...(req.checkpointRepository ? { checkpoint_repository: req.checkpointRepository } : {}),
-      ...(req.repositories ? { repositories: nodeRepositories(req.repositories) } : {}), ...nodeWorker(req.worker, placement) };
-    const status = expectAnswer(await audited(userId, tenantId, { ...station, nodeId: placement.registryNode }, "bench.registry.set",
+      ...(req.repositories ? { repositories: nodeRepositories(req.repositories) } : {}), ...nodeWorker(req.worker, placement),
+      ...await principalChange(tenantId, placement.registryNode, station.principalId) };
+    let status = expectAnswer(await audited(userId, tenantId, { ...station, nodeId: placement.registryNode }, "bench.registry.set",
       { stage: name, boardId, action: "set" }, () => nodeRegistrySet(placement.registryNode, change, req.repin ?? false)));
+    if (req.repin) status = await namePrincipals(userId, tenantId, station, placement.registryNode, status, name);
     if (moved) {
       // The new node serves it; the old one stops. A failure here leaves a profile the hub no
       // longer pins, which `stage list` on that node shows and nothing selects.

@@ -70,12 +70,13 @@ const priorEnv = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
 const Repo = z.object({ name: z.string(), repository: z.string(), base: z.string().optional(), object_format: z.string() }).strict();
 const Change = z.object({ id: z.string(), tenant_id: z.string(), board_id: z.string(), agent_id: z.string(), station_id: z.string(),
   checkpoint_repository: z.string().optional(), repositories: z.array(Repo).optional(), arguments: z.array(z.string()).optional(),
-  environment: z.record(z.string(), z.string()).optional(), launch: z.string().optional() }).strict();
+  environment: z.record(z.string(), z.string()).optional(), launch: z.string().optional(),
+  principal_id: z.string().regex(/^prn_[0-9a-f]{20}$/).optional() }).strict();
 const SetParams = z.object({ profile: Change.optional(), repin: z.boolean().optional() }).strict();
 const RemoveParams = z.object({ id: z.string() }).strict();
 type LocalProfile = { id: string; tenant_id: string; board_id: string; agent_id: string; station_id: string;
   checkpoint_repository: string; repositories: z.infer<typeof Repo>[]; arguments: string[]; environment: Record<string, string>;
-  launch?: string };
+  launch?: string; principal_id?: string };
 const must = <T>(value: T | undefined, what: string): T => {
   if (value === undefined) throw new Error(`${what} missing`);
   return value;
@@ -85,6 +86,8 @@ const node = {
   worker: "e".repeat(64), coordinator: "f".repeat(64), host: "host_" + suffix,
   requests: new Array<{ verb: string; params: unknown }>(),
   refuse: "",
+  /** Whether this node takes `principal_id` (Go: `bench.registry.principal`); one that predates it refuses the field. */
+  takesPrincipals: false,
   /** A registry problem the node reports instead of serving (Go `Problem*`); empty serves. */
   problem: "",
   // The whole file, pins included, as the Go node hashes its registry bytes.
@@ -96,6 +99,7 @@ const node = {
       coordinator_implementation_sha256: this.coordinator, coordinator_installed_sha256: this.coordinator,
       benchd: { reachable: true, managed: true, data_free_bytes: 8 * 1024 ** 3, state_free_bytes: 4 * 1024 ** 3 },
       profiles: [...this.profiles.values()].map((p) => ({ id: p.id, checkpoint_repository: p.checkpoint_repository, launch: p.launch,
+        ...(p.principal_id ? { principal_id: p.principal_id } : {}),
         repositories: p.repositories.map((r) => ({ name: r.name, repository_sha256: sha(r.repository), object_format: r.object_format,
           ...(r.base ? { base: r.base } : {}) })),
         target: { tenant_id: p.tenant_id, board_id: p.board_id, agent_id: p.agent_id, station_id: p.station_id, node_id: nodeId,
@@ -115,6 +119,7 @@ const node = {
     const parsed = SetParams.safeParse(params);
     if (!parsed.success) throw new Error("invalid_request: not a registry change");
     const change = parsed.data.profile;
+    if (change?.principal_id !== undefined && !this.takesPrincipals) throw new Error("invalid_request: not a registry change");
     if (change) {
       const before = this.profiles.get(change.id);
       const repositories = change.repositories ?? before?.repositories;
@@ -819,5 +824,71 @@ describe("a remote stage", () => {
     expect((await call("DELETE", "/stages/remote-review")).status).toBe(200);
     expect(node.profiles.has("remote-review")).toBe(false);
     expect(installedFor("remote-review")).toBeUndefined();
+  });
+});
+
+describe("a stage names its agent principal", () => {
+  const BOARD5 = "brd_" + hex(16), BOARD6 = "brd_" + hex(16);
+  const caps = ["posture", "frames.large", "bench.registry.manage"];
+  const changes = () => node.requests.filter((r) => r.verb === "bench.registry.set")
+    .map((r) => must(SetParams.parse(r.params).profile, "profile change"));
+  afterAll(async () => {
+    node.takesPrincipals = false;
+    await setNodeCapabilities(nodeId, caps);
+  });
+
+  test("a node that predates principals is sent none", async () => {
+    await setNodeCapabilities(nodeId, caps);
+    const res = await call("POST", "/stages", addBody({ name: "no-principal", boardId: BOARD5 }));
+    expect(res.status).toBe(201);
+    expect(changes().map((c) => c.principal_id)).toEqual([undefined]);
+    expect((await call("DELETE", "/stages/no-principal")).status).toBe(200);
+  });
+
+  test("stage add sends the occupant as principal_id", async () => {
+    node.takesPrincipals = true;
+    await setNodeCapabilities(nodeId, [...caps, "bench.registry.principal"]);
+    const res = await call("POST", "/stages", addBody({ name: "named", boardId: BOARD6 }));
+    expect(res.status).toBe(201);
+    expect(changes()).toEqual([expect.objectContaining({ id: "named", principal_id: occupant })]);
+    expect(node.profiles.get("named")?.principal_id).toBe(occupant);
+    expect(installedFor("named")?.target.registry_sha256).toBe(node.digest());
+  });
+
+  test("repin sends it for every served stage", async () => {
+    // The legacy stage was added before the node took principals: its profile names none.
+    expect(node.profiles.get("legacy")?.principal_id).toBeUndefined();
+    const res = await call("PATCH", "/stages/named", { repin: true });
+    expect(res.status).toBe(200);
+    const sent = changes();
+    expect(sent[0]).toMatchObject({ id: "named", principal_id: occupant });
+    // The other stage gets its selector and its pinned occupant only, nothing else.
+    const legacy = must(sent.find((c) => c.id === "legacy"), "legacy change");
+    expect(legacy).toEqual({ id: "legacy", tenant_id: tenantId, board_id: LEGACY_BOARD, agent_id: "agt_legacy01", station_id: stationId,
+      principal_id: occupant });
+    for (const p of node.profiles.values()) expect(p.principal_id).toBe(occupant);
+    // Every stage on the node is pinned to the node's last digest.
+    expect(installedFor("named")?.target.registry_sha256).toBe(node.digest());
+    expect(installedFor("legacy")?.target.registry_sha256).toBe(node.digest());
+    // A second repin finds nothing to name.
+    node.requests = [];
+    expect((await call("PATCH", "/stages/named", { repin: true })).status).toBe(200);
+    expect(changes().map((c) => c.id)).toEqual(["named"]);
+  });
+
+  test("doctor reports principal drift after the station is re-staffed", async () => {
+    const pins = async () => must((await doctorChecks("named")).find((c) => c.check === "stage: hub pins"), "pins line");
+    expect((await pins()).detail).not.toContain("principal");
+    const next = "prn_" + hex(20);
+    await db.update(stations).set({ principalId: next }).where(eq(stations.id, stationId));
+    try {
+      const line = await pins();
+      expect(line.ok).toBe(false);
+      expect(line.detail).toContain("principal");
+      expect(line.next).toBe("fleet bench stage set named --refresh");
+    } finally {
+      await db.update(stations).set({ principalId: occupant }).where(eq(stations.id, stationId));
+    }
+    expect((await call("DELETE", "/stages/named")).status).toBe(200);
   });
 });

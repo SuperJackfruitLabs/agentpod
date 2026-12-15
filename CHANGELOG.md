@@ -17,7 +17,11 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   `bench.registry.principal` so the hub knows it may write one. When benchd's remote status lists
   `agent_principal`, the node sends the profile's principal as `agent_principal` on the card's
   create and on every lease and run, and on a checks-only copy's recover and lease. Without the
-  feature, or without a principal, every request is byte for byte what it was.
+  feature, or without a principal, every request is byte for byte what it was. The hub writes the
+  station's occupant as the profile's `principal_id` on `fleet bench stage add` and `set` (only to a
+  node that advertises `bench.registry.principal`), a `--repin` writes it for every other stage the
+  node serves that lacks it, and `fleet bench doctor` lists `principal` among a stage's stale pins
+  when the served profile names another agent than the station's occupant (fix: `--refresh`).
 - The forge sync keeps card branches protected on agent repositories. Every repository in the
   `agents` team (one some agent may propose on) gets a branch protection rule named `card/**`, so the
   forge refuses a force-push or a deletion of a shared card branch, which the broker forwarding a push

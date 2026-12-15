@@ -76,6 +76,12 @@ From then on every claim on the board uses the occupant's grant.
 - **`--repin` after every node binary change.** The stage's registry pins the node's own binary.
   After an update, `stage set` refuses with `coordinator_pin` until it is repinned, and `doctor`
   reports `the node's registry is not served (coordinator_pin)`.
+- **The stage names its agent.** A bench node that advertises `bench.registry.principal` keeps the
+  station's occupant in the stage's registry profile (`principal_id`) and names it to SuperBench as
+  the agent the card's bench and its lease are for, when SuperBench advertises `agent_principal`.
+  `stage add` and `stage set` write it; a `--repin` also writes it for every other stage the node
+  serves that lacks it. After the station is re-staffed, `doctor` lists `principal` among the stale
+  pins, and `stage set NAME --refresh` writes the new occupant.
 - **The `agentpod-live` plugin, 0.3.1 or later, in the station's Hermes profile.** An attach
   refuses with `plugin_missing` without it. Hermes builds an edit's approval diff from a file on
   its own machine, so while a station is attached the plugin does two things. It rewrites

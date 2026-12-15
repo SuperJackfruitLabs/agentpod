@@ -44,6 +44,8 @@ export const BenchRegistryProfileView = z.object({
   repositories: z.array(z.object({ name: z.string(), repository_sha256: sha, object_format: z.enum(["sha1", "sha256"]),
     base: z.string().optional() })),
   launch: z.string().optional(),
+  /** The stage's agent principal, which the node names to benchd (node capability `bench.registry.principal`). */
+  principal_id: z.string().regex(/^prn_[0-9a-f]{20}$/).optional(),
   target: BenchCoordinatorTarget,
 });
 export type BenchRegistryProfileView = z.infer<typeof BenchRegistryProfileView>;
