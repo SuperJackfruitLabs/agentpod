@@ -183,12 +183,13 @@ describe("a board-room event that arrives before its key", () => {
   });
 
   test(`no more than ${PENDING_MAX} wait; the oldest go first`, async () => {
-    for (let i = 0; i < PENDING_MAX; i++) {
-      await rawSql`
-        INSERT INTO matrix_pending_decrypts (event_id, room_id, event, first_seen_at)
-        VALUES (${`$old-${String(i).padStart(3, "0")}`}, ${ROOM}, '{}'::jsonb,
-                now() - (${PENDING_MAX - i} * interval '1 second'))`;
-    }
+    // One statement, not one per row: two hundred commits outlasted the test's five seconds on a
+    // slow CI database, and the loop then went on inserting into the tests after it.
+    await rawSql`
+      INSERT INTO matrix_pending_decrypts (event_id, room_id, event, first_seen_at)
+      SELECT '$old-' || lpad(i::text, 3, '0'), ${ROOM}, '{}'::jsonb,
+             now() - ((${PENDING_MAX}::int - i) * interval '1 second')
+      FROM generate_series(0, ${PENDING_MAX}::int - 1) AS i`;
     await handleRoomMessage(encrypted("$newest"), depsWith(new Map()).deps);
 
     const ids = await parkedIds();
