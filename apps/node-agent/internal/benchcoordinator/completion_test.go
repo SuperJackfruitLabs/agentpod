@@ -103,7 +103,10 @@ func completionFixtureWith(t *testing.T, unprepared bool, intercept func(http.Re
 	})}
 	done := make(chan struct{})
 	go func() { defer close(done); _ = server.Serve(listener) }()
-	client, e := benchworkspace.NewClient(filepath.Join(socketDir, "api.sock"), time.Second)
+	// Generous: a hook may hold a request open while the test cancels around it, and that
+	// cancellation's own journal writes and request took over a second on a loaded CI runner,
+	// timing the held request out into an uncertain dispatch the test never meant to make.
+	client, e := benchworkspace.NewClient(filepath.Join(socketDir, "api.sock"), 30*time.Second)
 	if e != nil {
 		t.Fatal(e)
 	}
