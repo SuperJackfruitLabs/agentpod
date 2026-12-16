@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,8 +23,30 @@ func TestStationFilesChild(t *testing.T) {
 		return
 	}
 	syscall.Umask(0077)
-	os.Exit(Entry(os.Stdin, os.Stdout, os.Stderr))
+	var in io.Reader = os.Stdin
+	// A patch's deadline is set here, once this process runs, not before the parent started
+	// it: starting a race-instrumented test binary on a loaded CI runner can take seconds,
+	// which once spent the whole budget before Entry saw the request.
+	if budget, err := time.ParseDuration(os.Getenv(childDeadlineEnv)); err == nil {
+		var m map[string]any
+		d := json.NewDecoder(os.Stdin)
+		d.UseNumber()
+		if d.Decode(&m) != nil {
+			os.Exit(2)
+		}
+		m["deadline_ms"] = time.Now().Add(budget).UnixMilli()
+		data, _ := json.Marshal(m)
+		in = bytes.NewReader(data)
+	}
+	os.Exit(Entry(in, os.Stdout, os.Stderr))
 }
+
+// childDeadline in a request's deadline_ms asks the child to set it on start, this far ahead.
+const (
+	childDeadline    = "$CHILD_DEADLINE_4500MS"
+	childDeadlineEnv = "SALAAM_STATION_FILES_DEADLINE_IN"
+)
+
 func request(t *testing.T, value any) map[string]any {
 	t.Helper()
 	if m, ok := value.(map[string]any); ok {
@@ -36,12 +59,20 @@ func request(t *testing.T, value any) map[string]any {
 			}
 		}
 	}
+	inChild := false
+	if m, ok := value.(map[string]any); ok && m["deadline_ms"] == childDeadline {
+		m["deadline_ms"], inChild = 0, true
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestStationFilesChild$")
-	cmd.Env = []string{"SALAAM_STATION_FILES_CHILD=1"}
+	// A race-built child otherwise sleeps a second at exit (GORACE atexit_sleep_ms).
+	cmd.Env = []string{"SALAAM_STATION_FILES_CHILD=1", "GORACE=atexit_sleep_ms=0"}
+	if inChild {
+		cmd.Env = append(cmd.Env, childDeadlineEnv+"=4500ms")
+	}
 	cmd.Stdin = bytes.NewReader(data)
 	var output bytes.Buffer
 	cmd.Stdout = &output
@@ -63,7 +94,7 @@ func inspect(t *testing.T, root string) map[string]any {
 }
 func patch(t *testing.T, root, tree, path string, before, after *string, id string) map[string]any {
 	t.Helper()
-	return request(t, map[string]any{"version": 1, "action": "patch", "root": root, "expected_tree": tree, "path": path, "expected_hash": before, "content": after, "request_id": strings.Repeat(id, 64), "deadline_ms": time.Now().Add(4500 * time.Millisecond).UnixMilli()})
+	return request(t, map[string]any{"version": 1, "action": "patch", "root": root, "expected_tree": tree, "path": path, "expected_hash": before, "content": after, "request_id": strings.Repeat(id, 64), "deadline_ms": childDeadline})
 }
 
 // Read-only snapshots are intentionally immutable during the test. Restore only
