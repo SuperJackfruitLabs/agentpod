@@ -48,6 +48,10 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   later claim voided the earlier one's receipt, and the session ended on "Salaam authority changed
   while renewal was in flight". The hub now renews each session one renewal at a time, the second
   starting from the first's saved lease; a revocation or stop between them still fails it.
+- The node's MCP proxy no longer truncates a reply from an upstream that answers before reading the
+  request. Writing the reply's headers made the proxy's server discard the rest of the request body
+  while it was still being forwarded; the short body failed the upstream write, the connection was
+  closed mid-reply, and the harness got a cut-off response. The proxy now forwards full duplex.
 
 ## v0.1.144 — 2026-12-15
 

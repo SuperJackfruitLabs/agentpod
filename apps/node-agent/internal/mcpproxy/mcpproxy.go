@@ -433,6 +433,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return sanitizeManagedResponse(response, credentialPatterns(token, want))
 		}
 	}
+	// An upstream may answer before it has read the request. Without full duplex, writing the
+	// response headers makes net/http discard the unread request body while the transport is
+	// still forwarding it; the short body fails the upstream write and the transport closes the
+	// connection mid-response, so the caller gets a truncated reply. A writer that cannot go full
+	// duplex returns an error and stays as it was, which is no worse than before; it is dropped.
+	_ = http.NewResponseController(w).EnableFullDuplex()
 	rp.ServeHTTP(w, r)
 }
 
