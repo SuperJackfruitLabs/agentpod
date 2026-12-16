@@ -220,6 +220,25 @@ jobs:
           bun run typecheck
           bun test tests/unit/typecheck-baseline.test.ts
 
+      # Commits without waiting for the disk. The forge runner's service database flushes slowly
+      # under the jobs it shares the host with: a test that commits a few hundred times took 5 s
+      # there and 0.1 s on GitHub, so the hub job lost whichever long database test crossed bun's
+      # five-second limit, and that test's leftover writes then failed the tests after it. This
+      # database is the job's own and thrown away with it, so losing it in a crash costs nothing.
+      # (fsync, synchronous_commit and full_page_writes all apply on reload.)
+      - name: Stop the throwaway test database waiting on disk flushes
+        working-directory: apps/hub
+        run: |
+          bun -e '
+            const { rawSql } = await import("./src/db/drizzle");
+            for (const setting of ["fsync", "synchronous_commit", "full_page_writes"])
+              await rawSql.unsafe(`ALTER SYSTEM SET ${setting} = off`);
+            await rawSql`SELECT pg_reload_conf()`;
+            await rawSql.end();
+          '
+        env:
+          NODE_ENV: test
+
       # Migrate before the suite, not inside it.
       #
       # Integration suites call `ensurePgMigrations()` in `beforeAll`, which is
