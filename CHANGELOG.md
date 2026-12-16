@@ -41,6 +41,14 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   its own plan line (`protect superbench/checkpoints/** on <repo>`), created first on apply like the
   card rule; a repository with both rules plans none.
 
+### Fixed
+
+- A Salaam session no longer ends when two renewals of its lease overlap. Its authority tick and a
+  node reconnect (or a turn's own renewal) could renew at once; each claimed a lease sequence, the
+  later claim voided the earlier one's receipt, and the session ended on "Salaam authority changed
+  while renewal was in flight". The hub now renews each session one renewal at a time, the second
+  starting from the first's saved lease; a revocation or stop between them still fails it.
+
 ## v0.1.144 — 2026-12-15
 
 ### Fixed

@@ -1,6 +1,7 @@
 /** Checked: fresh identity, generation and pending-stop fences in the real test database. */
-import { beforeAll, afterAll, beforeEach, expect, test } from "bun:test";
+import { beforeAll, afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "../../src/db/drizzle";
 import { tenants } from "../../src/db/schema/tenants";
 import { nodes } from "../../src/db/schema/nodes";
@@ -12,10 +13,12 @@ import {
 import { bridgeDispatches } from "../../src/db/schema/bridge";
 import {
   makeSalaamExecution,
+  renewSalaamExecution,
   validateSalaamAuthority,
   salaamStationStopped,
   SalaamAuthorityDenied,
 } from "../../src/services/salaam/authority";
+import * as broker from "../../src/services/broker/broker";
 import { fakePlane } from "../helpers/fake-plane";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
 
@@ -311,4 +314,50 @@ test("a replacement card run on another station cannot bypass an unconfirmed pri
     .from(acpSessions)
     .where(eq(acpSessions.id, old.binding.hub_session_id));
   expect(saved!.executionAuthority!.state).toBe("revocation_pending");
+});
+
+// A node reconnect renewed a session while its authority tick renewed it too: each claimed a lease
+// sequence, the later claim voided the earlier one's receipt, and the session ended on "Salaam
+// authority changed while renewal was in flight". One renewal at a time, both land.
+test("two renewals of one session at once both land, one lease sequence after the other", async () => {
+  const execution = await makeSalaamExecution(stationId, owner, "acps_" + hex());
+  const id = execution.binding.hub_session_id;
+  const admitted = { ...execution, sessionId: crypto.randomUUID(), admissionId: crypto.randomUUID() };
+  await db.insert(acpSessions).values({
+    id, tenantId, stationId, userId: owner, mode: "ask", status: "idle",
+    executionAuthority: admitted, createdAt: new Date(), lastEventAt: new Date(),
+  });
+  const sequences: number[] = [];
+  let inFlight = 0;
+  let overlapped = false;
+  const mock = spyOn(broker, "request").mockImplementation(async (_node, verb, params) => {
+    if (verb !== "salaam.renew") throw Error("unexpected " + verb);
+    const body = z.object({ binding: z.unknown(), lease_sequence: z.number() }).parse(params);
+    inFlight++;
+    overlapped ||= inFlight > 1;
+    sequences.push(body.lease_sequence);
+    // Long enough for the other renewal to claim its own sequence, were it not queued.
+    await new Promise((r) => setTimeout(r, 50));
+    inFlight--;
+    return {
+      ok: true,
+      data: {
+        admission_id: admitted.admissionId, session_id: admitted.sessionId, binding: body.binding,
+        binding_digest: "d".repeat(64), lease_sequence: body.lease_sequence, expires_at: Date.now() + 60_000,
+        authorized: true, revoked: false, owned_execution_stopped: false, unresolved_operations: [],
+        active_attempts: [], interrupted_attempts: [],
+      },
+    };
+  });
+  try {
+    const [a, b] = await Promise.all([renewSalaamExecution(id, owner), renewSalaamExecution(id, owner)]);
+    expect([a?.leaseSequence, b?.leaseSequence]).toEqual([1, 2]);
+    expect(sequences).toEqual([1, 2]);
+    expect(overlapped).toBe(false);
+    const [row] = await db.select().from(acpSessions).where(eq(acpSessions.id, id));
+    expect(row?.executionAuthority?.leaseSequence).toBe(2);
+    expect(row?.executionAuthority?.receipt?.lease_sequence).toBe(2);
+  } finally {
+    mock.mockRestore();
+  }
 });

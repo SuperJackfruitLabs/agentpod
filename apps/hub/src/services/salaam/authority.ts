@@ -259,7 +259,36 @@ export async function admitSalaamExecution(
   return next;
 }
 
-export async function renewSalaamExecution(
+/** The renewal of each session id still in flight in this hub, for `renewSalaamExecution` to queue behind. */
+const renewals = new Map<string, Promise<unknown>>();
+
+/**
+ * Renew a session's execution lease, one renewal per session at a time. Each renewal claims the
+ * next lease sequence and saves its receipt only if that sequence still stands, so two renewals of
+ * one session that overlap (its authority tick and a node reconnect, say) used to fail one another
+ * with "authority changed while renewal was in flight", and the session ended. Queued, the second
+ * starts from the first's saved lease; a revocation or stop between them still fails it.
+ */
+export function renewSalaamExecution(
+  id: string,
+  userId: string,
+): Promise<StoredSalaamExecution | null> {
+  const run = (renewals.get(id) ?? Promise.resolve()).then(
+    () => renewSalaamExecutionNow(id, userId),
+    () => renewSalaamExecutionNow(id, userId),
+  );
+  const settled: Promise<void> = run.then(
+    () => forget(),
+    () => forget(),
+  );
+  function forget(): void {
+    if (renewals.get(id) === settled) renewals.delete(id);
+  }
+  renewals.set(id, settled);
+  return run;
+}
+
+async function renewSalaamExecutionNow(
   id: string,
   userId: string,
 ): Promise<StoredSalaamExecution | null> {
