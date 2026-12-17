@@ -18,7 +18,6 @@ import { tenants } from "../../src/db/schema/tenants";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
 import { AUTO_SYNC_ACTOR, autoForgeSync, forgeSyncSettings, type AutoForgeSyncDeps } from "../../src/services/forge-sync";
 
-
 const TOKEN = "admin-token-not-a-secret-auto";
 const CFG = { baseUrl: "https://forge.example.test", adminToken: TOKEN };
 const SETTINGS = forgeSyncSettings({ FORGE_SYNC_ORG: "acme", FORGE_SYNC_SHARED_IDENTITY: "suite-bot", FORGE_SYNC_PROTECTED: "boss" });
@@ -192,6 +191,14 @@ describe("autoForgeSync: what it applies", () => {
     expect(out).toMatchObject({ applied: true, reason: "applied" });
     expect(mutations()).toEqual(["DELETE /teams/3/repos/acme/b"]);
     expect((await auditRows()).map((r) => (r.paramsSummary as { action?: string }).action)).toEqual(["remove repo acme/b from agents-read"]);
+  });
+
+  test("a protections-only plan (a repo in agents lost its card/** rule) is applied and audited", async () => {
+    rules["acme/a"] = ["superbench/checkpoints/**"];
+    const out = await autoForgeSync(deps());
+    expect(out).toMatchObject({ applied: true, reason: "applied", changes: ["protect card/** on acme/a"] });
+    expect(mutations()).toEqual(["POST /repos/acme/a/branch_protections"]);
+    expect((await auditRows()).map((r) => [r.userId, (r.paramsSummary as { action?: string }).action])).toEqual([[AUTO_SYNC_ACTOR, "protect card/** on acme/a"]]);
   });
 
   test("a principal with grants but no forge account (unmapped) does not hold the plan; it is reported and logged", async () => {

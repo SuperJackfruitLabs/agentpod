@@ -64,6 +64,13 @@ function newlyExposed(plan: SyncPlan): SyncPlan["secretsReadableByPRs"] {
   return plan.secretsReadableByPRs.filter((s) => added.has(s.repo.toLowerCase()));
 }
 
+/** Bounded and stripped of control characters and the admin token: safe to log. */
+export function redactedReason(e: unknown, token: string): string {
+  const raw = e instanceof Error ? e.message : String(e);
+  const clean = (token ? raw.split(token).join("***") : raw).replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+  return clean.length > 200 ? `${clean.slice(0, 200)}…` : clean;
+}
+
 /** Is the automatic sync switched on? Only the exact value "1" (surrounding blanks ignored) is. */
 export const autoForgeSyncEnabled = (vars: Record<string, string | undefined>): boolean => vars.FORGE_SYNC_AUTO?.trim() === "1";
 
@@ -113,7 +120,7 @@ export async function autoForgeSync(deps: AutoForgeSyncDeps): Promise<AutoForgeS
       log.warn("forge sync stopped at a refused change", { hash, failed: e.failed, status: e.status });
       return { applied: false, reason: "apply-failed", hash, changes: e.applied, ...seen };
     }
-    log.error("forge sync apply failed unexpectedly", { hash });
+    log.error("forge sync apply failed unexpectedly", { hash, reason: redactedReason(e, forge.adminToken) });
     return { applied: false, reason: "apply-failed", hash, changes: [], ...seen };
   }
 }
