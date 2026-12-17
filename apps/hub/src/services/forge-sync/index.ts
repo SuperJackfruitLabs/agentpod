@@ -7,3 +7,8 @@ export type { ForgeState, SyncPlan } from "./plan";
 export { readForgeRepos, readForgeState } from "./read";
 export { applyForgeSync, ForgeSyncApplyError } from "./apply";
 export { canonicalPlanJson, planHash } from "./hash";
+export { forgeSyncSettings } from "./settings";
+export type { ForgeSyncSettings } from "./settings";
+export { computeForgeSyncPlan } from "./compute";
+export type { ComputedPlan, ForgeSyncSources } from "./compute";
+export { forgeSyncAuditor } from "./audit";

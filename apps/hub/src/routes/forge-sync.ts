@@ -24,34 +24,21 @@ import { z } from "zod";
 import { db } from "../db/drizzle";
 import { isHubOperator } from "../auth/workspace-authority";
 import type { AuthUser } from "../auth/middleware";
-import { recordAudit } from "../services/audit";
 import type { FetchLike, ForgeConfig } from "../services/forge";
 import {
   applyForgeSync,
+  computeForgeSyncPlan,
+  forgeSyncAuditor,
   ForgeSyncApplyError,
-  planForgeSync,
-  planHash,
-  readForgeState,
-  type SyncPlan,
+  type ComputedPlan,
+  type ForgeSyncSettings,
 } from "../services/forge-sync";
 import type { OrgPlaneClient } from "../auth/org-plane/client";
 import { createLogger } from "../utils/logger";
 
 const log = createLogger("forge-sync-route");
 
-export interface ForgeSyncSettings {
-  org: string;
-  sharedIdentity: string;
-  protectedAccounts: string[];
-}
-
-/** The settings from an environment map, or null when any is missing. */
-export function forgeSyncSettings(vars: Record<string, string | undefined>): ForgeSyncSettings | null {
-  const org = vars.FORGE_SYNC_ORG?.trim();
-  const sharedIdentity = vars.FORGE_SYNC_SHARED_IDENTITY?.trim();
-  const protectedAccounts = (vars.FORGE_SYNC_PROTECTED ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  return org && sharedIdentity && protectedAccounts.length > 0 ? { org, sharedIdentity, protectedAccounts } : null;
-}
+export { forgeSyncSettings, type ForgeSyncSettings } from "../services/forge-sync";
 
 export interface ForgeSyncDeps {
   forge: ForgeConfig | null;
@@ -91,38 +78,9 @@ export function createForgeSyncRoutes(deps: ForgeSyncDeps) {
     return { user, forge: deps.forge, settings: deps.settings };
   }
 
-  /** The plan for now, or null when either source could not be read. */
-  async function computePlan(
-    forge: ForgeConfig,
-    s: ForgeSyncSettings,
-  ): Promise<{ plan: SyncPlan; hash: string } | "unreadable" | "no-principals"> {
-    try {
-      const plane = deps.plane();
-      const now = deps.now?.() ?? new Date();
-      const ids = (await plane.listPrincipals("agent")).map((p) => p.id);
-      const grants = ids.length
-        ? await plane.accessGrants(ids)
-        : { policyVersion: null, generatedAt: now.toISOString(), principals: [] };
-      const state = await readForgeState(forge, s.org, deps.fetchImpl);
-      // An empty answer from the plane is indistinguishable from a plane that lost its agents:
-      // never read it as "remove everyone" while the derived teams still have members.
-      if (grants.principals.length === 0 && state.teams.some((t) => ["agents", "agents-read"].includes(t.name.toLowerCase()) && t.members.length > 0)) {
-        return "no-principals";
-      }
-      const plan = planForgeSync(grants, state, {
-        system: "forge",
-        sharedIdentity: s.sharedIdentity,
-        protectedAccounts: s.protectedAccounts,
-        now,
-      });
-      return { plan, hash: planHash(plan) };
-    } catch (e) {
-      // The message names a call and a status, never a body; the token is only ever in a header.
-      log.warn("forge sync could not read its sources", { reason: e instanceof Error ? e.message : "unknown" });
-      return "unreadable";
-    }
-  }
-
+  /** The plan for now, or why it could not be made (the same reads the automatic sync refuses). */
+  const computePlan = (forge: ForgeConfig, settings: ForgeSyncSettings): Promise<ComputedPlan> =>
+    computeForgeSyncPlan({ forge, settings, plane: deps.plane, fetchImpl: deps.fetchImpl, now: deps.now });
 
   return new Hono()
     .get("/forge/sync", async (c) => {
@@ -148,21 +106,7 @@ export function createForgeSyncRoutes(deps: ForgeSyncDeps) {
       if (current.hash !== body.data.confirm) return fail(c, 409, "plan-changed", { hash: current.hash });
       if (current.plan.conflicts.length) return fail(c, 409, "conflicts", { conflicts: current.plan.conflicts });
 
-      const audit = async (change: string, outcome: "ok" | "error") => {
-        try {
-          const h = await recordAudit(db, {
-            tenantId: a.user.tenantId,
-            userId: a.user.id,
-            nodeId: "hub",
-            stationKey: "forge-sync",
-            verb: "forge.sync.change",
-            params: { actor: a.user.id, system: "forge-sync", action: change },
-          });
-          await h.done(outcome);
-        } catch {
-          log.error("forge sync audit row could not be written", { outcome });
-        }
-      };
+      const audit = forgeSyncAuditor(db, { tenantId: a.user.tenantId, actor: a.user.id });
       try {
         const { applied } = await applyForgeSync(a.forge, current.plan, {
           org: a.settings.org,
