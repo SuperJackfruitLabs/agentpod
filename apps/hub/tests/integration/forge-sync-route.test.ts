@@ -18,6 +18,7 @@ import { stationAudit } from "../../src/db/schema/audit";
 import { BOOTSTRAP_TENANT_ID } from "../../src/db/schema/tenants";
 import type { AuthUser } from "../../src/auth/middleware";
 import { createForgeSyncRoutes, forgeSyncSettings } from "../../src/routes/forge-sync";
+import { PRINCIPAL_LIST_CAP } from "../../src/auth/org-plane/client";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
 import { createTestUser, deleteTestUser } from "../helpers/database";
 
@@ -234,6 +235,18 @@ describe("GET /api/forge/sync", () => {
     const p = await post(a, { confirm: "a".repeat(64) });
     expect(p.status).toBe(503);
     expect(await errorOf(p)).toBe("forge-sync-no-principals");
+    expect(mutations()).toEqual([]);
+  });
+
+  test("a principal list at the plane's read cap is refused as possibly truncated (GET and POST), nothing applied", async () => {
+    const ids = Array.from({ length: PRINCIPAL_LIST_CAP }, (_, i) => `prn_cap${i}`);
+    const a = app({ plane: planeStub(ids) });
+    const g = await a.request("/api/forge/sync");
+    expect(g.status).toBe(503);
+    expect(await errorOf(g)).toBe("forge-sync-truncated");
+    const p = await post(a, { confirm: "a".repeat(64) });
+    expect(p.status).toBe(503);
+    expect(await errorOf(p)).toBe("forge-sync-truncated");
     expect(mutations()).toEqual([]);
   });
 

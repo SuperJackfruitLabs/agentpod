@@ -15,6 +15,7 @@ import type { AccessGrants } from "../../src/auth/org-plane/access-grants";
 import { db } from "../../src/db/drizzle";
 import { stationAudit } from "../../src/db/schema/audit";
 import { tenants } from "../../src/db/schema/tenants";
+import { PRINCIPAL_LIST_CAP } from "../../src/auth/org-plane/client";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
 import { AUTO_SYNC_ACTOR, autoForgeSync, forgeSyncSettings, type AutoForgeSyncDeps } from "../../src/services/forge-sync";
 
@@ -293,6 +294,26 @@ describe("autoForgeSync: what it leaves for the operator", () => {
     const out = await autoForgeSync(deps({ plane: planeOf(grantsOf(), []) }));
     expect(out).toEqual({ applied: false, reason: "read-failed", hash: null });
     expect(mutations()).toEqual([]);
+  });
+
+  test("a principal list at the plane's read cap may be truncated: read-failed, nobody removed", async () => {
+    // 500 agents, every one still granted acme/a; the forge's agents-read also holds a 501st member
+    // the capped list left out. Reading the list as complete would remove that member.
+    const many: AccessGrants["principals"] = Array.from({ length: PRINCIPAL_LIST_CAP }, (_, i) => ({
+      principal: `prn_m${i}`,
+      status: "active" as const,
+      accounts: { forge: `coder-m${i}` },
+      grants: [{ system: "forge", resource: "acme/a", verbs: ["read" as const], expiresAt: null, source: "t" }],
+    }));
+    const plane = planeOf({ policyVersion: 1, generatedAt: NOW.toISOString(), principals: many }, many.map((p) => p.principal));
+    const read = teams[2];
+    if (!read) throw new Error("no agents-read");
+    read.members.push(...many.map((p) => p.accounts.forge ?? ""), "coder-left-out");
+    const out = await autoForgeSync(deps({ plane }));
+    expect(out).toEqual({ applied: false, reason: "read-failed", hash: null });
+    expect(mutations()).toEqual([]);
+    expect(await auditRows()).toEqual([]);
+    expect(logged.join("\n")).toContain("truncated");
   });
 
   test("no workspace to audit under: nothing applied", async () => {

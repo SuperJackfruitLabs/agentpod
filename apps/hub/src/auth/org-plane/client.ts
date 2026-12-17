@@ -62,6 +62,12 @@ export interface PlaneToken {
   expiresIn: number;
 }
 
+/**
+ * The most principals the plane's `GET /api/principals` answers (it caps the list; the hub reads it
+ * unpaged). A list of this length may be truncated.
+ */
+export const PRINCIPAL_LIST_CAP = 500;
+
 export interface OrgPlaneClient {
   /** Contract §3.4. `audience` is a string or an array of resources. */
   agentToken(principal: string, audience: string | string[]): Promise<PlaneToken>;
@@ -78,6 +84,10 @@ export interface OrgPlaneClient {
   identitiesOf(id: string, system: string): Promise<PlaneLinkedIdentity[] | null>;
   /** Null when the plane knows no such principal (404). */
   getPrincipal(id: string): Promise<PlanePrincipal | null>;
+  /**
+   * One unpaged read: the plane answers at most PRINCIPAL_LIST_CAP rows, so a list that long may be
+   * truncated. A caller that acts on who is missing must refuse it.
+   */
   listPrincipals(kind: PlaneKind): Promise<PlanePrincipal[]>;
   /**
    * What the plane says these principals may do in outside systems (`GET /api/access/grants`, scope

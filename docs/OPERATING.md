@@ -2672,7 +2672,9 @@ The sync (`GET /api/forge/sync`, `fleet forge sync`) answers 503 `forge-sync-not
 set. A check changes nothing. To apply, `fleet forge sync --apply --confirm <hash>` sends
 `POST /api/forge/sync` with `{"confirm": "<hash>"}`, which applies exactly the plan that hash names
 (409 `plan-changed` if the forge or the grants moved since, 409 `conflicts` while a protected account
-sits in a derived team), audited change by change. Each legacy team (outside `Owners`, `agents`,
+sits in a derived team), audited change by change. Both the check and the apply answer 503
+`forge-sync-truncated` when the plane lists 500 agents or more, the most its list returns: the list
+may be truncated, and planning from it would remove the agents left out. Each legacy team (outside `Owners`, `agents`,
 `agents-read` and `agents-closed`) holding agents is listed with its permission and repositories:
 agents are removed from it, or a team of agents only is deleted. A team with no agent in it is left alone.
 
@@ -2695,7 +2697,8 @@ What it never applies, leaving the whole plan for `fleet forge sync --apply --co
   confirm; the automatic sync logs them once per plan instead. A repository already in `agents`
   does not hold a plan (its secrets were already readable);
 - anything when the forge or the organization plane cannot be read, when the plane lists no agents
-  while `agents` or `agents-read` has members, or while the hub's home workspace is not yet known
+  while `agents` or `agents-read` has members, when the plane's list of agents reaches its read limit
+  (500: the list may be truncated, and an agent left out would be removed), or while the hub's home workspace is not yet known
   (nothing could be audited).
 
 A plan held back is logged once per plan hash. Principals with forge grants but no forge account get

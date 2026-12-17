@@ -53,6 +53,8 @@ const ConfirmBody = z.object({ confirm: z.string().regex(/^[0-9a-f]{64}$/) }).st
 const MESSAGES: Record<string, string> = {
   "forge-sync-not-configured": "Forge sync is not configured on this hub.",
   "forge-sync-unreadable": "The forge or the organization plane could not be read; nothing was applied.",
+  "forge-sync-truncated":
+    "The organization plane's principal list reached its read limit and may be truncated; refusing to plan from it.",
   "forge-sync-no-principals":
     "The organization plane lists no agents with grants while the derived teams have members; refusing to plan their removal.",
   "plan-changed": "The plan changed since it was checked; run the check again.",
@@ -62,8 +64,8 @@ const MESSAGES: Record<string, string> = {
 const fail = (c: Context, status: 409 | 502 | 503, code: string, extra: Record<string, unknown> = {}) =>
   c.json({ error: code, message: MESSAGES[code] ?? code, ...extra }, status);
 
-const refusal = (c: Context, r: "unreadable" | "no-principals") =>
-  r === "no-principals" ? fail(c, 503, "forge-sync-no-principals") : fail(c, 503, "forge-sync-unreadable");
+const refusal = (c: Context, r: "unreadable" | "no-principals" | "truncated") =>
+  fail(c, 503, r === "no-principals" ? "forge-sync-no-principals" : r === "truncated" ? "forge-sync-truncated" : "forge-sync-unreadable");
 
 export function createForgeSyncRoutes(deps: ForgeSyncDeps) {
   async function authorise(

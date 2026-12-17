@@ -20,6 +20,9 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   secrets newly added to `agents` (readable by agents' pull requests) is never applied this way:
   it waits for `fleet forge sync --apply --confirm`, which behaves as before. Changes are audited as
   `system:forge-sync-auto` (`docs/OPERATING.md` §12b).
+- `GET` and `POST /api/forge/sync` (and the automatic sync) refuse with 503 `forge-sync-truncated` when
+  the organization plane lists 500 agents or more, the most its list returns: planning from a
+  truncated list would remove the agents it left out.
 - The node tells SuperBench which agent a bench and its lease are for. A bench stage's registry
   profile may name its agent principal (`principal_id`, a `prn_`), and the node advertises
   `bench.registry.principal` so the hub knows it may write one. When benchd's remote status lists

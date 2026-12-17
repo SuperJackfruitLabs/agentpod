@@ -11,8 +11,9 @@
  * team holding an agent, a protected account inside a derived team, or a repository with Actions
  * secrets that the plan would add to `agents` (where agents' pull request workflows could read them)
  * holds the whole plan for the operator (`fleet forge sync --apply --confirm <hash>`, which shows
- * that warning before the operator confirms). A source that cannot be read, an empty principal list while the
- * derived teams have members, or no known workspace to audit under, applies nothing. Each change is
+ * that warning before the operator confirms). A source that cannot be read, a principal list at the
+ * plane's read cap (it may be truncated), an empty principal list while the derived teams have
+ * members, or no known workspace to audit under, applies nothing. Each change is
  * audited as `system:forge-sync-auto`, in the hub's home workspace, as the operator's apply audits
  * it.
  */
