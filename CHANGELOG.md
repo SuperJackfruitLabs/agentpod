@@ -12,6 +12,13 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ### Added
 
+- The hub can apply the forge's derived teams by itself. With `FORGE_SYNC_AUTO=1` (off by default),
+  every reconcile sweep applies the forge sync plan without `--confirm` when its changes are all to
+  `agents`, `agents-read` or `agents-closed` (and their `card/**` and `superbench/checkpoints/**`
+  protections), before the per-agent token pass, so an approved or expired access grant reaches the
+  forge within one sweep. A plan with a legacy-team action or a conflict is never applied this way:
+  it waits for `fleet forge sync --apply --confirm`, which behaves as before. Changes are audited as
+  `system:forge-sync-auto` (`docs/OPERATING.md` §12b).
 - The node tells SuperBench which agent a bench and its lease are for. A bench stage's registry
   profile may name its agent principal (`principal_id`, a `prn_`), and the node advertises
   `bench.registry.principal` so the hub knows it may write one. When benchd's remote status lists

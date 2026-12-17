@@ -2656,14 +2656,15 @@ checks the file at start and before each deliver, policy and status.
 
 ### 12b. The forge fence and per-agent node-broker tokens
 
-Beside `FORGE_URL` and `FORGE_ADMIN_TOKEN`, four hub settings turn on the forge sync and the
-per-agent tokens. Both read the organization plane's access grants.
+Beside `FORGE_URL` and `FORGE_ADMIN_TOKEN`, five hub settings turn on the forge sync, its automatic
+apply and the per-agent tokens. Both read the organization plane's access grants.
 
 | Setting | What it does |
 |---|---|
 | `FORGE_SYNC_ORG` | The forge organization whose repositories the grants expand over and whose teams the sync plans. Needed by both features. |
 | `FORGE_SYNC_SHARED_IDENTITY` | The shared forge account (the suite's bot) the sync puts in `agents`, in `agents-read` and in `agents-closed`, each while that team has repositories. |
 | `FORGE_SYNC_PROTECTED` | Comma-separated forge accounts the sync never adds, removes or deletes (the operator, `renovate-bot`, other humans and bots). One found inside a derived team is a conflict, and apply is refused until it is moved by hand. |
+| `FORGE_SYNC_AUTO` | Exactly `1`: each reconcile sweep applies the derived teams' plan without a `--confirm`, unless it holds a legacy-team action or a conflict (below). Anything else, or unset (the default), turns it off. |
 | `FORGE_PRINCIPAL_GRANTS` | Exactly `1`: each reconcile sweep also keeps one minted token per agent on its node's registered broker. Anything else turns it off. |
 
 The sync (`GET /api/forge/sync`, `fleet forge sync`) answers 503 `forge-sync-not-configured` until
@@ -2674,6 +2675,28 @@ set. A check changes nothing. To apply, `fleet forge sync --apply --confirm <has
 sits in a derived team), audited change by change. Each legacy team (outside `Owners`, `agents`,
 `agents-read` and `agents-closed`) holding agents is listed with its permission and repositories:
 agents are removed from it, or a team of agents only is deleted. A team with no agent in it is left alone.
+
+**Applying the derived teams automatically.** With `FORGE_SYNC_AUTO=1` and the three `FORGE_SYNC_*`
+settings, every reconcile sweep (every 5 minutes; not a node's reconnect) first plans the sync as
+`fleet forge sync` does and applies the plan by itself when every change in it is to `agents`,
+`agents-read` or `agents-closed`, or a `card/**` or `superbench/checkpoints/**` protection on a
+repository in `agents`. So an access grant approved in the organization plane reaches the forge fence
+within one sweep, and an expired grant's repository leaves it, before the same sweep mints the
+agents' per-agent tokens. Each change is audited like the operator's apply, as
+`system:forge-sync-auto`, in the hub's home workspace.
+
+What it never applies, leaving the whole plan for `fleet forge sync --apply --confirm <hash>`:
+
+- a plan with any legacy-team action (an agent to take out of a team outside the derived ones, or a
+  team of agents to delete);
+- a plan with a conflict (a protected account inside a derived team);
+- anything when the forge or the organization plane cannot be read, when the plane lists no agents
+  while `agents` or `agents-read` has members, or while the hub's home workspace is not yet known
+  (nothing could be audited).
+
+A plan held back is logged once per plan hash. A forge refusal stops the run at that change, audited
+as an error, and the next sweep tries again. Before turning it on, run `fleet forge sync` once and
+check it shows no legacy actions and no conflicts.
 
 **Closed repositories stay visible to the shared identity.** A repository with the topic
 `agents-closed` is left out of `agents-read` (an `owner/*` grant never reaches it), but SuperToolkit's

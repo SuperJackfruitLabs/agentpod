@@ -37,6 +37,10 @@
  * (`<action>:<code>`). At the third it writes one `forge.api.reconcile.failing` audit row; the grant
  * stays in `repeatedFailures` until it stops failing. Audit, not a page.
  *
+ * FORGE SYNC (full sweeps only, `FORGE_SYNC_AUTO=1`): before anything else, the derived forge
+ * teams are brought to what the access grants want (`autoForgeSync`); a plan with a legacy-team action
+ * or a conflict is left for the operator.
+ *
  * Scheduling: every 5 minutes (unref'd, never overlapping) and on `connectionManager.onNodeOnline`
  * for that node's grants, the same way `configureGitAuthorSync` hooks reconnects.
  */
@@ -52,6 +56,7 @@ import { recordAudit } from "../audit";
 import { connectionManager } from "../broker";
 import * as broker from "../broker";
 import type { ForgeConfig } from "../forge";
+import { autoForgeSync, type AutoForgeSyncDeps, type AutoForgeSyncResult } from "../forge-sync";
 import { hasTarget } from "./grant-common";
 import { reconcilePrincipalGrants, type PrincipalGrantSource, type PrincipalGrantsReport } from "./principal-grants";
 import { getProvider } from "./providers";
@@ -97,6 +102,12 @@ export interface ReconcileDeps extends ForgeApiDeps {
    * them to what the access grants want. Null/absent: node-broker grants are not created or changed.
    */
   principalGrants?: PrincipalGrantSource | null;
+  /**
+   * The automatic forge sync (`FORGE_SYNC_AUTO=1`): when set, each full sweep first applies the
+   * derived teams' plan, before the per-principal pass, so a token is minted against the fence it
+   * needs. It decides for itself whether it is on. Not run on a single node's reconnect.
+   */
+  forgeSync?: Omit<AutoForgeSyncDeps, "db" | "now"> | null;
 }
 
 export type ReconcileAction = "revoke" | "revoke-stray" | "undo-rotation" | "verify" | "deliver" | "policy";
@@ -115,6 +126,8 @@ export interface ReconcileReport {
   repeatedFailures: string[];
   /** The per-principal pre-pass, when it ran. */
   principalGrants?: PrincipalGrantsReport;
+  /** The automatic forge sync, when it ran (full sweeps only). */
+  forgeSync?: AutoForgeSyncResult;
 }
 
 type Step = { action: ReconcileAction; needsNode: boolean };
@@ -204,6 +217,14 @@ export async function runForgeApiReconcile(deps: ReconcileDeps): Promise<Reconci
   const failures = deps.failures ?? defaultFailures;
   const isOnline = deps.isNodeOnline ?? ((id: string) => connectionManager.isOnline(id));
   const report: ReconcileReport = { scanned: 0, actions: [], skipped: [], errors: [], orphans: [], awaitingCredential: [], orphanScanUnsupported: [], repeatedFailures: [] };
+  if (deps.forgeSync && !deps.nodeId) {
+    try {
+      report.forgeSync = await autoForgeSync({ ...deps.forgeSync, db: deps.db, now: deps.now });
+    } catch (err) {
+      // It catches its own read and apply failures; only an unexpected fault lands here. The rest goes on.
+      log.warn("forge sync before the sweep failed", { error: untrusted(err instanceof Error ? err.message : String(err)) });
+    }
+  }
   if (deps.principalGrants) {
     try {
       report.principalGrants = await reconcilePrincipalGrants({ ...deps, isNodeOnline: isOnline }, deps.principalGrants);

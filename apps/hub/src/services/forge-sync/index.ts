@@ -12,3 +12,5 @@ export type { ForgeSyncSettings } from "./settings";
 export { computeForgeSyncPlan } from "./compute";
 export type { ComputedPlan, ForgeSyncSources } from "./compute";
 export { forgeSyncAuditor } from "./audit";
+export { AUTO_SYNC_ACTOR, autoForgeSync, autoForgeSyncEnabled } from "./auto";
+export type { AutoForgeSyncDeps, AutoForgeSyncReason, AutoForgeSyncResult } from "./auto";

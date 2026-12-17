@@ -65,6 +65,8 @@ import { stationMatrixCredentialRoutesFor } from './routes/station-matrix-creden
 import { createStationGitIdentityRoutes } from './routes/station-git-identity.ts';
 import { createStationForgeApiRoutes } from './routes/station-forge-api.ts';
 import { createForgeSyncRoutes, forgeSyncSettings } from './routes/forge-sync.ts';
+import { existingTenantForOrg } from './auth/org-plane/tenant.ts';
+import { hubHomeOrg } from './auth/org-plane/hub-home-org.ts';
 import { orgPlaneClient } from './auth/org-plane/client.ts';
 import { createAgentApprovalRuleRoutes } from './routes/agent-approval-rules.ts';
 import { createMcpProxyRoutes } from './routes/mcp-proxy.ts';
@@ -194,10 +196,24 @@ configureGitAuthorSync({ forge: forgeConfig });
 // reports orphan tokens. Only with a configured forge: without one nothing can be minted or revoked.
 // With FORGE_PRINCIPAL_GRANTS=1 (and FORGE_SYNC_ORG) each sweep also keeps one minted token per agent on
 // nodes whose broker is registered as a node broker, from the organization plane's access grants.
+// With FORGE_SYNC_AUTO=1 (and the FORGE_SYNC_* settings) each sweep first applies the derived forge
+// teams' plan, unless it holds a legacy-team action or a conflict: those wait for the operator.
+const forgeSync = forgeSyncSettings(process.env);
 if (forgeConfig) {
   configureForgeApiReconcile({
     ...forgeApiServiceDeps(forgeConfig),
     principalGrants: principalGrantsFromEnv(process.env, forgeConfig, orgPlaneClient),
+    forgeSync: {
+      vars: process.env,
+      forge: forgeConfig,
+      settings: forgeSync,
+      plane: orgPlaneClient,
+      // Audited in the hub's home workspace, as the operator's apply is; unknown means nothing applies.
+      auditTenant: async () => {
+        const org = hubHomeOrg();
+        return org ? existingTenantForOrg(org) : null;
+      },
+    },
   });
 }
 
@@ -359,7 +375,7 @@ const app = new Hono()
    */
   .route('/api', createStationForgeApiRoutes({ forge: forgeConfig }))
   /** The forge fence from the plane's access grants: GET checks, POST applies a confirmed plan. */
-  .route('/api', createForgeSyncRoutes({ forge: forgeConfig, settings: forgeSyncSettings(process.env), plane: orgPlaneClient }))
+  .route('/api', createForgeSyncRoutes({ forge: forgeConfig, settings: forgeSync, plane: orgPlaneClient }))
   .route('/api', createAgentApprovalRuleRoutes())
   .route('/api', nodePostureRoutes)                        // POST /api/nodes/:id/posture/scan
   .route('/public', runtimeCallbackRoutes)                 // POST /public/runtimes/:id/state

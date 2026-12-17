@@ -35,6 +35,7 @@ import {
   runForgeApiReconcile,
   tickForgeApiReconcile,
 } from "../../src/services/forge-api/reconcile";
+import { forgeSyncSettings } from "../../src/services/forge-sync";
 import { ensurePgMigrations } from "../helpers/pg-migrations";
 import { createTestUser } from "../helpers/database";
 import { forgetPrincipals } from "../helpers/principals";
@@ -632,5 +633,51 @@ describe("same-user refusals are not retried by the sweep", () => {
     for (let i = 0; i < 2; i++) await run(h, node);
     expect(h.minted).toEqual([]);
     expect(h.callsOf("forge.api.deliver")).toEqual([]);
+  });
+});
+
+/** A plane that records who asked, then fails, so neither pass changes anything. */
+const recordingPlane = (order: string[], who: string) => () => ({
+  listPrincipals: async (): Promise<never> => {
+    order.push(who);
+    throw new Error("org plane: listing principals failed (HTTP 503).");
+  },
+  accessGrants: async (): Promise<never> => {
+    throw new Error("unreachable");
+  },
+});
+
+/** Both passes wired to recording planes. */
+const wiring = (order: string[]) => ({
+  forgeSync: {
+    vars: { FORGE_SYNC_AUTO: "1" },
+    forge: { baseUrl: FORGE, adminToken: "admin-token-not-a-secret" },
+    settings: forgeSyncSettings({ FORGE_SYNC_ORG: "acme", FORGE_SYNC_SHARED_IDENTITY: "suite-bot", FORGE_SYNC_PROTECTED: "boss" }),
+    plane: recordingPlane(order, "forge-sync"),
+    auditTenant: async () => null,
+  },
+  principalGrants: {
+    instance: FORGE,
+    plane: recordingPlane(order, "principal-grants"),
+    repos: async () => [],
+    ensureAccount: async () => undefined,
+  },
+});
+
+describe("the automatic forge sync runs first, on full sweeps only", () => {
+  test("a full sweep syncs the forge teams before the per-principal pass", async () => {
+    const h = harness();
+    const order: string[] = [];
+    const report = await runForgeApiReconcile({ ...h.deps, isNodeOnline: () => false, failures: createFailureTracker(), ...wiring(order) });
+    expect(order).toEqual(["forge-sync", "principal-grants"]);
+    expect(report.forgeSync).toEqual({ applied: false, reason: "read-failed", hash: null });
+  });
+
+  test("a node's reconnect does not sync the forge", async () => {
+    const h = harness();
+    const order: string[] = [];
+    const report = await run(h, await freshNode(), wiring(order));
+    expect(order).toEqual(["principal-grants"]);
+    expect(report.forgeSync).toBeUndefined();
   });
 });
