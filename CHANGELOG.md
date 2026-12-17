@@ -16,7 +16,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
   every reconcile sweep applies the forge sync plan without `--confirm` when its changes are all to
   `agents`, `agents-read` or `agents-closed` (and their `card/**` and `superbench/checkpoints/**`
   protections), before the per-agent token pass, so an approved or expired access grant reaches the
-  forge within one sweep. A plan with a legacy-team action or a conflict is never applied this way:
+  forge within one sweep. A plan with a legacy-team action, a conflict, or a repository with Actions
+  secrets newly added to `agents` (readable by agents' pull requests) is never applied this way:
   it waits for `fleet forge sync --apply --confirm`, which behaves as before. Changes are audited as
   `system:forge-sync-auto` (`docs/OPERATING.md` §12b).
 - The node tells SuperBench which agent a bench and its lease are for. A bench stage's registry

@@ -30,7 +30,9 @@ type Team = { id: number; name: string; permission: string; includes_all_reposit
 let teams: Team[];
 let calls: string[];
 let failOn: ((method: string, path: string) => number | null) | null;
-const RULES = ["card/**", "superbench/checkpoints/**"];
+/** Branch protection rule names per repository, and Actions secret names per repository. */
+let rules: Record<string, string[]>;
+let secrets: Record<string, string[]>;
 
 /** In step with the grants below: `agents` and `agents-read` hold acme/a for coder-1 and the shared identity. */
 function resetForge() {
@@ -41,6 +43,8 @@ function resetForge() {
   ];
   calls = [];
   failOn = null;
+  rules = { "acme/a": ["card/**", "superbench/checkpoints/**"], "acme/b": ["card/**", "superbench/checkpoints/**"] };
+  secrets = {};
 }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -66,9 +70,17 @@ const fetchImpl = async (input: string, init?: RequestInit): Promise<Response> =
       const t = teamById(m[1]);
       return page(url, m[2] === "members" ? t.members.map((login) => ({ login })) : t.repos.map((full_name) => ({ full_name })));
     }
-    if (/^\/repos\/acme\/[^/]+\/branch_protections$/.test(path)) return json(200, RULES.map((rule_name) => ({ rule_name })));
-    if (path.endsWith("/actions/secrets")) return json(404, {});
+    const bp = path.match(/^\/repos\/(acme\/[^/]+)\/branch_protections$/);
+    if (bp) return json(200, (rules[bp[1] ?? ""] ?? []).map((rule_name) => ({ rule_name })));
+    const sec = path.match(/^\/repos\/(acme\/[^/]+)\/actions\/secrets$/);
+    if (sec) return page(url, (secrets[sec[1] ?? ""] ?? []).map((name) => ({ name })));
     return json(404, {});
+  }
+  const bpCreate = path.match(/^\/repos\/(acme\/[^/]+)\/branch_protections$/);
+  if (method === "POST" && bpCreate) {
+    const b: unknown = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+    if (b !== null && typeof b === "object" && "rule_name" in b && typeof b.rule_name === "string") (rules[bpCreate[1] ?? ""] ??= []).push(b.rule_name);
+    return json(201, b);
   }
   const link = path.match(/^\/teams\/(\d+)\/(members|repos)\/(.+)$/);
   if (link) {
@@ -83,10 +95,11 @@ const fetchImpl = async (input: string, init?: RequestInit): Promise<Response> =
 
 type Grant = AccessGrants["principals"][number]["grants"][number];
 const proposeA: Grant = { system: "forge", resource: "acme/a", verbs: ["propose"], expiresAt: null, source: "t" };
-const grantsOf = (extra: Grant[] = []): AccessGrants => ({
+const readB: Grant = { system: "forge", resource: "acme/b", verbs: ["read"], expiresAt: null, source: "t" };
+const grantsOf = (extra: Grant[] = [], others: AccessGrants["principals"] = []): AccessGrants => ({
   policyVersion: 1,
   generatedAt: NOW.toISOString(),
-  principals: [{ principal: "prn_one", status: "active", accounts: { forge: "coder-1" }, grants: [proposeA, ...extra] }],
+  principals: [{ principal: "prn_one", status: "active", accounts: { forge: "coder-1" }, grants: [proposeA, ...extra] }, ...others],
 });
 type Plane = ReturnType<AutoForgeSyncDeps["plane"]>;
 const planeOf = (g: AccessGrants, ids = ["prn_one"]): (() => Plane) => () => ({
@@ -181,6 +194,21 @@ describe("autoForgeSync: what it applies", () => {
     expect((await auditRows()).map((r) => (r.paramsSummary as { action?: string }).action)).toEqual(["remove repo acme/b from agents-read"]);
   });
 
+  test("a principal with grants but no forge account (unmapped) does not hold the plan; it is reported and logged", async () => {
+    const unmapped = { principal: "prn_nofor", status: "active" as const, accounts: {}, grants: [{ system: "forge", resource: "acme/a", verbs: ["read" as const], expiresAt: null, source: "t" }] };
+    const out = await autoForgeSync(deps({ plane: planeOf(grantsOf([readB], [unmapped]), ["prn_one", "prn_nofor"]) }));
+    expect(out).toMatchObject({ applied: true, reason: "applied", unmapped: ["prn_nofor"], secretsReadableByPRs: [] });
+    expect(mutations()).toEqual(["PUT /teams/3/repos/acme/b"]);
+    expect(logged.join("\n")).toContain("prn_nofor");
+  });
+
+  test("secrets already readable on a repo agents could already propose to do not hold a plan that adds none", async () => {
+    secrets["acme/a"] = ["DEPLOY_KEY"];
+    const out = await autoForgeSync(deps({ plane: planeOf(grantsOf([readB])) }));
+    expect(out).toMatchObject({ applied: true, reason: "applied", secretsReadableByPRs: [{ repo: "acme/a", names: ["DEPLOY_KEY"] }] });
+    expect(mutations()).toEqual(["PUT /teams/3/repos/acme/b"]);
+  });
+
   test("an unchanged plan is no-change: nothing written to the forge or the audit log", async () => {
     const out = await autoForgeSync(deps());
     expect(out.applied).toBe(false);
@@ -192,7 +220,7 @@ describe("autoForgeSync: what it applies", () => {
 });
 
 /** The plane with acme/b also granted for read: a derived change the guards below must hold back. */
-const withB = () => planeOf(grantsOf([{ system: "forge", resource: "acme/b", verbs: ["read"], expiresAt: null, source: "t" }]));
+const withB = () => planeOf(grantsOf([readB]));
 /** A plane whose principal list cannot be read. */
 const downPlane = () => ({
   listPrincipals: async (): Promise<never> => {
@@ -202,6 +230,24 @@ const downPlane = () => ({
 });
 
 describe("autoForgeSync: what it leaves for the operator", () => {
+  test("a plan that makes a repo's Actions secrets readable by agents' pull requests is held whole: nothing written", async () => {
+    secrets["acme/b"] = ["NPM_TOKEN", "DEPLOY_KEY"];
+    const proposeB: Grant = { system: "forge", resource: "acme/b", verbs: ["propose"], expiresAt: null, source: "t" };
+    const out = await autoForgeSync(deps({ plane: planeOf(grantsOf([proposeB])) }));
+    expect(out.applied).toBe(false);
+    expect(out.reason).toBe("secrets");
+    expect(out.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(out.secretsReadableByPRs).toEqual([{ repo: "acme/b", names: ["DEPLOY_KEY", "NPM_TOKEN"] }]);
+    expect(mutations()).toEqual([]);
+    expect(await auditRows()).toEqual([]);
+    const said = logged.filter((l) => l.includes("acme/b"));
+    expect(said.length).toBe(1);
+    // The same plan on the next sweep is not logged again.
+    await autoForgeSync(deps({ plane: planeOf(grantsOf([proposeB])) }));
+    expect(logged.filter((l) => l.includes("acme/b")).length).toBe(1);
+    expect(mutations()).toEqual([]);
+  });
+
 
   test("a legacy team holding an agent: nothing applied, derived changes included", async () => {
     teams.push({ id: 4, name: "developers", permission: "write", includes_all_repositories: false, members: ["coder-1", "alice"], repos: ["acme/a"] });

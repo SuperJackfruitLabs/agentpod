@@ -2690,11 +2690,16 @@ What it never applies, leaving the whole plan for `fleet forge sync --apply --co
 - a plan with any legacy-team action (an agent to take out of a team outside the derived ones, or a
   team of agents to delete);
 - a plan with a conflict (a protected account inside a derived team);
+- a plan that adds to `agents` a repository with Actions secrets: agents' pull request workflows
+  could read them. `fleet forge sync` lists those repositories and their secret names before you
+  confirm; the automatic sync logs them once per plan instead. A repository already in `agents`
+  does not hold a plan (its secrets were already readable);
 - anything when the forge or the organization plane cannot be read, when the plane lists no agents
   while `agents` or `agents-read` has members, or while the hub's home workspace is not yet known
   (nothing could be audited).
 
-A plan held back is logged once per plan hash. A forge refusal stops the run at that change, audited
+A plan held back is logged once per plan hash. Principals with forge grants but no forge account get
+nothing from the sync; an applied plan logs them. A forge refusal stops the run at that change, audited
 as an error, and the next sweep tries again. Before turning it on, run `fleet forge sync` once and
 check it shows no legacy actions and no conflicts.
 
