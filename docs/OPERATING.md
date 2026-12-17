@@ -2664,7 +2664,7 @@ apply and the per-agent tokens. Both read the organization plane's access grants
 | `FORGE_SYNC_ORG` | The forge organization whose repositories the grants expand over and whose teams the sync plans. Needed by both features. |
 | `FORGE_SYNC_SHARED_IDENTITY` | The shared forge account (the suite's bot) the sync puts in `agents`, in `agents-read` and in `agents-closed`, each while that team has repositories. |
 | `FORGE_SYNC_PROTECTED` | Comma-separated forge accounts the sync never adds, removes or deletes (the operator, `renovate-bot`, other humans and bots). One found inside a derived team is a conflict, and apply is refused until it is moved by hand. |
-| `FORGE_SYNC_AUTO` | Exactly `1`: each reconcile sweep applies the derived teams' plan without a `--confirm`, unless it holds a legacy-team action or a conflict (below). Anything else, or unset (the default), turns it off. |
+| `FORGE_SYNC_AUTO` | Exactly `1`: each reconcile sweep applies the derived teams' plan without a `--confirm`, unless it holds a legacy-team action, a conflict, or a repository with Actions secrets newly added to `agents` (below). Anything else, or unset (the default), turns it off. |
 | `FORGE_PRINCIPAL_GRANTS` | Exactly `1`: each reconcile sweep also keeps one minted token per agent on its node's registered broker. Anything else turns it off. |
 
 The sync (`GET /api/forge/sync`, `fleet forge sync`) answers 503 `forge-sync-not-configured` until
@@ -2704,7 +2704,7 @@ What it never applies, leaving the whole plan for `fleet forge sync --apply --co
 A plan held back is logged once per plan hash. Principals with forge grants but no forge account get
 nothing from the sync; an applied plan logs them. A forge refusal stops the run at that change, audited
 as an error, and the next sweep tries again. Before turning it on, run `fleet forge sync` once and
-check it shows no legacy actions and no conflicts.
+check it shows no legacy actions, no conflicts and no repository whose secrets it would newly expose.
 
 **Closed repositories stay visible to the shared identity.** A repository with the topic
 `agents-closed` is left out of `agents-read` (an `owner/*` grant never reaches it), but SuperToolkit's
