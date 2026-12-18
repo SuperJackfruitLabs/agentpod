@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.145 — 2026-12-18
+
 ### Added
 
 - The hub can apply the forge's derived teams by itself. With `FORGE_SYNC_AUTO=1` (off by default),
