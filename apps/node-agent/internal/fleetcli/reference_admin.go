@@ -483,7 +483,10 @@ var adminCommands = []clidoc.Command{
 			"teams on the forge, keeps `card/**` and `superbench/checkpoints/**` branch protections on every repository in `agents` " +
 			"(the forge then refuses force-push and deletion of card and checkpoint branches), and applies a plan only when its hash is confirmed. Configure the hub with " +
 			"`FORGE_SYNC_ORG`, `FORGE_SYNC_SHARED_IDENTITY` and `FORGE_SYNC_PROTECTED`; protected accounts should " +
-			"include every human or bot account in the organization other than `Owners` members.",
+			"include every human or bot account in the organization other than `Owners` members. " +
+			"With `FORGE_SYNC_AUTO=1` the hub also applies the plan on every reconcile sweep without a confirmation, but only when it " +
+			"has no legacy-team action, no conflict and adds no repository with Actions secrets to `agents`; those still wait for " +
+			"`--apply --confirm`, which lists the secrets first.",
 		Dispatch: []clidoc.Dispatch{{Func: "fleetForge", Tag: "args[0]"}},
 		Auth:     needsAdmin,
 		Exit:     "0 on success; 1 when the hub refuses; with no verb, prints the usage and exits 2.",
