@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.147 — 2026-12-20
+
 ### Fixed
 
 - Per-agent forge token rotation works again. 0.1.146 added `read:user` to every preset, but Forgejo
