@@ -10,6 +10,8 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+## v0.1.146 — 2026-12-20
+
 ### Fixed
 
 - A forge token rotation no longer fails its own check. Minted Forgejo tokens now carry `read:user`
