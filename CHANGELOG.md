@@ -10,6 +10,14 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Fixed
+
+- A forge token rotation no longer fails its own check. Minted Forgejo tokens now carry `read:user`
+  in every preset, so the hub's check of the new token (`GET /api/v1/user`) and the broker's identity
+  read stop answering 403. Before, every rotation was undone before delivery, so an agent's
+  per-agent token never picked up a repository added by a later access grant. Existing tokens gain
+  the scope at their next rotation.
+
 ## v0.1.145 — 2026-12-18
 
 ### Added

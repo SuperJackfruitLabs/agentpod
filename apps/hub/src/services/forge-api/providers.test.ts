@@ -25,6 +25,14 @@ function grant(over: Partial<ForgeGrantRef> = {}): ForgeGrantRef {
   };
 }
 
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null;
+}
+
+function reply(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status });
+}
+
 function scripted(responses: Array<[number, unknown]>) {
   const calls: Array<{ method: string; url: string; body: unknown }> = [];
   const fetchImpl: FetchLike = async (url, init) => {
@@ -94,7 +102,7 @@ describe("forgejo provider", () => {
   });
 
   test("mintScopes gives the preset's scopes for a minted grant", () => {
-    expect(p().mintScopes(grant({ preset: "issues" }))).toEqual(["read:repository", "write:issue"]);
+    expect(p().mintScopes(grant({ preset: "issues" }))).toEqual(["read:repository", "write:issue", "read:user"]);
   });
 
   test("mintScopes refuses a supplied grant with a typed error (supplied never mints)", () => {
@@ -125,10 +133,10 @@ describe("forgejo provider", () => {
 
   test("scopesFor each preset", () => {
     const g = (preset: ForgeApiPreset) => p().scopesFor(preset);
-    expect(g("read")).toEqual(["read:repository"]);
-    expect(g("issues")).toEqual(["read:repository", "write:issue"]);
-    expect(g("pull-requests")).toEqual(["read:repository", "write:issue", "write:repository"]);
-    expect(g("maintain")).toEqual(["write:repository", "write:issue"]);
+    expect(g("read")).toEqual(["read:repository", "read:user"]);
+    expect(g("issues")).toEqual(["read:repository", "write:issue", "read:user"]);
+    expect(g("pull-requests")).toEqual(["read:repository", "write:issue", "write:repository", "read:user"]);
+    expect(g("maintain")).toEqual(["write:repository", "write:issue", "read:user"]);
   });
 
   test("none is refused for minted mode", () => {
@@ -256,6 +264,47 @@ describe("checkToken (hub-side validity check before sealing)", () => {
     const err = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-elm", SECRET).catch((e) => e);
     expect(String(err.message) + String(err.stack ?? "")).not.toContain(SECRET);
   });
+
+  // A rotation mints with `mintScopes` and then runs `checkToken` on the new token
+  // (grant-rotate.ts). Forgejo answers `GET /api/v1/user` only for a token holding `read:user`,
+  // so the minted scopes must include it or every rotation fails its own check with a 403.
+  for (const preset of ["read", "issues", "pull-requests", "maintain"] as const) {
+    test(`forgejo: a token minted for preset ${preset} passes the rotation's own check`, async () => {
+      // The fake forge keeps each minted token's owner and scopes, and answers `/user` as Forgejo
+      // does: 403 unless the token holds `read:user`.
+      const tokens = new Map<string, { owner: string; scopes: string[] }>();
+      const fetchImpl: FetchLike = async (url, init) => {
+        const path = new URL(url).pathname;
+        const owner = /^\/api\/v1\/admin\/users\/([^/]+)\/tokens$/.exec(path)?.[1];
+        if (owner !== undefined && init?.method === "POST") {
+          const body: unknown = JSON.parse(typeof init.body === "string" ? init.body : "{}");
+          const name = isObject(body) && typeof body.name === "string" ? body.name : "";
+          const scopes = isObject(body) && Array.isArray(body.scopes) ? body.scopes.filter((x): x is string => typeof x === "string") : [];
+          const sha1 = `${SECRET.slice(0, 30)}${String(tokens.size + 1).padStart(10, "0")}`;
+          tokens.set(sha1, { owner, scopes });
+          return reply(201, { id: tokens.size, name, sha1 });
+        }
+        if (path === "/api/v1/user") {
+          const auth = new Headers(init?.headers).get("Authorization") ?? "";
+          const tok = tokens.get(auth.replace(/^token /, ""));
+          if (!tok) return reply(401, { message: "unauthorized" });
+          if (!tok.scopes.includes("read:user")) {
+            return reply(403, { message: "token does not have at least one of required scope(s): [read:user]" });
+          }
+          return reply(200, { login: tok.owner, id: 3 });
+        }
+        return reply(404, { message: "not found" });
+      };
+      const provider = getProvider("forgejo", { cfg, fetchImpl });
+      if (!provider.mint || !provider.checkToken) throw new Error("forgejo: mints and checks its tokens");
+      const minted = await provider.mint("coder-elm", {
+        name: tokenName({ id: "g1", generation: 2 }),
+        scopes: provider.mintScopes(grant({ preset, generation: 2 })),
+        repositories: [{ owner: "Org", name: "repo" }],
+      });
+      expect(await provider.checkToken("coder-elm", minted.secret)).toEqual({ login: "coder-elm" });
+    });
+  }
 
   test("github: not applicable", async () => {
     const err = await getProvider("github").checkToken!("x", SECRET).catch((e) => e);

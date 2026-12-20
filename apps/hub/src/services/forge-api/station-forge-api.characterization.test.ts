@@ -505,7 +505,7 @@ test("createForgeApiGrant (minted): the full traffic of a write grant on a separ
           "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
         ],
         [
-          "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","write:issue"],"repositories":[{"owner":"org","name":"a"},{"owner":"org","name":"b"}]}",
+          "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","write:issue","read:user"],"repositories":[{"owner":"org","name":"a"},{"owner":"org","name":"b"}]}",
           "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | issues:[{"deny":"DELETE /x"}] | station",
         ],
         [
@@ -1034,7 +1034,7 @@ test("createForgeApiGrant: mint, persist and seal failures", async () => {
             "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
           ],
           [
-            "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+            "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
             "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
           ],
           [
@@ -1067,7 +1067,7 @@ test("createForgeApiGrant: mint, persist and seal failures", async () => {
             "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
           ],
           [
-            "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+            "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
             "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
           ],
           [
@@ -1100,7 +1100,7 @@ test("createForgeApiGrant: mint, persist and seal failures", async () => {
             "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
           ],
           [
-            "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+            "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
             "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
           ],
           [
@@ -1164,7 +1164,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
             ],
             [
@@ -1204,7 +1204,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
             ],
             [
@@ -1244,7 +1244,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
             ],
             [
@@ -1284,7 +1284,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
             ],
             [
@@ -1324,7 +1324,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
             ],
             [
@@ -1364,7 +1364,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
             ],
             [
@@ -1404,7 +1404,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
             ],
             [
@@ -1444,7 +1444,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","write:issue"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","write:issue","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | issues:[] | station",
             ],
             [
@@ -1492,7 +1492,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | read:[] | station",
             ],
             [
@@ -1532,7 +1532,7 @@ test("createForgeApiGrant: every delivery outcome", async () => {
               "node <node> forge.api.status {"stationId":"<station>"} {"timeoutMs":120000}",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","write:issue"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g1","scopes":["read:repository","write:issue","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "authorised | g1 | - | no-handle | no-blob | - | - | - | - | - | issues:[] | station",
             ],
             [
@@ -1668,7 +1668,7 @@ test("deliverGrant: re-send a live blob, re-mint an expired one, the refusals", 
             "provisioned | g1 | delivery failed: timeout; will retry | {"id":900,"name":"agentpod-<grant1>-g1"} | blob@2030-01-02T00:00:00.000Z | - | - | - | - | - | read:[] | station",
           ],
           [
-            "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+            "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
             "provisioned | g2 | re-minting: the sealed blob expired before delivery | no-handle | no-blob | - | - | - | - | - | read:[] | station",
           ],
           [
@@ -2605,7 +2605,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -2658,7 +2658,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -2695,7 +2695,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -2736,7 +2736,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -2777,7 +2777,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -2823,7 +2823,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -2871,7 +2871,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -2916,7 +2916,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -2974,7 +2974,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -3026,7 +3026,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -3074,7 +3074,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [
@@ -3128,7 +3128,7 @@ test("rotateGrant: verified, and each way a rotation stops", async () => {
               "delivered | g1 | - | {"id":900,"name":"agentpod-<grant1>-g1"} | no-blob | delivered@2030-01-01T00:00:00.000Z | - | separate-user | - | - | read:[] | station",
             ],
             [
-              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository"],"repositories":[{"owner":"org","name":"repo"}]}",
+              "provider.mint <occupant-handle> {"name":"agentpod-<grant1>-g2","scopes":["read:repository","read:user"],"repositories":[{"owner":"org","name":"repo"}]}",
               "delivered | g2 | rotation-pending: minting generation 2 | {"name":"agentpod-<grant1>-g2","previous":{"id":900,"name":"agentpod-<grant1>-g1","generation":1,"deliveredAt":"2030-01-01T00:00:00.000Z","disposition":"live-until-verified"}} | no-blob | - | - | separate-user | - | - | read:[] | station",
             ],
             [

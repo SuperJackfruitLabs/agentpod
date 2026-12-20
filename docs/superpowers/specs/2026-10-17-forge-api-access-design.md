@@ -176,10 +176,13 @@ categories line up:
 
 | Preset | Allows (beyond the previous row) | Forgejo token scopes |
 |---|---|---|
-| `read` | identity endpoint; read-only requests under the granted repositories | `read:repository` |
-| `issues` | create and edit issues, comment, edit labels. No delete. Closing an issue is a `PATCH` with `state`, so it is allowed unless the operator adds a body rule forbidding it | `read:repository`, `write:issue` |
-| `pull-requests` | create and edit pull requests, post reviews, request reviewers. No merge | `read:repository`, `write:issue`, `write:repository` |
-| `maintain` | merge, create releases, create labels | `write:repository`, `write:issue` |
+| `read` | identity endpoint; read-only requests under the granted repositories | `read:repository`, `read:user` |
+| `issues` | create and edit issues, comment, edit labels. No delete. Closing an issue is a `PATCH` with `state`, so it is allowed unless the operator adds a body rule forbidding it | `read:repository`, `write:issue`, `read:user` |
+| `pull-requests` | create and edit pull requests, post reviews, request reviewers. No merge | `read:repository`, `write:issue`, `write:repository`, `read:user` |
+| `maintain` | merge, create releases, create labels | `write:repository`, `write:issue`, `read:user` |
+
+Every preset's Forgejo token carries `read:user` (added 2026-12-20): the identity endpoint
+`GET /api/v1/user` needs it, and the hub's check of a rotated token calls that endpoint.
 
 Every preset except `read` counts as a **write preset** for the same-user
 acknowledgement. `DELETE` is denied in every preset. `write:repository` also

@@ -174,7 +174,9 @@ token and never widen it; a `deny` wins; `DELETE` is denied by every preset. `po
 the preset, rules and GraphQL setting (GraphQL is off unless `--allow-graphql`, so omitting the flag
 turns it off), and needs no new
 credential. A minted token's provider-side scopes follow a changed preset only from the next
-`rotate`; until then the broker's rules are what apply.
+`rotate`; until then the broker's rules are what apply. Every minted Forgejo token also carries
+`read:user`, which reads only the token's own account: the hub checks a rotated token with
+`GET /api/v1/user` before delivering it, and the broker's identity read uses the same endpoint.
 
 **Status.** `list` prints each grant's state, mode, account, isolation, provider, instance, preset
 and repositories, and never a token. States run `authorised → provisioned → delivered → verified`,

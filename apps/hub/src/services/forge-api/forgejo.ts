@@ -4,11 +4,17 @@ import { ForgeApiConfigError } from "./errors";
 import { listAgentTokens, mintAgentToken, revokeAgentToken } from "../forge";
 import type { ForgeGrantRef, ForgeProvider, ProviderDeps } from "./providers";
 
+/**
+ * Forgejo token scopes per preset. Every preset carries `read:user`: it reads only the token
+ * owner's own profile, and `GET /api/v1/user` needs it. The hub's check of a rotated token
+ * (`checkToken`) and the broker's identity read both call that endpoint, so a token without it
+ * fails its own rotation check with a 403.
+ */
 const SCOPES: Record<Exclude<ForgeApiPreset, "none">, string[]> = {
-  read: ["read:repository"],
-  issues: ["read:repository", "write:issue"],
-  "pull-requests": ["read:repository", "write:issue", "write:repository"],
-  maintain: ["write:repository", "write:issue"],
+  read: ["read:repository", "read:user"],
+  issues: ["read:repository", "write:issue", "read:user"],
+  "pull-requests": ["read:repository", "write:issue", "write:repository", "read:user"],
+  maintain: ["write:repository", "write:issue", "read:user"],
 };
 
 /** One name per grant generation, so a rotation never collides with the token it replaces. */
