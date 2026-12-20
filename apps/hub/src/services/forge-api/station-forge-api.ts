@@ -36,8 +36,8 @@
  *   failed transiently). `deliverGrant` re-sends it, and `verifyGrant` re-sends it before verifying:
  *   verifying without that could pass on the OLD credential (same account) and wrongly revoke it.
  * - **Rotation (minted)** — `token_handle.previous` (disposition `live-until-verified`) is persisted
- *   BEFORE the new token is minted. Then: mint → hub-side `checkToken` (identity of the new token)
- *   → seal → deliver → node verify.
+ *   BEFORE the new token is minted. Then: mint → hub-side `checkToken` (the new token reads its
+ *   repository and is in the account's token listing) → seal → deliver → node verify.
  *   - PRE-ACK failure (mint, record, hub check, seal, a definitively refused deliver): the node is
  *     untouched, so the new token is revoked (404 ok; if that fails it is kept as `orphan`), the row
  *     goes back to the old handle and generation, reason `rotation-failed`, error `rotation-failed`.

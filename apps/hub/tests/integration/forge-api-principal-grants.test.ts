@@ -221,7 +221,7 @@ describe("desired grants", () => {
     expect(new Set(mints.map((m) => m.name)).size).toBe(2);
     const two = must(mints.find((m) => m.account === `${RUN}-two`));
     expect(two.repositories).toEqual(["acme/docs"]);
-    expect(two.scopes).toEqual(["read:repository", "read:user"]);
+    expect(two.scopes).toEqual(["read:repository"]);
 
     const delivers = h.callsOf("forge.api.deliver").map((c) => (isObject(c.params) ? c.params : {}));
     expect(delivers.map((d) => String(d.principal)).toSorted((a, b) => a.localeCompare(b))).toEqual([p1, p2].toSorted((a, b) => a.localeCompare(b)));
@@ -311,7 +311,7 @@ describe("changes", () => {
       ["mint", ["acme/docs"]],
       ["revoke", oldName],
     ]);
-    expect(must(provider[0]).scopes).toEqual(["read:repository", "read:user"]);
+    expect(must(provider[0]).scopes).toEqual(["read:repository"]);
     // The node verified the new token BEFORE the old one was revoked.
     expect(provider.order.filter((v) => v !== "forge.api.status")).toEqual(["mint", "forge.api.deliver", "forge.api.verify", "revoke"]);
     expect(field(must(h.callsOf("forge.api.deliver")[0]).params, "repositories")).toEqual(["acme/docs"]);

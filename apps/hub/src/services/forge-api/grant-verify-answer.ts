@@ -139,9 +139,10 @@ export async function askVerify(deps: Pick<ForgeApiDeps, "providers" | "broker">
   // A node broker verifies what its node can see: the slot was accepted and the broker's access is
   // loaded. It makes no read as the principal, so it names no login. The identity is fixed by
   // construction instead: the token is minted for the grant's account by name (the forge admin's
-  // per-user token endpoint, forge/agent-account.ts). The provider's `checkToken` (GET /user with
-  // the token) runs only on a rotation (grant-rotate.ts), not on every mint. A login the node does
-  // name must still match, and a station grant keeps the strict check below.
+  // per-user token endpoint, forge/agent-account.ts). The provider's `checkToken` (the token reads
+  // its repository, and its last eight characters are in the account's token listing) runs only
+  // on a rotation (grant-rotate.ts), not on every mint. A login the node does name must still
+  // match, and a station grant keeps the strict check below.
   if (station.nodeBroker && r.login === undefined) {
     return {
       kind: "ok",

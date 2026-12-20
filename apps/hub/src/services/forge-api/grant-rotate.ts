@@ -188,7 +188,7 @@ async function sealNext(
   if (provider.checkToken) {
     let login: string;
     try {
-      ({ login } = await provider.checkToken(row.account, secret));
+      ({ login } = await provider.checkToken(row.account, secret, row.repositories));
     } catch (err) {
       const s = secret;
       secret = undefined;

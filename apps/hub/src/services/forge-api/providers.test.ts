@@ -4,7 +4,7 @@ import type { ForgeApiMode, ForgeApiPreset, ForgeApiProvider } from "@agentpod/c
 
 import type { FetchLike } from "../forge/agent-account";
 import { ForgeApiConfigError } from "./errors";
-import { tokenName } from "./forgejo";
+import { REPO_LIMITED_SCOPES, tokenName } from "./forgejo";
 import { getProvider, splitRepo, type ForgeGrantRef } from "./providers";
 
 const cfg = { baseUrl: "https://forge.test", adminToken: "c0ffee".repeat(6) + "abcd" };
@@ -32,6 +32,9 @@ function isObject(v: unknown): v is Record<string, unknown> {
 function reply(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status });
 }
+
+/** The only scopes Forgejo accepts on a token limited to specific repositories. */
+const REPO_SCOPES = new Set(["read:repository", "write:repository", "read:issue", "write:issue"]);
 
 function scripted(responses: Array<[number, unknown]>) {
   const calls: Array<{ method: string; url: string; body: unknown }> = [];
@@ -102,7 +105,7 @@ describe("forgejo provider", () => {
   });
 
   test("mintScopes gives the preset's scopes for a minted grant", () => {
-    expect(p().mintScopes(grant({ preset: "issues" }))).toEqual(["read:repository", "write:issue", "read:user"]);
+    expect(p().mintScopes(grant({ preset: "issues" }))).toEqual(["read:repository", "write:issue"]);
   });
 
   test("mintScopes refuses a supplied grant with a typed error (supplied never mints)", () => {
@@ -133,10 +136,10 @@ describe("forgejo provider", () => {
 
   test("scopesFor each preset", () => {
     const g = (preset: ForgeApiPreset) => p().scopesFor(preset);
-    expect(g("read")).toEqual(["read:repository", "read:user"]);
-    expect(g("issues")).toEqual(["read:repository", "write:issue", "read:user"]);
-    expect(g("pull-requests")).toEqual(["read:repository", "write:issue", "write:repository", "read:user"]);
-    expect(g("maintain")).toEqual(["write:repository", "write:issue", "read:user"]);
+    expect(g("read")).toEqual(["read:repository"]);
+    expect(g("issues")).toEqual(["read:repository", "write:issue"]);
+    expect(g("pull-requests")).toEqual(["read:repository", "write:issue", "write:repository"]);
+    expect(g("maintain")).toEqual(["write:repository", "write:issue"]);
   });
 
   test("none is refused for minted mode", () => {
@@ -154,7 +157,7 @@ describe("forgejo provider", () => {
     expect(String(err)).not.toContain(SECRET);
   });
 
-  test("listTokens pages GET /admin/users/{u}/tokens and keeps only id and name", async () => {
+  test("listTokens pages GET /admin/users/{u}/tokens and keeps id, name and last eight only", async () => {
     const page1 = Array.from({ length: 50 }, (_, i) => ({ id: i, name: `agentpod-x-g${i}`, token_last_eight: "abcd1234", sha1: SECRET }));
     // A short page is not the end (a forge may cap page size below the limit asked); an empty one is.
     const a = scripted([
@@ -169,7 +172,7 @@ describe("forgejo provider", () => {
       ["GET", "https://forge.test/api/v1/admin/users/coder-elm/tokens?page=3&limit=50"],
     ]);
     expect(out.length).toBe(51);
-    expect(out[50]).toEqual({ id: 99, name: "laptop" });
+    expect(out[50]).toEqual({ id: 99, name: "laptop", lastEight: "zzzz9999" });
     expect(JSON.stringify(out)).not.toContain(SECRET);
     const b = scripted([[403, { message: SECRET }]]);
     const err = await p(b.fetchImpl).listTokens!("coder-elm").catch((e) => e);
@@ -233,83 +236,162 @@ describe("splitRepo", () => {
 });
 
 describe("checkToken (hub-side validity check before sealing)", () => {
-  test("forgejo: GET /api/v1/user with the token, returns the login", async () => {
-    const seen: { url: string; auth: string }[] = [];
+  const REPOS = ["Org/repo", "Org/other"];
+
+  /** The forgejo provider's check, against the given fetch. */
+  function check(fetchImpl: FetchLike, repositories: string[] = REPOS) {
+    const provider = getProvider("forgejo", { cfg, fetchImpl });
+    if (!provider.checkToken) throw new Error("forgejo: checks its tokens");
+    return provider.checkToken("coder-elm", SECRET, repositories);
+  }
+
+  /**
+   * A fake forge for the check. `GET /api/v1/user` answers 200 with the account, as a forge would
+   * for a token holding `read:user`: a check that still called it would pass every test below
+   * that expects a failure, so each of those fails if the check goes back to `/user`.
+   */
+  function forge(opts: { repoStatus?: number; listed?: unknown[] } = {}) {
+    const seen: { method: string; path: string; auth: string }[] = [];
     const fetchImpl: FetchLike = async (url, init) => {
-      seen.push({ url, auth: String((init?.headers as Record<string, string>).Authorization) });
-      return new Response(JSON.stringify({ login: "coder-elm", id: 3 }), { status: 200 });
+      const u = new URL(url);
+      const auth = new Headers(init?.headers).get("Authorization") ?? "";
+      seen.push({ method: init?.method ?? "GET", path: u.pathname, auth });
+      if (u.pathname === "/api/v1/user") return reply(200, { login: "coder-elm", id: 3 });
+      if (u.pathname === "/api/v1/repos/Org/repo") {
+        const status = opts.repoStatus ?? 200;
+        return reply(status, status === 200 ? { full_name: "Org/repo" } : { message: `body-marker ${auth}` });
+      }
+      if (u.pathname === "/api/v1/admin/users/coder-elm/tokens") {
+        if (u.searchParams.get("page") !== "1") return reply(200, []);
+        return reply(200, opts.listed ?? [{ id: 7, name: "agentpod-g1-g2", token_last_eight: SECRET.slice(-8) }]);
+      }
+      return reply(404, { message: "not found" });
     };
-    const out = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-elm", SECRET);
+    return { fetchImpl, seen };
+  }
+
+  test("forgejo: the token reads its first repository and its last eight are on the account", async () => {
+    const f = forge({ listed: [{ id: 1, name: "laptop", token_last_eight: "zzzz9999" }, { id: 7, name: "agentpod-g1-g2", token_last_eight: SECRET.slice(-8) }] });
+    const out = await check(f.fetchImpl);
     expect(out).toEqual({ login: "coder-elm" });
-    expect(seen).toEqual([{ url: "https://forge.test/api/v1/user", auth: `token ${SECRET}` }]);
+    expect(f.seen).toEqual([
+      { method: "GET", path: "/api/v1/repos/Org/repo", auth: `token ${SECRET}` },
+      { method: "GET", path: "/api/v1/admin/users/coder-elm/tokens", auth: `token ${cfg.adminToken}` },
+      { method: "GET", path: "/api/v1/admin/users/coder-elm/tokens", auth: `token ${cfg.adminToken}` },
+    ]);
   });
 
-  test("forgejo: a 401 whose body reflects the Authorization header never leaks the token", async () => {
-    const fetchImpl: FetchLike = async (_url, init) => {
-      const auth = (init?.headers as Record<string, string>).Authorization;
-      return new Response(JSON.stringify({ message: `body-marker ${auth}` }), { status: 401 });
-    };
-    const err = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-elm", SECRET).catch((e) => e);
+  for (const status of [401, 403, 404]) {
+    test(`forgejo: a ${status} on the repository read fails the check, naming only the status`, async () => {
+      const f = forge({ repoStatus: status });
+      const err = await check(f.fetchImpl).catch((e) => e);
+      expect(err).toBeInstanceOf(Error);
+      const text = String(err.message) + String(err.stack ?? "");
+      expect(text).toContain(String(status));
+      expect(text).not.toContain(SECRET);
+      expect(text).not.toContain("body-marker");
+    });
+  }
+
+  test("forgejo: no token on the account with the secret's last eight is a wrong identity", async () => {
+    const f = forge({ listed: [{ id: 1, name: "laptop", token_last_eight: "zzzz9999" }, { id: 2, name: "agentpod-g1-g1" }] });
+    const err = await check(f.fetchImpl).catch((e) => e);
     expect(err).toBeInstanceOf(Error);
-    const text = String(err.message) + String(err.stack ?? "");
-    expect(text).toContain("401");
-    expect(text).not.toContain(SECRET);
-    expect(text).not.toContain("body-marker");
+    expect(String(err.message)).toMatch(/wrong identity/);
+    expect(String(err.message) + String(err.stack ?? "")).not.toContain(SECRET);
+    expect(String(err.message)).not.toContain(SECRET.slice(-8));
+  });
+
+  test("forgejo: a refused token listing fails the check with its status", async () => {
+    const fetchImpl: FetchLike = async (url) =>
+      new URL(url).pathname.startsWith("/api/v1/admin/") ? reply(403, { message: SECRET }) : reply(200, { login: "coder-elm" });
+    const err = await check(fetchImpl).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(String(err.message)).toContain("403");
+    expect(String(err.message) + String(err.stack ?? "")).not.toContain(SECRET);
+  });
+
+  test("forgejo: a check with no repository is refused before any request", async () => {
+    const f = forge();
+    const err = await check(f.fetchImpl, []).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(f.seen).toEqual([]);
   });
 
   test("forgejo: a network error carrying the token is scrubbed", async () => {
     const fetchImpl: FetchLike = async () => {
       throw new Error(`connect failed token ${SECRET}`);
     };
-    const err = await getProvider("forgejo", { cfg, fetchImpl }).checkToken!("coder-elm", SECRET).catch((e) => e);
+    const err = await check(fetchImpl).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
     expect(String(err.message) + String(err.stack ?? "")).not.toContain(SECRET);
   });
 
   // A rotation mints with `mintScopes` and then runs `checkToken` on the new token
-  // (grant-rotate.ts). Forgejo answers `GET /api/v1/user` only for a token holding `read:user`,
-  // so the minted scopes must include it or every rotation fails its own check with a 403.
+  // (grant-rotate.ts). The fake forge behaves as Forgejo does for a repository-limited token: the
+  // mint is refused (400) for any scope outside the repository and issue scopes, and `/user` is
+  // refused (403) because such a token cannot hold `read:user`.
   for (const preset of ["read", "issues", "pull-requests", "maintain"] as const) {
-    test(`forgejo: a token minted for preset ${preset} passes the rotation's own check`, async () => {
-      // The fake forge keeps each minted token's owner and scopes, and answers `/user` as Forgejo
-      // does: 403 unless the token holds `read:user`.
-      const tokens = new Map<string, { owner: string; scopes: string[] }>();
+    test(`forgejo: a token minted for preset ${preset} is accepted and passes the rotation's own check`, async () => {
+      const tokens = new Map<string, { owner: string; name: string; repos: string[] }>();
       const fetchImpl: FetchLike = async (url, init) => {
-        const path = new URL(url).pathname;
-        const owner = /^\/api\/v1\/admin\/users\/([^/]+)\/tokens$/.exec(path)?.[1];
+        const u = new URL(url);
+        const owner = /^\/api\/v1\/admin\/users\/([^/]+)\/tokens$/.exec(u.pathname)?.[1];
         if (owner !== undefined && init?.method === "POST") {
           const body: unknown = JSON.parse(typeof init.body === "string" ? init.body : "{}");
           const name = isObject(body) && typeof body.name === "string" ? body.name : "";
-          const scopes = isObject(body) && Array.isArray(body.scopes) ? body.scopes.filter((x): x is string => typeof x === "string") : [];
+          const scopes = isObject(body) && Array.isArray(body.scopes) ? body.scopes : [];
+          const repos = isObject(body) && Array.isArray(body.repositories) ? body.repositories.filter(isObject).map((r) => `${String(r.owner)}/${String(r.name)}`) : [];
+          if (repos.length > 0 && scopes.some((x) => typeof x !== "string" || !REPO_SCOPES.has(x))) return reply(400, { message: "invalid scope" });
           const sha1 = `${SECRET.slice(0, 30)}${String(tokens.size + 1).padStart(10, "0")}`;
-          tokens.set(sha1, { owner, scopes });
+          tokens.set(sha1, { owner, name, repos });
           return reply(201, { id: tokens.size, name, sha1 });
         }
-        if (path === "/api/v1/user") {
-          const auth = new Headers(init?.headers).get("Authorization") ?? "";
-          const tok = tokens.get(auth.replace(/^token /, ""));
+        if (owner !== undefined) {
+          if (u.searchParams.get("page") !== "1") return reply(200, []);
+          return reply(200, [...tokens.entries()].filter(([, t]) => t.owner === owner).map(([sha1, t], i) => ({ id: i + 1, name: t.name, token_last_eight: sha1.slice(-8) })));
+        }
+        const tok = tokens.get((new Headers(init?.headers).get("Authorization") ?? "").replace(/^token /, ""));
+        if (u.pathname === "/api/v1/user") return reply(tok ? 403 : 401, { message: "no" });
+        const repo = /^\/api\/v1\/repos\/([^/]+\/[^/]+)$/.exec(u.pathname)?.[1];
+        if (repo !== undefined) {
           if (!tok) return reply(401, { message: "unauthorized" });
-          if (!tok.scopes.includes("read:user")) {
-            return reply(403, { message: "token does not have at least one of required scope(s): [read:user]" });
-          }
-          return reply(200, { login: tok.owner, id: 3 });
+          return tok.repos.includes(repo) ? reply(200, { full_name: repo }) : reply(404, { message: "not found" });
         }
         return reply(404, { message: "not found" });
       };
       const provider = getProvider("forgejo", { cfg, fetchImpl });
       if (!provider.mint || !provider.checkToken) throw new Error("forgejo: mints and checks its tokens");
+      const g = grant({ preset, generation: 2 });
       const minted = await provider.mint("coder-elm", {
-        name: tokenName({ id: "g1", generation: 2 }),
-        scopes: provider.mintScopes(grant({ preset, generation: 2 })),
-        repositories: [{ owner: "Org", name: "repo" }],
+        name: tokenName(g),
+        scopes: provider.mintScopes(g),
+        repositories: g.repositories.map(splitRepo),
       });
-      expect(await provider.checkToken("coder-elm", minted.secret)).toEqual({ login: "coder-elm" });
+      expect(await provider.checkToken("coder-elm", minted.secret, g.repositories)).toEqual({ login: "coder-elm" });
     });
   }
 
   test("github: not applicable", async () => {
-    const err = await getProvider("github").checkToken!("x", SECRET).catch((e) => e);
+    const err = await getProvider("github").checkToken!("x", SECRET, ["o/r"]).catch((e) => e);
     expect(err).toBeInstanceOf(Error);
     expect(String(err.message)).toMatch(/not applicable/);
     expect(String(err.message)).not.toContain(SECRET);
+  });
+});
+
+describe("forgejo scopes on a repository-limited token", () => {
+  // Forgejo refuses a mint limited to specific repositories (HTTP 400) when any scope is not a
+  // repository or issue scope, so a preset holding one (read:user, say) breaks every mint.
+  for (const preset of ["read", "issues", "pull-requests", "maintain"] as const) {
+    test(`preset ${preset} holds only repository and issue scopes`, () => {
+      const scopes = getProvider("forgejo", { cfg }).scopesFor(preset);
+      expect(scopes.length).toBeGreaterThan(0);
+      expect(scopes.filter((x) => !REPO_SCOPES.has(x))).toEqual([]);
+    });
+  }
+
+  test("the documented set is exactly Forgejo's", () => {
+    expect([...REPO_LIMITED_SCOPES].toSorted()).toEqual([...REPO_SCOPES].toSorted());
   });
 });

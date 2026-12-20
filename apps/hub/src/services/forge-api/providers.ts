@@ -39,12 +39,13 @@ export interface ForgeProvider {
    * Every token on the account (names and ids only; a provider never returns a token's secret in a
    * listing). Used by the reconcile orphan scan, which reports and never deletes.
    */
-  listTokens?(account: string): Promise<{ id?: number; name: string }[]>;
+  listTokens?(account: string): Promise<{ id?: number; name: string; lastEight?: string }[]>;
   /**
-   * Hub-side validity check of a freshly minted token, before it is sealed: who does the forge
-   * say this token is? Errors carry a status code only, never the token or a response body.
+   * Hub-side validity check of a freshly minted token, before it is sealed: does it work on the
+   * repositories (`owner/name`) it was minted for, and whose is it? Resolves to the account the
+   * forge says holds it. Errors carry a status code only, never the token or a response body.
    */
-  checkToken?(account: string, secret: string): Promise<{ login: string }>;
+  checkToken?(account: string, secret: string, repositories: string[]): Promise<{ login: string }>;
   /** The login a verifying read call must come back as. */
   expectedIdentity(grant: ForgeGrantRef): string;
   scopesFor(preset: ForgeApiPreset): string[];

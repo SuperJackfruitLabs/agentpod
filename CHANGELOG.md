@@ -10,6 +10,15 @@ Entries go under `## Unreleased`; a release-prep PR stamps them `## vX.Y.Z — Y
 
 ## Unreleased
 
+### Fixed
+
+- Per-agent forge token rotation works again. 0.1.146 added `read:user` to every preset, but Forgejo
+  accepts only repository and issue scopes on a token limited to specific repositories, so it refused
+  every per-agent mint (HTTP 400). The presets are back to repository and issue scopes only, and the
+  hub's check of a rotated token no longer calls `GET /api/v1/user`: the new token must read the
+  first repository it was minted for, and the account's token listing must hold a token with the
+  same last eight characters.
+
 ## v0.1.146 — 2026-12-20
 
 ### Fixed
